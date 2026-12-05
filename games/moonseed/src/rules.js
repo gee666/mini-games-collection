@@ -8,8 +8,8 @@
 // Two things are not in the usual game:
 //
 //   The wisp   A firefly that settles on one small stone. When that stone joins
-//              another, the new stone is one rank higher than it should be, so
-//              8 and 8 make 32. Then the wisp flies off and comes back a few
+//              another, that merge scores double. The numbers stay
+//              as they should: 8 and 8 still make 16. Then the wisp flies off and comes back a few
 //              moves later.
 //   Wishes     A wish sends any one stone up to the sky. A game starts with one,
 //              and each new kind of stone from 64 upward brings another.
@@ -85,8 +85,8 @@ export function move(s, dir, rand = Math.random) {
       if (last && last.r === t.r) {
         const at = cells[p - 1];
         const wisp = s.wisp !== null && (s.wisp === last.id || s.wisp === t.id);
-        const made = { id: s.nextId++, r: t.r + (wisp ? 2 : 1) };
-        const gained = value(made.r);
+        const made = { id: s.nextId++, r: t.r + 1 };
+        const gained = value(made.r) * (wisp ? 2 : 1);
         next[at] = made;
         ev.merges.push({ id: made.id, r: made.r, at, a: last.id, b: t.id, wisp, gained });
         ev.slides.push({ id: t.id, from: c, to: at });

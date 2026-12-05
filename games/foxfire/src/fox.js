@@ -52,15 +52,49 @@ function knee(jx, jy, fx, fy, l1, l2, sign) {
   return [jx + Math.cos(a + sign * c) * l1, jy + Math.sin(a + sign * c) * l1];
 }
 
-function leg(g, jx, jy, fx, fy, sign, far, hind) {
-  const l1 = hind ? 0.2 : 0.19, l2 = hind ? 0.21 : 0.2;
-  const [kx, ky] = knee(jx, jy, fx, fy + 0.03, l1, l2, sign);
+// A fox walks on its toes, and its two pairs of legs are built differently.
+//
+// The front leg is a straight post. The elbow sits up against the chest, and
+// from there the forearm and the pastern run down in one line. Only while the
+// paw is in the air does the wrist give: the paw folds back and hangs under it.
+function foreleg(g, jx, jy, fx, fy, fold, far) {
+  const px = fx, py = fy + 0.032, b = 0.075, th = fold * 1.0;
+  let ux = jx - px, uy = jy - py; const d = Math.hypot(ux, uy) || 1; ux /= d; uy /= d;
+  const c = Math.cos(th), sn = Math.sin(th);
+  const wx = px + (ux * c + uy * sn) * b, wy = py + (-ux * sn + uy * c) * b;
+  const [ex, ey] = knee(jx, jy, wx, wy, 0.11, 0.155, -1);
   g.fillStyle = far ? FUR_FAR : FUR;
-  g.beginPath(); capsule(g, jx, jy, hind ? 0.085 : 0.065, kx, ky, 0.04); g.fill();
-  g.beginPath(); capsule(g, kx, ky, 0.038, fx, fy + 0.032, 0.03); g.fill();
+  g.beginPath(); capsule(g, jx, jy, 0.065, ex, ey, 0.046); g.fill();
+  g.beginPath(); capsule(g, ex, ey, 0.044, wx, wy, 0.031); g.fill();
   g.fillStyle = far ? SOCK_FAR : SOCK;
-  g.beginPath(); capsule(g, lerp(kx, fx, 0.42), lerp(ky, fy + 0.032, 0.42), 0.035, fx, fy + 0.032, 0.03); g.fill();
-  g.beginPath(); g.ellipse(fx + 0.025, fy + 0.026, 0.05, 0.027, 0, 0, TAU); g.fill();
+  g.beginPath(); capsule(g, lerp(ex, wx, 0.5), lerp(ey, wy, 0.5), 0.037, wx, wy, 0.031); g.fill();
+  g.beginPath(); capsule(g, wx, wy, 0.031, px, py, 0.028); g.fill();
+  paw(g, px, py, -th * 1.1);
+}
+
+// The hind leg is a dog-leg: the thigh runs forward to a knee tucked under the
+// flank, the shin runs back to the hock, and the long foot stands up from the
+// toes. The hock is the joint that shows, and it points backwards.
+function hindleg(g, jx, jy, fx, fy, fold, far) {
+  const px = fx, py = fy + 0.032, m = 0.115;
+  // the foot leans with the leg: back under a reaching leg, upright under one that pushes off
+  const th = -0.28 + 0.6 * Math.atan2(jx - px, jy - py) + fold * 0.8;
+  const hx = px + Math.sin(th) * m, hy = py + Math.cos(th) * m;
+  // the knee rides a little ahead of the line from hip to hock
+  const kx = (jx + hx) / 2 + 0.05, ky = (jy + hy) / 2 + 0.012;
+  g.fillStyle = far ? FUR_FAR : FUR;
+  g.beginPath(); capsule(g, jx, jy, 0.09, kx, ky, 0.055); g.fill();
+  g.beginPath(); capsule(g, kx, ky, 0.05, hx, hy, 0.033); g.fill();
+  g.beginPath(); capsule(g, hx, hy, 0.034, lerp(hx, px, 0.4), lerp(hy, py, 0.4), 0.031); g.fill();
+  g.fillStyle = far ? SOCK_FAR : SOCK;
+  g.beginPath(); capsule(g, lerp(hx, px, 0.3), lerp(hy, py, 0.3), 0.032, px, py, 0.028); g.fill();
+  paw(g, px, py, -fold * 0.9);
+}
+
+function paw(g, x, y, rot) {
+  g.save(); g.translate(x, y); g.rotate(rot);
+  g.beginPath(); g.ellipse(0.025, -0.006, 0.05, 0.027, 0, 0, TAU); g.fill();
+  g.restore();
 }
 
 function bez(p0, p1, p2, p3, u) {
@@ -164,7 +198,7 @@ function drawFox(g, f, t) {
   const ph = f.phase, bob = Math.sin(ph * 2) * 0.012 * w;
   const hx = p.hx, hy = p.hy + bob, sx = p.sx, sy = p.sy - bob * 0.6;
   const stride = 0.115 * w, lift = 0.065 * w;
-  const foot = (jx, ox, oy, phi) => [jx + ox - Math.cos(phi) * stride, oy + Math.max(0, Math.sin(phi)) * lift];
+  const foot = (jx, ox, oy, phi) => { const up = Math.max(0, Math.sin(phi)); return [jx + ox - Math.cos(phi) * stride, oy + up * lift, up * w]; };
   const nf = foot(sx, p.ffx, p.ffy, ph), ffar = foot(sx, p.ffx + 0.05 * w + 0.03, p.ffy, ph + Math.PI);
   const nh = foot(hx, p.hfx, p.hfy, ph + Math.PI), hfar = foot(hx, p.hfx + 0.05 * w + 0.03, p.hfy, ph);
   const sway = Math.sin(t * 1.3 + f.seed * 3) * 0.018 + Math.sin(ph) * 0.03 * w + Math.sin(t * 9) * 0.05 * f.wag;
@@ -172,8 +206,8 @@ function drawFox(g, f, t) {
   const lowHip = clamp((0.3 - hy) / 0.14, 0, 1);
 
   // far legs
-  leg(g, sx + 0.03, sy - 0.03, ffar[0], ffar[1], 1, true, false);
-  if (lowHip < 0.95) leg(g, hx + 0.02, hy - 0.02, hfar[0], hfar[1], -1, true, true);
+  foreleg(g, sx + 0.03, sy - 0.03, ffar[0], ffar[1], ffar[2], true);
+  if (lowHip < 0.95) hindleg(g, hx + 0.02, hy - 0.02, hfar[0], hfar[1], hfar[2], true);
   if (p.tf < 0.5) tail(g, tx, ty, p.t, sway);
 
   // body
@@ -206,8 +240,8 @@ function drawFox(g, f, t) {
     g.fillStyle = SOCK;
     g.beginPath(); g.ellipse(nh[0] + 0.02, nh[1] + 0.028, 0.06, 0.03, 0, 0, TAU); g.fill();
   }
-  if (lowHip < 0.95) { g.globalAlpha = 1 - lowHip; leg(g, hx, hy - 0.02, nh[0], nh[1], -1, false, true); g.globalAlpha = 1; }
-  leg(g, sx, sy - 0.04, nf[0], nf[1], 1, false, false);
+  if (lowHip < 0.95) { g.globalAlpha = 1 - lowHip; hindleg(g, hx, hy - 0.02, nh[0], nh[1], nh[2], false); g.globalAlpha = 1; }
+  foreleg(g, sx, sy - 0.04, nf[0], nf[1], nf[2], false);
 
   head(g, f, hcx, hcy, p.ha + f.tilt);
   if (p.tf >= 0.5) tail(g, tx, ty, p.t, sway);

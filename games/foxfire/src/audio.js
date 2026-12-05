@@ -4,7 +4,7 @@
 // The night goes through one gain (`bg`) and the game's own sounds through
 // another (`out`). setLevels() sets both; see shared/sound-panel.js.
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=f9e6fbf0';
+import { RECORDED, musicLoop } from '../../../shared/music.js?v=02eab7fc';
 // the recorded tracks; with RECORDED off, the music made below plays instead
 const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
 const MUSIC_GAIN = 0.55;
@@ -90,7 +90,23 @@ export function createSound() {
     land(kind) { blip(520, 190, 0.11, 0.16); bell(note(kind % 8, 196), 0.03, 0.07, 0.5, 'triangle'); },
     no() { blip(210, 150, 0.09, 0.13); blip(190, 130, 0.1, 0.13, 0.13); },
     sprout(i) { blip(700 + i * 90, 1200 + i * 120, 0.06, 0.06, i * 0.07); },
-    clear(n, combo) { for (let i = 0; i < n; i++) bell(note(i + Math.min(combo, 3)), i * 0.075, 0.15, 1.3); bell(note(Math.min(10, n + 2 + combo)), n * 0.075, 0.12, 1.8); },
+    // a run of bells for the wisps that leave; a bigger clear adds a warm chord,
+    // a low hum under it and a fall of high sparkles, each growing with str (0..1)
+    clear(n, combo, lines = 1, str = 0) {
+      const c = Math.min(combo, 3), gap = 0.075 - 0.025 * str;
+      for (let i = 0; i < n; i++) bell(note(i + c), i * gap, 0.15 - 0.04 * str, 1.3);
+      const top = n * gap;
+      bell(note(Math.min(10, n + 2 + c)), top, 0.12, 1.8);
+      if (str > 0.2 || lines > 1) {
+        const tones = [0, 4, 7, 12, 16].slice(0, 2 + Math.min(3, lines + Math.round(str * 2)));
+        tones.forEach((s, i) => bell(196 * Math.pow(2, (s + c * 2) / 12), top + 0.04 + i * 0.03, 0.05 + 0.04 * str, 2.2 + str, 'triangle'));
+      }
+      if (str > 0.4) bell(98, top, 0.08 + 0.1 * str, 2.6 + str * 1.5);
+      if (lines > 1 || str > 0.55) {
+        const k = 6 + lines * 3;
+        for (let i = 0; i < k; i++) bell(note(10 - (i % 6), 784), top + 0.15 + i * 0.055, 0.035 + 0.02 * str, 0.6);
+      }
+    },
     fox() { blip(330, 495, 0.18, 0.07); bell(note(4, 196), 0.15, 0.08, 1.2, 'triangle'); },
     undo() { blip(600, 330, 0.14, 0.09); },
     over() { [7, 5, 4, 2, 0].forEach((n, i) => bell(note(n, 196), i * 0.2, 0.13, 1.6)); },

@@ -449,72 +449,61 @@ function whalesong() {
 // ------------------------------------------------------------- any other game
 // Soft blots of the game's colours and the first letter of its name.
 // ------------------------------------------------------------- Chompers
-// A pixel Nile at dusk, painted small and blown up. The croc floats with its
-// plover on its head, a felucca drifts past, and a set of false teeth bobs
-// in the water and chatters.
+// Black ink on white paper, one line at a time. The croc floats in a pool with
+// its plover on its back, the sun is a coil, and a set of false teeth chatters
+// under the water.
 function chompers() {
-  const LW = 96, LH = 72;
-  const cv = document.createElement('canvas'); cv.width = LW; cv.height = LH;
-  const g = cv.getContext('2d');
-  const B = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-  const SKY = [[36, 26, 74], [92, 40, 96], [168, 64, 106], [232, 110, 90], [255, 154, 90]];
-  const px = (x, y, w = 1, h = 1) => g.fillRect(Math.round(x), Math.round(y), w, h);
-  const CROC = [
-    '.......................ddd......',
-    '..........d.d.d.d.d...dekd......',
-    '.....d.dddddddddddddddggggggggd.',
-    'gggggggggggggggggggggggggggggggg',
-    '.....gbbbbbbbbbbbbbbbbtgtgtgtgtg',
-    '......bbbbbbbbbbbbbbbbgggggggggg',
-  ];
-  const BIRD = ['....kk.', '...kwkn', 'aaaakk.', '.aoooo.'];
-  const COL = { g: '#477a4c', d: '#24402f', b: '#dcb680', e: '#fff0d8', k: '#140c1a', t: '#fff4e4', w: '#fffaf0', a: '#a4aab0', o: '#eab778', n: '#140c1a', p: '#ff8098' };
-  const sprite = (rows, x, y) => rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (COL[r[i]]) { g.fillStyle = COL[r[i]]; px(x + i, y + j); } });
-  const HZ = 40, SURF = 46;
-  // the sky is the same every frame, so it is dithered once
-  const sky = document.createElement('canvas'); sky.width = LW; sky.height = SURF;
-  const sg = sky.getContext('2d'), img = sg.createImageData(LW, SURF);
-  for (let y = 0; y < SURF; y++) for (let x = 0; x < LW; x++) {
-    const f = (y / (HZ + 2)) * (SKY.length - 1), i = Math.min(SKY.length - 2, Math.floor(f)), c = SKY[(f - i) > (B[(y & 3) * 4 + (x & 3)] + 0.5) / 16 ? i + 1 : i];
-    img.data.set([c[0], c[1], c[2], 255], (y * LW + x) * 4);
-  }
-  sg.putImageData(img, 0, 0);
+  const PAPER = '#f7f5ef', INK = '#141414';
   return function draw(ctx, w, h, t) {
-    g.drawImage(sky, 0, 0);
-    // a striped sun going down behind the dunes
-    g.fillStyle = '#ffde84';
-    const sx = 66, sy = 30;
-    for (let dy = -10; dy <= 10; dy++) { if (dy > 1 && (dy + 40) % 3 === 0) continue; const hw = Math.round(Math.sqrt(100 - dy * dy)); px(sx - hw, sy + dy, hw * 2 + 1, 1); }
-    // pyramids
-    for (const [ax, ph] of [[22, 13], [34, 8], [84, 10]]) for (let r = 0; r < ph; r++) { g.fillStyle = '#cf5f55'; px(ax - r, HZ + 3 - ph + r, r + 1, 1); g.fillStyle = '#7a2e50'; px(ax + 1, HZ + 3 - ph + r, r, 1); }
-    // dunes and the far bank
-    g.fillStyle = '#6a2c50';
-    for (let x = 0; x < LW; x++) { const y = Math.round(HZ + 1 - 2 * Math.sin(x * 0.07 + 1) - Math.sin(x * 0.19)); px(x, y, 1, SURF - y); }
-    // the river, darker as it goes down, with the sun laid on it in bars
-    for (let y = SURF; y < LH; y++) { const k = (y - SURF) / (LH - SURF); g.fillStyle = k + ((y & 1) ? 0.06 : 0) > 0.5 ? '#3a1a4e' : '#8b4a7a'; px(0, y, LW, 1); }
-    g.fillStyle = '#ffc77e';
-    for (let r = 0; r < 8; r++) { const wd = Math.max(1, Math.round(8 - r + Math.sin(t * 3 + r) * 1.5)); g.globalAlpha = 0.8 - r * 0.08; px(sx - wd / 2 + Math.sin(t * 2 + r * 1.7) * 1.5, SURF + 1 + r * 2, wd, 1); }
-    g.globalAlpha = 1;
-    for (let x = 0; x < LW; x++) { g.fillStyle = Math.sin(x * 0.5 + t * 3) + Math.sin(x * 0.2 - t * 2) > 0.8 ? '#ffe0b0' : '#d38a8a'; px(x, SURF, 1, 1); }
-    // a felucca drifting by
-    const bx = ((t * 3) % 140) - 30;
-    g.fillStyle = '#1d0f27'; px(bx, SURF - 3, 18, 2); px(bx + 2, SURF - 1, 14, 2); px(bx + 9, SURF - 22, 1, 19);
-    g.fillStyle = '#ffdcbc'; for (let r = 0; r < 17; r++) px(bx + 9 - Math.round(r * 0.7), SURF - 21 + r, Math.round(r * 0.7), 1);
-    g.fillStyle = '#1d0f27'; for (let r = 0; r < 20; r++) px(bx + 10 - r * 0.6, SURF - 25 + r);
-    // the croc, floating, and its plover
-    const cy = SURF - 3 + Math.round(Math.sin(t * 1.6) * 0.6);
-    sprite(CROC, 8, cy);
-    const hop = Math.sin(t * 0.7) > 0.85 ? -2 : 0;
-    sprite(BIRD, 21, cy - 4 + hop);
-    // a set of false teeth bobbing in the water, chattering
-    const tx = 52, ty = 60 + Math.round(Math.sin(t * 2) * 1.5), open = Math.sin(t * 1.7) > 0.2 && Math.sin(t * 20) > 0;
-    sprite(open ? ['.pppppp.', 'pwwwwwwp', '.w.w.w..', '........', '.w.w.w..', 'pwwwwwwp', '.pppppp.'] : ['........', '.pppppp.', 'pwwwwwwp', '.wkwkwk.', 'pwwwwwwp', '.pppppp.', '........'], tx, ty);
-    for (let i = 0; i < 3; i++) { const by = (t * 9 + i * 7) % 14; g.fillStyle = '#ffc77e'; g.globalAlpha = 0.6; px(40 + i * 3, SURF + 14 - by); }
-    g.globalAlpha = 1;
-    // cover the card, cropping what does not fit
-    const k = Math.max(w / LW, h / LH);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(cv, (w - LW * k) / 2, (h - LH * k) / 2, LW * k, LH * k);
+    const u = Math.max(w / 96, h / 72), ox = (w - 96 * u) / 2, oy = (h - 72 * u) / 2;
+    ctx.save();
+    ctx.fillStyle = PAPER; ctx.fillRect(0, 0, w, h);
+    ctx.translate(ox, oy); ctx.scale(u, u);
+    ctx.strokeStyle = INK; ctx.lineCap = ctx.lineJoin = 'round';
+    const lw = Math.max(0.3, 1.1 / u);
+    const pen = (k = 1) => { ctx.lineWidth = lw * k; ctx.stroke(); };
+    const fill = () => { ctx.fillStyle = PAPER; ctx.fill(); };
+    const path = (pts, close) => { ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); if (close) ctx.closePath(); };
+    // the sun: a coil wound outwards
+    ctx.beginPath();
+    for (let i = 0; i <= 120; i++) { const k = i / 90, a = t * 0.25 + k * 2.75 * TAU, r = 9 * Math.min(1, k) ** 0.8; ctx.lineTo(68 + Math.cos(a) * r, 20 + Math.sin(a) * r); }
+    pen(0.8);
+    // a cloud going by
+    const cx = ((t * 2.2) % 150) - 30;
+    ctx.beginPath(); ctx.moveTo(cx, 12); ctx.arc(cx + 4, 12, 4, Math.PI, Math.PI * 1.9); ctx.arc(cx + 10, 10.5, 5, Math.PI * 1.15, Math.PI * 1.9); ctx.arc(cx + 16, 12, 4, Math.PI * 1.25, TAU); ctx.closePath(); fill(); pen(0.6);
+    // pyramids, and the one line of the dunes in front of them
+    for (const [ax, ph] of [[20, 14], [33, 9], [86, 10]]) { path([[ax - ph * 1.15, 40], [ax, 40 - ph], [ax + ph * 1.15, 40]]); fill(); pen(0.6); path([[ax, 40 - ph], [ax + ph * 0.32, 40]]); pen(0.45); }
+    const dune = (x) => 37 - 2 * Math.sin(x * 0.07 + 1) - Math.sin(x * 0.19);
+    ctx.beginPath(); ctx.moveTo(-2, dune(-2)); for (let x = 0; x <= 98; x += 2) ctx.lineTo(x, dune(x)); ctx.lineTo(98, 74); ctx.lineTo(-2, 74); fill();
+    ctx.beginPath(); ctx.moveTo(-2, dune(-2)); for (let x = 0; x <= 98; x += 2) ctx.lineTo(x, dune(x)); pen(0.7);
+    // the water's skin, and the sun laid on it in bars
+    const skin = (x) => 46 + Math.sin(x * 0.45 + t * 3) * 0.32 + Math.sin(x * 0.17 - t * 2) * 0.28;
+    ctx.beginPath(); for (let x = -2; x <= 98; x += 1.5) ctx.lineTo(x, skin(x)); pen(0.8);
+    for (let r = 0; r < 4; r++) { const wd = 5 - r + Math.sin(t * 3 + r) * 0.9, x = 68 + Math.sin(t * 2.2 + r * 1.7) * 1.2; path([[x - wd / 2, 48.6 + r * 2.2], [x + wd / 2, 48.6 + r * 2.2]]); pen(0.5); }
+    for (let i = 0; i < 5; i++) { const x = ((i * 23 + 60 - t * (2 + i * 0.4)) % 100 + 100) % 100, y = 53 + ((i * 37) % 15); path([[x, y], [x + 3 + (i % 3), y]]); pen(0.45); }
+    // the croc, floating
+    const cy = 49 + Math.sin(t * 1.6) * 0.5, wv = (x) => Math.sin(t * 2.4 - x * 0.3) * 0.7 * (1 - x / 36);
+    const pts = [[0, -3.3], [4, -4.7], [8.4, -5.9], [9.8, -6.2]];
+    for (let i = 0; i < 7; i++) pts.push([10.5 + i * 1.4, -7.5], [11.2 + i * 1.4, -6.2]);
+    pts.push([20.2, -6.2], [21.2, -7.5], [22.6, -8.1], [24, -7.7], [24.9, -6.3], [27.6, -5.7], [30.2, -5.7], [31.1, -6.4], [32, -5.7], [32, -4.3]);
+    for (let i = 0; i < 6; i++) pts.push([31 - i * 1.45, -3.3], [30.3 - i * 1.45, -4.3]);
+    pts.push([22, -4.2], [31.4, -3.9], [31.7, -3.1], [29, -2.5], [24.5, -2.1], [20, -1.4], [13, -1.2], [8, -1.6], [4, -2.6]);
+    path(pts.map(([x, y]) => [10 + x, cy + y + (x < 21 ? wv(x) : 0)]), true); fill(); pen(1.5);
+    ctx.beginPath(); ctx.arc(32.9, cy - 6.7, 0.85, 0, TAU); fill(); pen(0.8);
+    ctx.beginPath(); ctx.arc(33.1, cy - 6.7, 0.38, 0, TAU); ctx.fillStyle = INK; ctx.fill();
+    // its plover
+    const hop = Math.sin(t * 0.7) > 0.85 ? -1.6 : 0, bx = 24.5, by = cy - 6.3 + hop;
+    path([[4, -2.4], [2.9, -3.5], [1.6, -3.5], [0.4, -2.7], [-3.8, -3.1], [-1.8, -1.3], [0.4, -0.7], [2, -1], [2.8, -2.1]].map(([x, y]) => [bx + x, by + y]), true); fill(); pen(0.9);
+    path([[bx - 0.3, by - 1], [bx - 0.5, by]]); pen(0.6); path([[bx + 0.7, by - 1], [bx + 0.7, by]]); pen(0.6);
+    // a set of false teeth in the water, chattering
+    const tx = 56, ty = 61 + Math.sin(t * 2) * 1.2, gp = Math.sin(t * 1.7) > 0.2 && Math.sin(t * 20) > 0 ? 1 : 0.15;
+    for (const sg of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(tx - 3.6, ty + sg * gp); ctx.quadraticCurveTo(tx - 4.4, ty + sg * (gp + 3), tx, ty + sg * (gp + 3)); ctx.quadraticCurveTo(tx + 4.4, ty + sg * (gp + 3), tx + 3.6, ty + sg * gp);
+      for (const [dx, dy] of [[2.4, 1], [1.2, 0], [0, 1], [-1.2, 0], [-2.4, 1]]) ctx.lineTo(tx + dx, ty + sg * (gp + dy));
+      ctx.closePath(); fill(); pen(0.9);
+    }
+    for (let i = 0; i < 3; i++) { const k = ((t * 0.5 + i / 3) % 1); ctx.beginPath(); ctx.arc(44 + i * 2.2 + Math.sin(t * 2 + i) * 0.6, 60 - k * 12, 0.5 + 0.4 * (1 - k), 0, TAU); pen(0.55); }
+    ctx.restore();
   };
 }
 

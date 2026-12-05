@@ -110,8 +110,21 @@ export function findLines(board, cells) {
   return lines;
 }
 
-// Points for clearing n wisps at once: 5 give 10, and each one more is worth more.
-export const points = (n) => n * (n - 3);
+// The colour of a line: its first wisp that is not a moon wisp.
+export function lineKind(board, line) {
+  for (const c of line) if (board[c] && board[c] !== WILD) return board[c];
+  return WILD;
+}
+
+// Points for clearing n wisps at once, in `lines` lines of `colours` colours.
+// Every extra wisp is worth more than the one before (5 give 10, 6 give 20,
+// 7 give 36, 9 give 86), each extra line at the same moment multiplies the lot
+// (x2.5 for two, x4 for three), and lines of different colours together add half again.
+export function points(n, lines = 1, colours = 1) {
+  const base = n * (n - 3) + 2 * Math.max(0, n - 5) ** 2;
+  const mul = (1 + (Math.max(1, lines) - 1) * 1.5) * (colours > 1 ? 1.5 : 1);
+  return Math.round(base * mul);
+}
 
 export const emptyCells = (board) => {
   const out = [];

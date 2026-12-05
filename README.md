@@ -20,21 +20,21 @@ The board hangs in a 3D scene and the camera moves between eight seats around it
 
 Lines, the old game of five in a row, played with wisps in a night forest. Tap a wisp, then an empty cell it can reach. Five or more of a kind in a row, column or diagonal leave the board. Each move that clears nothing grows three new wisps, and small buds show where they will come up and in which colour. The pale moon wisp fits any colour. The game ends when the board is full.
 
-Five wisps score 10, six score 18, seven 28. One move can be taken back. The board is saved after every move, so you can close the page and carry on later.
+Five wisps score 10, six score 20, seven 36 and nine 86, so a longer line is worth far more. Two lines cleared by one move count two and a half times, three count four times, and lines of different colours together add half again. One move can be taken back. You do not have to wait for a wisp to arrive or a line to melt before the next move. The board is saved after every move, so you can close the page and carry on later.
 
-A moving wisp melts, flows along its path as a stream and pulls itself together at the other end. Cleared wisps fly off as fireflies and stay in the forest for the rest of the game. Foxes sleep beside the board and walk about now and then, and more of them come as the score grows.
+A moving wisp melts, flows along its path as a stream and pulls itself together at the other end. Cleared wisps sag, run into a puddle with a few drips and soak into the grass, and a firefly rises from each and stays in the forest for the rest of the game. A bigger clear gets a bigger number, more light and a fuller chord. Foxes sleep beside the board and walk about now and then, and more of them come as the score grows.
 
-It is one 2D canvas. The forest is painted once per screen size and the moving parts are drawn over it. Each fox is a small rig of joints whose poses blend into each other. There are more notes at the top of `games/foxfire/src/main.js`.
+It is one 2D canvas. The forest is painted once per screen size and the moving parts are drawn over it. Each fox is a small rig of joints whose poses blend into each other. Its front legs are straight posts that fold only at the wrist while the paw is in the air, and its hind legs are dog-legs with the hock pointing back. There are more notes at the top of `games/foxfire/src/main.js`.
 
 ### Moonseed
 
-2048 in a cove at night. Swipe or use the arrow keys, and every stone slides that way. Two stones of a kind become one of the next kind. A dewdrop becomes a sprout, then a snail, a mushroom, a bellflower, a moth, a salmon, an owl, a hare, a stag and at 2048 the moon.
+2048 in a cove at night. Swipe or use the arrow keys, and every stone slides that way. Two stones with the same number become one with twice that number, up to the moon stone at 2048. Each number has its own colour, and a stone carries nothing but its number.
 
-Two things are not in the usual game. A firefly settles on one small stone. When that stone joins another, the result is one kind higher than normal, so 8 and 8 make 32. Then the firefly leaves for four moves. The other is the wish. A wish sends any one stone to the sky, where it stays as a star. You start with one, and each new kind of stone from 64 upward brings another, carried down by a falling star. The game ends when no stone can slide and no wish is left.
+Two things are not in the usual game. A firefly settles on one small stone. When that stone joins another, the merge scores double; the numbers stay as they should. Then the firefly leaves for four moves. The other is the wish. A wish sends any one stone to the sky, where it stays as a star. You start with one, and each new highest stone from 64 upward brings another, carried down by a falling star. The game ends when no stone can slide and no wish is left.
 
 The cove follows your best stone. The moon starts as a sliver and fills as you go. More stars come out, the northern lights grow, the carvings on the three standing stones begin to glow and the bellflowers light up. When you make the moon stone, its light flies up to the moon in the sky.
 
-The sky and sea are one fragment shader. The land is painted once per screen size on a canvas, and the stones, mist, smoke, grass and fireflies are drawn every frame on another. The picture on each stone is drawn live, so the owl blinks and the moth moves its wings. On a phone held sideways the slab takes the full height and the wish button moves to the corner. The rules are in `games/moonseed/src/rules.js`, apart from all drawing. Add `?debug` to the URL for helpers on `window.__dbg`.
+The sky and sea are one fragment shader. The land is painted once per screen size on a canvas, and the stones, mist, smoke, grass and fireflies are drawn every frame on another. On a phone held sideways the slab takes the full height and the wish button moves to the corner. The rules are in `games/moonseed/src/rules.js`, apart from all drawing. Add `?debug` to the URL for helpers on `window.__dbg`.
 
 ### Whalesong
 
@@ -52,7 +52,7 @@ A runner like the little dinosaur Chrome shows when the internet is down, except
 
 On the bank there are jars, cobras in baskets, scarabs rolling dung at you, thorn hedges under the ledges and broken columns. In the pools there are logs, a felucca whose fisherman has his hook down, a hippo that yawns, catfish, and the Sphinx's nose, which has been lying on the bottom all along. Tourists have lost their false teeth up and down the river. A set is worth 10 points and a gold set 50, and distance counts as well. Now and then a pair of sunglasses turns up, and wearing them takes one bite for you. A plover rides on the croc's head and flies up when it dives.
 
-The picture is a few hundred pixels across, scaled up with no smoothing. The sky is a dithered ramp. A day runs from dawn through noon and dusk to night in two and a half minutes, so the colours change while you play, and every pool shows the world above it upside down. The rules and the layout of the run are in `games/chompers/src/world.js`, the picture in `draw.js`, and every creature in `sprites.js` as rows of letters. Add `?debug` to the URL for helpers on `window.__dbg`.
+The picture is black ink on white paper and nothing else: no colour, no grey, no fills. Every thing is an outline drawn as one line. The bank is a single line that dips to make each pool, the sun is a coil, and the croc's outline goes in at the mouth and comes out again. Weight tells things apart: the croc has the heaviest line, what is in its way a full one, the land behind a thin one. The sun crosses the sky in two and a half minutes and the moon and stars follow. The rules and the layout of the run are in `games/chompers/src/world.js` and the picture in `draw.js`, in the world's own units, so the lines stay sharp at any size. Add `?debug` to the URL for helpers on `window.__dbg`.
 
 ### Sundunk
 

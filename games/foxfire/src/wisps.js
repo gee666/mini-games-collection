@@ -3,10 +3,13 @@
 //
 // The body, shine and hat of each kind are painted once into a sprite. Eyes
 // and mouth are drawn live, so a wisp can blink, look about and smile. A
-// moving wisp is drawn as a stream: a run of overlapping discs along its path.
+// moving wisp is drawn as a stream: a run of overlapping discs along its path,
+// and a wisp that leaves the board melts into a fading puddle (melt).
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ease = (t) => t * t * (3 - 2 * t);
 
 export const PAL = [
   null,
@@ -230,7 +233,93 @@ export function createWisps() {
     g.globalAlpha = 0.55; g.fillStyle = p.light; coat(0, -0.22, -0.26, 0.5); g.globalAlpha = 1;
   }
 
-  return { layout, draw, glow, stream, get R() { return R; } };
+  // A wisp leaving the board melts: it gulps, its crown slumps, the body sags
+  // and spreads into a puddle with a wobbling edge, drips run from its foot,
+  // and the puddle fades into the moss. e runs 0..1; seed keeps each one its own.
+  function melt(g, kind, x, y, e, seed, t) {
+    if (e <= 0 || e >= 1) return;
+    const p = PAL[kind], foot = y + R;
+    if (e < 0.12) {
+      const s = Math.sin((Math.PI * e) / 0.12);
+      draw(g, kind, x, y, { sx: 1 + 0.14 * s, sy: 1 - 0.12 * s, eye: 'happy', mouth: 1, t });
+      return;
+    }
+    const m = (e - 0.12) / 0.88, em = ease(m);
+    // the puddle sinks a little into the moss as it spreads, so it ends as a soft lens
+    const sy = lerp(1, 0.2, Math.pow(em, 0.85)), sx = lerp(1, 1.8, em), cy = foot - R * sy + R * 0.12 * em;
+    const wob = 0.17 * Math.sin(Math.PI * Math.min(1, m * 1.25));
+    const fade = m < 0.42 ? 1 : 1 - ease((m - 0.42) / 0.58);
+    const base = g.globalAlpha;
+    // the outline, smoothed through the midpoints of its points
+    const K = 26, px = new Float32Array(K), py = new Float32Array(K);
+    for (let j = 0; j < K; j++) {
+      const a = (j / K) * TAU, ca = Math.cos(a), sa = Math.sin(a);
+      const r = 1 + wob * (0.6 * Math.sin(3 * a + seed + t * 2.6) + 0.4 * Math.sin(5 * a - t * 3.4 + seed * 1.7));
+      px[j] = x + ca * R * sx * r * (1 + 0.32 * m * Math.max(0, sa));
+      py[j] = Math.min(cy + sa * R * sy * r * (sa < 0 ? 1 - 0.22 * m : 1), foot + R * 0.02 + R * 0.14 * em * (1 - 0.6 * Math.abs(ca)));
+    }
+    const body = new Path2D();
+    body.moveTo((px[K - 1] + px[0]) / 2, (py[K - 1] + py[0]) / 2);
+    for (let j = 0; j < K; j++) { const k = (j + 1) % K; body.quadraticCurveTo(px[j], py[j], (px[j] + px[k]) / 2, (py[j] + py[k]) / 2); }
+
+    g.save();
+    g.globalAlpha = base * fade;
+    // drips from the foot, each with a bead at its end
+    // each drip stretches, lets its bead go, and draws back into the puddle
+    const hash = (k) => { const h = Math.sin(seed * k * 12.9898 + k * 78.233) * 43758.5453; return h - Math.floor(h); };
+    const drips = 2 + (hash(9) < 0.5 ? 1 : 0);
+    for (let i = 0; i < drips; i++) {
+      const rnd = hash(i + 1), rnd2 = hash(i + 5);
+      const at = 0.03 + rnd2 * 0.22, k = clamp((m - at) / 0.42, 0, 1);
+      if (k <= 0) continue;
+      const fall = clamp((m - at - 0.42) / 0.4, 0, 1);
+      const dx = x + ((i + 0.5) / drips - 0.5 + (rnd - 0.5) * 0.3) * R * 1.3 * sx, top = foot - R * 0.06 + R * 0.12 * em;
+      const reach = R * (0.2 + 0.6 * rnd) * ease(k), len = reach * (1 - 0.85 * fall);
+      const w = R * (0.1 + 0.05 * rnd) * (1 - 0.4 * k), rd = R * (0.07 + 0.05 * rnd2) * (1 - 0.3 * fall);
+      g.fillStyle = p.base;
+      g.beginPath();
+      g.moveTo(dx - w * 1.7, top);
+      g.quadraticCurveTo(dx - w * 0.45, top + R * 0.03, dx - rd * 0.4 * (1 - fall), top + len);
+      if (fall <= 0) g.arc(dx, top + len + rd * 0.6, rd, Math.PI * 1.15, Math.PI * -0.15, true);
+      g.lineTo(dx + rd * 0.4 * (1 - fall), top + len);
+      g.quadraticCurveTo(dx + w * 0.45, top + R * 0.03, dx + w * 1.7, top);
+      g.closePath(); g.fill();
+      // the bead that let go falls and fades
+      const by = top + reach + rd * 0.6 + R * 0.9 * fall * fall;
+      if (fall > 0) { g.globalAlpha = base * fade * (1 - fall); g.beginPath(); g.ellipse(dx, by, rd * (1 - 0.2 * fall), rd * (1 + 0.3 * fall), 0, 0, TAU); g.fill(); }
+      g.fillStyle = p.light; g.globalAlpha = base * fade * 0.7 * (1 - fall);
+      g.beginPath(); g.arc(dx - rd * 0.3, by - rd * 0.25, rd * 0.32, 0, TAU); g.fill();
+      g.globalAlpha = base * fade;
+    }
+    // the colour, a lighter bloom inside it like wet paint, and a fine edge
+    const gr = g.createRadialGradient(x - R * 0.3 * sx, cy - R * 0.35 * sy, R * 0.05, x, cy, R * 1.15 * sx);
+    gr.addColorStop(0, p.light); gr.addColorStop(0.45, p.base); gr.addColorStop(1, p.deep);
+    g.fillStyle = gr; g.fill(body);
+    g.save();
+    g.globalAlpha = base * fade * 0.32;
+    const bx = x - R * 0.12 * sx, by = cy - R * 0.18 * sy;
+    g.translate(bx, by); g.scale(0.62, 0.55); g.translate(-bx, -by);
+    g.fillStyle = p.light; g.fill(body);
+    g.restore();
+    g.strokeStyle = p.deep; g.globalAlpha = base * fade * 0.6; g.lineWidth = Math.max(0.6, R * 0.04); g.stroke(body);
+    // the shine slides off, the face melts away with the crown
+    const lit = (1 - m) * fade;
+    if (lit > 0.02) {
+      g.globalAlpha = base * lit * 0.85; g.fillStyle = '#fff';
+      g.beginPath(); g.ellipse(x - R * 0.4 * sx, cy - R * 0.42 * sy, R * 0.2 * (1 - 0.5 * m), R * 0.1 * sy, -0.6 * sy, 0, TAU); g.fill();
+    }
+    const face = 1 - m / 0.5;
+    if (face > 0) {
+      g.globalAlpha = base * face; g.strokeStyle = INK; g.lineCap = 'round'; g.lineWidth = R * 0.07;
+      for (const s of [-1, 1]) { g.beginPath(); g.arc(x + s * R * 0.3 * lerp(1, 1.3, m), cy + R * 0.05 * sy, R * 0.1, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }
+      g.beginPath(); g.arc(x, cy + R * 0.2 * sy, R * 0.09 * sx, Math.PI * 0.15, Math.PI * 0.85); g.stroke();
+    }
+    g.restore();
+    // early on the painted wisp itself, hat and all, sags on top and fades into the liquid
+    if (m < 0.3) draw(g, kind, x, y, { sx, sy, eye: 'happy', mouth: 1, alpha: base * (1 - m / 0.3), t });
+  }
+
+  return { layout, draw, glow, stream, melt, get R() { return R; } };
 }
 
 // A rounded path through the middles of the given points, with a lookup by

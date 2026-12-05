@@ -10,12 +10,12 @@
 //
 // world.js has the rules and the layout, draw.js the picture, audio.js the
 // sound. Add ?debug to the URL for helpers on window.__dbg.
-import { createWorld, SURF } from './world.js?v=76c5cfbe';
-import { createPainter } from './draw.js?v=76c5cfbe';
-import { createSound } from './audio.js?v=76c5cfbe';
-import { DAY_SECONDS } from './palette.js?v=76c5cfbe';
-import { gameStorage } from '../../../shared/storage.js?v=76c5cfbe';
-import { soundPanel } from '../../../shared/sound-panel.js?v=76c5cfbe';
+import { createWorld, SURF } from './world.js?v=b31aec5f';
+import { createPainter } from './draw.js?v=b31aec5f';
+import { createSound } from './audio.js?v=b31aec5f';
+import { DAY_SECONDS } from './palette.js?v=b31aec5f';
+import { gameStorage } from '../../../shared/storage.js?v=b31aec5f';
+import { soundPanel } from '../../../shared/sound-panel.js?v=b31aec5f';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Number(n).toLocaleString('en-US');

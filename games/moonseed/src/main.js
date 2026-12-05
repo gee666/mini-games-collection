@@ -2,7 +2,7 @@
 //
 // How the files fit together:
 //   rules.js    the game itself, no drawing
-//   glyphs.js   the stones and the small pictures on them
+//   glyphs.js   the stones
 //   world.js    the cove: land, stars, moon, waves, mist, grass
 //   sky.js      the sky and sea, one fragment shader
 //   audio.js    plucked notes, a drone and the sea
@@ -17,13 +17,13 @@
 //
 // Add ?debug to the URL for a few helpers on window.__dbg.
 
-import * as R from './rules.js?v=a2131311';
-import { kind, emblem, stoneSprite, STONE_PAD, glow, spiral, TAU } from './glyphs.js?v=a2131311';
-import { makeSky } from './sky.js?v=a2131311';
-import { paintLand, makeHeaven, makeScene } from './world.js?v=a2131311';
-import { Sound } from './audio.js?v=a2131311';
-import { gameStorage } from '../../../shared/storage.js?v=a2131311';
-import { soundPanel } from '../../../shared/sound-panel.js?v=a2131311';
+import * as R from './rules.js?v=154eaddc';
+import { kind, stoneSprite, STONE_PAD, glow, spiral, TAU } from './glyphs.js?v=154eaddc';
+import { makeSky } from './sky.js?v=154eaddc';
+import { paintLand, makeHeaven, makeScene } from './world.js?v=154eaddc';
+import { Sound } from './audio.js?v=154eaddc';
+import { gameStorage } from '../../../shared/storage.js?v=154eaddc';
+import { soundPanel } from '../../../shared/sound-panel.js?v=154eaddc';
 
 const $ = (id) => document.getElementById(id);
 const PI = Math.PI;
@@ -188,11 +188,12 @@ function drawStone(g, v, t) {
   g.globalCompositeOperation = 'source-over';
   const full = cell * (1 + 2 * STONE_PAD);
   g.drawImage(stone(v.r), -full / 2, -full / 2, full, full);
-  g.save(); g.translate(0, -cell * 0.1); g.scale(cell * 0.285, cell * 0.285); emblem(g, v.r, t, v.ph); g.restore();
-  const txt = String(R.value(v.r)), fs = cell * (txt.length < 3 ? 0.235 : txt.length < 4 ? 0.215 : txt.length < 5 ? 0.195 : 0.165);
+  // the number is all a stone carries
+  const txt = String(R.value(v.r)), fs = cell * (txt.length < 2 ? 0.56 : txt.length < 3 ? 0.5 : txt.length < 4 ? 0.4 : txt.length < 5 ? 0.32 : 0.26);
   g.font = `600 ${fs}px 'Cormorant Garamond', Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-  g.fillStyle = 'rgba(4,5,14,.7)'; g.fillText(txt, 0.8, cell * 0.42 + 1.2);
-  g.fillStyle = v.r >= 11 ? '#ffe9b0' : 'rgba(246,236,210,.96)'; g.fillText(txt, 0, cell * 0.42);
+  const by = fs * 0.3, c = K.glow, mix = (a) => Math.round(a + (246 - a) * 0.72);
+  g.fillStyle = 'rgba(4,5,14,.7)'; g.fillText(txt, fs * 0.03, by + fs * 0.05);
+  g.fillStyle = v.r >= 11 ? '#ffe9b0' : `rgb(${mix(c[0])},${mix(c[1])},${mix(c[2])})`; g.fillText(txt, 0, by);
   g.restore();
 }
 
@@ -392,7 +393,7 @@ function doMove(dir) {
   if (ev.top) at(T + D, () => newTop(ev.top, ev.won, ev.merges.find((m) => m.r === ev.top)), true);
   if (ev.wishes) owed += ev.wishes;
   if (ev.wishes) at(T + D + 0.25, () => wishComes(ev.wishes), true);
-  if (ev.wispTo !== null) at(T + D + 0.5, () => once('wisp', 'The firefly\'s stone grows twice.', 5), true);
+  if (ev.wispTo !== null) at(T + D + 0.5, () => once('wisp', 'The firefly doubles the score.', 5), true);
   if (ev.over) at(T + 1.0, gameOver, true);
   else if (ev.stuck) at(T + 0.5, () => { note('Stuck. Make a wish.', 0); hud(); }, true);
   else if ($('note').textContent.startsWith('Stuck')) hush();
@@ -417,10 +418,8 @@ function mergeFx(m, i) {
 }
 
 function newTop(rank, won, m) {
-  const K = kind(rank);
   if (won && m) { moonComesHome(m); return; }
   progTarget = Math.max(progTarget, Math.min(rank, R.MOON));
-  if (rank >= 3 && rank <= R.MOON) note(K.a + ' ' + K.name + '.', 2.5);
 }
 
 // The first moon stone sends its light up to the moon in the sky, and the sky answers.
