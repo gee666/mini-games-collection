@@ -16,13 +16,13 @@
 //
 // Add ?debug to the URL for a few helpers on window.__dbg.
 
-import { gameStorage } from '../../../shared/storage.js?v=5dadc227';
-import { soundPanel } from '../../../shared/sound-panel.js?v=5dadc227';
-import { COUNTS, gridFor, makeCut, seamsOutline } from './cut.js?v=5dadc227';
-import { openStore } from './db.js?v=5dadc227';
-import { createTable } from './table.js?v=5dadc227';
-import { createRoom } from './room.js?v=5dadc227';
-import { createSound } from './audio.js?v=5dadc227';
+import { gameStorage } from '../../../shared/storage.js?v=9f3684fc';
+import { soundPanel } from '../../../shared/sound-panel.js?v=9f3684fc';
+import { COUNTS, gridFor, makeCut, seamsOutline } from './cut.js?v=9f3684fc';
+import { openStore } from './db.js?v=9f3684fc';
+import { createTable } from './table.js?v=9f3684fc';
+import { createRoom } from './room.js?v=9f3684fc';
+import { createSound } from './audio.js?v=9f3684fc';
 
 const $ = (id) => document.getElementById(id);
 const store = gameStorage('keepsake');

@@ -23,7 +23,7 @@
 //   tail    the scut bobbing, -1..1
 //   squash  1, or less just after landing
 
-import { TAU } from './paint.js?v=d21d49b7';
+import { TAU } from './paint.js?v=00617294';
 
 const FUR = '#b8946f', FUR2 = '#a27f60', DARK = '#4e3c42', CREAM = '#f6ecd4', PINK = '#e2b0a4', LINE = 'rgba(78,62,66,.55)';
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));

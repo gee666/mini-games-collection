@@ -11,7 +11,7 @@
 // has none yet, so its music is the one made below. Put a.mp3 and b.mp3 into
 // games/harebell/music/ and set TRACKS to true, and they are played instead.
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=d21d49b7';
+import { RECORDED, musicLoop } from '../../../shared/music.js?v=00617294';
 const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
 const MUSIC_GAIN = 0.55;
 const TRACKS = false;
@@ -178,7 +178,8 @@ export class Sound {
     }
   }
 
-  bell(run) { this.chime(Math.min(run, 12), 0.085); }
+  // the bells climb a run of thirteen steps and then start again from the bottom
+  bell(run) { this.chime(run % 13, 0.085); }
 
   jump() {
     if (!this.ok()) return;

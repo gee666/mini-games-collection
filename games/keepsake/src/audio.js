@@ -7,7 +7,7 @@
 // The music goes through one gain (`bg`) and the game's own sounds through
 // another (`out`). setLevels() sets both; see shared/sound-panel.js.
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=5dadc227';
+import { RECORDED, musicLoop } from '../../../shared/music.js?v=9f3684fc';
 // the recorded tracks; with RECORDED off, the music made below plays instead
 const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
 const MUSIC_GAIN = 0.55;
@@ -125,11 +125,12 @@ export function createSound() {
     pick() { if (on()) { tap(2600, 1.2, 0.05, 0.16); blip(520, 700, 0.05, 0.05); } },
     drop() { if (on()) { tap(700, 0.8, 0.09, 0.2, 'lowpass'); blip(170, 90, 0.08, 0.14); } },
     back() { if (on()) { tap(1400, 0.7, 0.12, 0.1); blip(420, 300, 0.09, 0.05); } },
-    // each piece that goes in soon after the last one rings a step higher
+    // each piece that goes in soon after the last one rings a step higher, and
+    // after the top step the next one starts again from the bottom
     snap() {
       if (!on()) return;
       const now = ac.currentTime;
-      run = now - lastSnap < 9 ? Math.min(run + 1, 14) : 0;
+      run = now - lastSnap < 9 ? (run + 1) % 15 : 0;
       lastSnap = now;
       tap(1900, 2, 0.04, 0.3); blip(240, 120, 0.07, 0.2);
       pluck(note(run), 0.02, 0.16, 1.5, out);

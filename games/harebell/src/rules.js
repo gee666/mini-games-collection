@@ -347,7 +347,7 @@ export class Game {
       }
       if (it.lane !== lane || it.z - 0.4 > this.z || it.z + 0.4 < z0) continue;
       if (it.type === 'wall' && this.y < 0.5) this.hit('wall', it);
-      else if (it.type === 'dolmen' && top > 1.08 && this.y < 1.75) this.hit('dolmen', it);
+      else if (it.type === 'dolmen' && top > 0.78 && this.y < 1.75) this.hit('dolmen', it);
       else if (it.type === 'stone' && this.y < 2.3) this.hit('stone', it);
       if (this.state === 'over') return false;
     }

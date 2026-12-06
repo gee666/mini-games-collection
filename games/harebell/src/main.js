@@ -23,13 +23,13 @@
 //
 // Add ?debug to the URL for helpers on window.__dbg.
 
-import { gameStorage } from '../../../shared/storage.js?v=d21d49b7';
-import { soundPanel } from '../../../shared/sound-panel.js?v=d21d49b7';
-import { Game, autopilot, LW } from './rules.js?v=d21d49b7';
-import { makeScene, hourAt } from './scene.js?v=d21d49b7';
-import { Sound } from './audio.js?v=d21d49b7';
-import { drawGirl } from './girl.js?v=d21d49b7';
-import { drawHare } from './hare.js?v=d21d49b7';
+import { gameStorage } from '../../../shared/storage.js?v=00617294';
+import { soundPanel } from '../../../shared/sound-panel.js?v=00617294';
+import { Game, autopilot, LW } from './rules.js?v=00617294';
+import { makeScene, hourAt } from './scene.js?v=00617294';
+import { Sound } from './audio.js?v=00617294';
+import { drawGirl } from './girl.js?v=00617294';
+import { drawHare } from './hare.js?v=00617294';
 
 const $ = (id) => document.getElementById(id);
 const DAY = 140;    // seconds of running from one morning to the next

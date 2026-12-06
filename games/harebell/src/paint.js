@@ -6,7 +6,7 @@
 // Shapes are given as functions that trace a path. Sprites are painted once
 // into small canvases, in paces, with the origin at the foot of the thing.
 
-import { makeRng } from './rules.js?v=d21d49b7';
+import { makeRng } from './rules.js?v=00617294';
 
 export const TAU = Math.PI * 2;
 export const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
@@ -412,10 +412,11 @@ function wall(P, r, v) {
 
 function dolmen(P, r) {
   const col = pick(r, STONES), leg = tone(col, -0.2);
-  for (const s of [-1, 1]) P.wash(blob([[s * 0.36, 0.04], [s * 0.38, -0.7], [s * 0.4, -1.2], [s * 0.6, -1.2], [s * 0.63, -0.6], [s * 0.6, 0.04], [s * 0.48, 0.07]]), leg, { box: [-1.2, 0], ew: 0.06 });
-  P.wash(blob([[-0.76, -1.28], [-0.7, -1.52], [-0.3, -1.7], [0.3, -1.72], [0.72, -1.58], [0.78, -1.32], [0.4, -1.14], [-0.4, -1.12]]), col, { box: [-1.72, -1.12], ew: 0.08, light: 0.2 });
-  P.stroke(spiral(-0.26, -1.42, 0.17, 2.2, 1, 0), CREAM, 0.62, 0.026);
-  P.stroke(spiral(0.26, -1.43, 0.17, 2.2, -1, Math.PI), CREAM, 0.62, 0.026);
+  // squat legs under a heavy capstone: too low to run under upright, too tall to jump
+  for (const s of [-1, 1]) P.wash(blob([[s * 0.36, 0.04], [s * 0.37, -0.5], [s * 0.4, -0.86], [s * 0.62, -0.86], [s * 0.64, -0.4], [s * 0.6, 0.04], [s * 0.48, 0.07]]), leg, { box: [-0.86, 0], ew: 0.06 });
+  P.wash(blob([[-0.8, -0.98], [-0.74, -1.42], [-0.32, -1.68], [0.3, -1.72], [0.74, -1.5], [0.8, -1.04], [0.42, -0.8], [-0.42, -0.78]]), col, { box: [-1.72, -0.78], ew: 0.08, light: 0.2 });
+  P.stroke(spiral(-0.28, -1.24, 0.2, 2.4, 1, 0), CREAM, 0.62, 0.026);
+  P.stroke(spiral(0.28, -1.25, 0.2, 2.4, -1, Math.PI), CREAM, 0.62, 0.026);
 }
 
 function barrowSlice(P, r, bh, i) {
