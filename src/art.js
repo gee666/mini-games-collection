@@ -9,7 +9,7 @@ export function artFor(game) {
   return (ART[game.id] || plain)(game);
 }
 
-const ART = { bubbles, foxfire, moonseed, whalesong, chompers, sundunk, keepsake };
+const ART = { bubbles, foxfire, moonseed, whalesong, chompers, sundunk, keepsake, harebell };
 
 // ------------------------------------------------------------- Bubbles
 // A little board of orbs hanging in a dusk sky. The guide dots sweep, a shot
@@ -769,6 +769,100 @@ function keepsake() {
       ctx.beginPath(); ctx.arc(x, y, 1 + (i % 3) * 0.5, 0, TAU); ctx.fill();
     }
     ctx.globalCompositeOperation = 'source-over';
+  };
+}
+
+// ------------------------------------------------------------- Harebell
+// A hare runs up three paths over a round hill towards the sun in its rings.
+// Flat stones and golden bells come down the paths to meet it.
+function harebell() {
+  const spiral = (ctx, x, y, r, turns, a0) => {
+    ctx.beginPath();
+    for (let i = 0; i <= 40; i++) { const u = i / 40, a = a0 + u * turns * TAU; ctx.lineTo(x + Math.cos(a) * r * u, y + Math.sin(a) * r * u); }
+    ctx.stroke();
+  };
+  return function draw(ctx, w, h, t) {
+    const cx = w / 2, crest = h * 0.5, vy = h * 0.42;
+    let g = ctx.createLinearGradient(0, 0, 0, crest + h * 0.1);
+    g.addColorStop(0, '#8ab8c6'); g.addColorStop(0.55, '#c6dcd0'); g.addColorStop(1, '#f6eece');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    // the sun, and the light standing round it
+    const sy = h * 0.27, sr = h * 0.085, br = 1 + 0.04 * Math.sin(t * 0.8);
+    for (let i = 5; i >= 1; i--) { ctx.fillStyle = 'rgba(255,238,180,.13)'; ctx.beginPath(); ctx.arc(cx, sy, sr * (1 + i * 0.6 * br), 0, TAU); ctx.fill(); }
+    ctx.fillStyle = '#fff6da'; ctx.beginPath(); ctx.arc(cx, sy, sr, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(214,160,90,.4)'; ctx.lineWidth = 1; spiral(ctx, cx, sy, sr * 0.7, 2.3, t * 0.1);
+    // clouds
+    for (let i = 0; i < 3; i++) {
+      const x = ((i * 0.41 + t * 0.006 * (1 + i * 0.4)) % 1.4 - 0.2) * w, y = h * (0.1 + i * 0.07);
+      ctx.fillStyle = 'rgba(252,246,230,.6)';
+      ctx.beginPath(); ctx.ellipse(x, y, w * 0.14, h * 0.022, 0, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(x + w * 0.06, y + h * 0.02, w * 0.1, h * 0.018, 0, 0, TAU); ctx.fill();
+    }
+    // far hills: arcs of big circles
+    for (const [x, r, top, col] of [[0.14, 0.5, 0.36, '#a9c0c8'], [0.84, 0.6, 0.33, '#a3bcc0'], [0.46, 0.7, 0.42, '#9db8a4'], [1.02, 0.4, 0.41, '#94b092'], [-0.02, 0.36, 0.44, '#98b494']]) {
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x * w, top * h + r * w, r * w, 0, TAU); ctx.fill();
+    }
+    // the hill
+    const hill = () => { ctx.beginPath(); ctx.moveTo(-2, h * 0.64); ctx.quadraticCurveTo(cx, crest - h * 0.14, w + 2, h * 0.64); ctx.lineTo(w + 2, h + 2); ctx.lineTo(-2, h + 2); ctx.closePath(); };
+    g = ctx.createLinearGradient(0, crest, 0, h);
+    g.addColorStop(0, '#a6c07e'); g.addColorStop(1, '#84a468');
+    ctx.fillStyle = g; hill(); ctx.fill();
+    ctx.save(); hill(); ctx.clip();
+    // three paths, and the stones on them
+    const X = (l, u) => cx + l * w * (0.02 + 0.3 * u * u), Y = (u) => vy + (h * 1.02 - vy) * u * u;
+    for (let l = -1; l <= 1; l++) {
+      ctx.fillStyle = 'rgba(244,232,196,.62)'; ctx.beginPath();
+      for (let i = 0; i <= 10; i++) { const u = 0.28 + 0.72 * (i / 10); ctx.lineTo(X(l, u) - w * 0.1 * u * u, Y(u)); }
+      for (let i = 10; i >= 0; i--) { const u = 0.28 + 0.72 * (i / 10); ctx.lineTo(X(l, u) + w * 0.1 * u * u, Y(u)); }
+      ctx.fill();
+      for (let k = 0; k < 5; k++) {
+        const u = 0.3 + 0.7 * (((k + l * 0.33 + t * 0.45) % 5 + 5) % 5) / 5;
+        ctx.fillStyle = 'rgba(255,250,232,.6)';
+        ctx.beginPath(); ctx.ellipse(X(l, u), Y(u), w * 0.06 * u * u, h * 0.028 * u * u, 0, 0, TAU); ctx.fill();
+      }
+    }
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(78,62,66,.35)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(-2, h * 0.64); ctx.quadraticCurveTo(cx, crest - h * 0.14, w + 2, h * 0.64); ctx.stroke();
+    // a tree on each side, a circle on a stick with a spiral in it
+    for (const [x, y, r, col, ph] of [[0.15, 0.72, 0.14, '#8fae7a', 0], [0.87, 0.68, 0.11, '#7ea58c', 2], [0.74, 0.6, 0.06, '#e2b0aa', 4]]) {
+      const sw = Math.sin(t * 1.1 + ph) * r * w * 0.05, tx = x * w, by = y * h, R = r * w;
+      ctx.strokeStyle = '#766056'; ctx.lineWidth = Math.max(1.5, R * 0.1); ctx.beginPath(); ctx.moveTo(tx, by); ctx.lineTo(tx + sw, by - R * 2.1); ctx.stroke();
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(tx + sw, by - R * 2.3, R, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(78,62,66,.35)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.strokeStyle = 'rgba(250,242,220,.6)'; ctx.lineWidth = 1.2; spiral(ctx, tx + sw, by - R * 2.3, R * 0.6, 2.2, ph);
+    }
+    // bells come down the middle path and ring as the hare takes them
+    const cyc = (t * 0.45) % 1;
+    for (let k = 0; k < 4; k++) {
+      const u = 0.34 + 0.5 * ((k + cyc * 4) % 4) / 4, s = h * 0.075 * u * u + 1.5;
+      if (u > 0.8) continue;
+      const bx = X(0, u), by = Y(u) - s * 1.3;
+      ctx.fillStyle = 'rgba(255,230,160,.35)'; ctx.beginPath(); ctx.arc(bx, by, s * 1.7, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#f0c260'; ctx.beginPath(); ctx.moveTo(bx - s * 0.75, by + s * 0.7); ctx.quadraticCurveTo(bx - s * 0.5, by - s, bx, by - s); ctx.quadraticCurveTo(bx + s * 0.5, by - s, bx + s * 0.75, by + s * 0.7); ctx.closePath(); ctx.fill();
+    }
+    // the hare, from behind: it gathers and stretches as it goes
+    const ph = t * 9, st = (Math.sin(ph) + 1) / 2, s = h * 0.2, hx = cx + Math.sin(t * 0.5) * w * 0.012, hy = h * 0.86 - s * 0.1 * (1 - Math.cos(ph)) * 0.5;
+    ctx.fillStyle = 'rgba(52,50,84,.2)'; ctx.beginPath(); ctx.ellipse(hx, h * 0.865, s * 0.42, s * 0.1, 0, 0, TAU); ctx.fill();
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(78,62,66,.5)';
+    const part = (col) => { ctx.fillStyle = col; ctx.fill(); ctx.stroke(); };
+    const by = hy - s * 0.4, hdy = by - s * (0.38 + 0.07 * st);
+    for (const sd of [-1, 1]) {
+      ctx.save(); ctx.translate(hx + sd * s * 0.085, hdy - s * 0.13); ctx.rotate(sd * (0.2 + 0.06 * Math.sin(ph * 0.5)));
+      ctx.beginPath(); ctx.ellipse(0, -s * 0.26, s * 0.075, s * 0.27, 0, 0, TAU); part('#b39880');
+      ctx.beginPath(); ctx.ellipse(0, -s * 0.46, s * 0.055, s * 0.075, 0, 0, TAU); ctx.fillStyle = '#5c4a4e'; ctx.fill();
+      ctx.restore();
+    }
+    ctx.beginPath(); ctx.arc(hx, hdy, s * 0.19, 0, TAU); part('#b39880');
+    ctx.beginPath(); ctx.ellipse(hx, by, s * (0.33 - 0.05 * st), s * (0.32 + 0.07 * st), 0, 0, TAU); part('#b39880');
+    for (const sd of [-1, 1]) { ctx.beginPath(); ctx.ellipse(hx + sd * s * 0.2, by + s * 0.1, s * 0.185, s * 0.2, 0, 0, TAU); part('#a38a76'); }
+    if (st > 0.5) for (const sd of [-1, 1]) { ctx.beginPath(); ctx.ellipse(hx + sd * s * 0.16, by + s * (0.22 + 0.2 * (st - 0.5)), s * 0.07, s * (0.07 + 0.16 * (st - 0.5)), 0, 0, TAU); part('#f6ecd4'); }
+    ctx.beginPath(); ctx.arc(hx, by + s * 0.18, s * 0.1, 0, TAU); part('#f6ecd4');
+    ctx.strokeStyle = 'rgba(248,238,212,.75)'; ctx.lineWidth = 1.2; spiral(ctx, hx + s * 0.2, by + s * 0.1, s * 0.1, 1.8, 0);
+    // paper
+    g = ctx.createRadialGradient(cx, h * 0.5, h * 0.3, cx, h * 0.5, w * 0.75);
+    g.addColorStop(0, 'rgba(40,34,70,0)'); g.addColorStop(1, 'rgba(40,34,70,.22)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   };
 }
 

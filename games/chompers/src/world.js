@@ -27,17 +27,25 @@ export function createWorld(hooks = {}) {
   const w = {
     cam: 0, speed: 74, time: 0, dist: 0, teeth: 0, gold: 0,
     pools: [], plats: [], obs: [], loot: [], fx: [], decor: [],
-    croc: null, genX: 0, count: 0, firstPool: true, shadesAt: 30, over: false,
+    croc: null, genX: 0, count: 0, firstPool: true, shadesAt: 30, over: false, known: false, lastPat: '',
   };
 
-  function reset() {
+  // known: the player has been here before. Then the run does not open with the
+  // same quiet pool and two jars, and the slow first stretch of jars is left out.
+  function reset(known = false) {
+    w.known = known; w.lastPat = '';
     w.cam = 0; w.speed = 74; w.time = 0; w.dist = 0; w.teeth = 0; w.gold = 0; w.over = false;
     w.pools = []; w.plats = []; w.obs = []; w.loot = []; w.fx = []; w.decor = [];
     w.genX = 220; w.count = 0; w.firstPool = true; w.shadesAt = rnd(28, 40);
-    // a quiet pool right ahead, to start the run with a swim
-    const p = pool(130, 150);
-    arc(p.x0 + 75, BED - 10, 5, 22, -12);
-    w.firstPool = false; w.genX = p.x1 + 150;
+    if (known && Math.random() < 0.65) {
+      // dry land first, and the first thing on it a different distance away each time
+      w.firstPool = false; w.genX = Math.round(rnd(170, 250));
+    } else {
+      // a quiet pool right ahead, to start the run with a swim
+      const x0 = known ? Math.round(rnd(120, 170)) : 130, p = pool(x0, known ? Math.round(rnd(130, 180)) : 150);
+      arc((p.x0 + p.x1) / 2, BED - 10, 5, 22, -12);
+      w.firstPool = false; w.genX = p.x1 + (known ? Math.round(rnd(110, 170)) : 150);
+    }
     w.croc = { y: 0, vy: 0, mode: 'ground', plat: null, holdT: 0, dropT: 0, chompT: 0, duck: false, shades: false, hurtT: 0, deadT: 0, coyote: 0, jumpBuf: 0, step: 0, under: false, wasUnder: false, cx: 0 };
   }
 
@@ -63,7 +71,7 @@ export function createWorld(hooks = {}) {
   const plat = (x, wd, top, kind = 'stone') => { const p = { x, w: wd, top, base: top, kind, ph: Math.random() * 6 }; w.plats.push(p); return p; };
   const pool = (x, len) => { const p = { x0: x, x1: x + len }; w.pools.push(p); for (let i = 0, n = (len / 40) | 0; i < n; i++) if (Math.random() < 0.6) w.decor.push({ kind: 'lotus', x: x + BANK + Math.random() * (len - BANK * 2), v: (Math.random() * 2) | 0, ph: Math.random() * 6 }); return p; };
 
-  const tier = () => (w.time < 12 ? 0 : w.time < 32 ? 1 : w.time < 60 ? 2 : 3);
+  const tier = () => { const t = w.time + (w.known ? 12 : 0); return t < 12 ? 0 : t < 32 ? 1 : t < 60 ? 2 : 3; };
 
   // each returns where it ends
   const LAND = {
@@ -207,14 +215,16 @@ export function createWorld(hooks = {}) {
       3: ['boat', 'fish', 'hippo', 'nose', 'rafts', 'triple'],
     }[t];
     // the first pool is a calm one, to learn diving in
-    const wantPool = w.count >= 3 && Math.random() < (t === 0 ? 0.4 : 0.38);
+    const wantPool = w.count >= (w.known ? 1 : 3) && Math.random() < (t === 0 ? 0.4 : 0.38);
+    // never the same thing twice running
+    const other = (list) => { let k; do k = pick(list); while (k === w.lastPat && list.length > 1); return (w.lastPat = k); };
     let end;
     if (wantPool) {
       x += 20;
-      end = (w.firstPool ? POOL.calm : POOL[pick(water)])(x);
+      end = (w.firstPool ? POOL.calm : POOL[other(water)])(x);
       w.firstPool = false; end += 30;
     } else {
-      end = LAND[w.count < 2 ? 'jar' : pick(land)](x);
+      end = LAND[w.count < 2 && !w.known ? 'jar' : other(land)](x);
     }
     // now and then a pair of shades, up where a jump finds them
     if (w.time > w.shadesAt && !w.croc.shades) { w.loot.push({ kind: 'shades', x: end + w.speed * 0.5, y: -26, t: 0, got: -1 }); w.shadesAt = w.time + rnd(40, 60); }

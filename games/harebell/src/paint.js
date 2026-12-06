@@ -1,0 +1,558 @@
+// The paintbox. Every thing in the picture is a flat shape filled the way
+// watercolour fills it: a wash that is uneven, darker where the pigment pooled
+// along the edge, with blooms and the grain of the paper showing through, and
+// a thin pencil line round it.
+//
+// Shapes are given as functions that trace a path. Sprites are painted once
+// into small canvases, in paces, with the origin at the foot of the thing.
+
+import { makeRng } from './rules.js?v=0d832baa';
+
+export const TAU = Math.PI * 2;
+export const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+export const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+// lighter goes towards warm paper, darker towards a cool violet shadow
+export const tone = (c, k) => (k >= 0 ? mix(c, [255, 248, 228], k) : mix(c, [52, 44, 78], -k));
+
+// pushes a colour away from grey: the palette is written muted and painted a little stronger
+export const vivid = (c, k = 1.32) => { const m = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; return c.map((x) => Math.max(0, Math.min(255, m + (x - m) * k))); };
+
+export const INK = [70, 52, 60];
+export const CREAM = [248, 238, 212];
+export const GOLD = [240, 194, 96];
+
+// ------------------------------------------------------------------ textures
+function valueNoise(size, period, rnd) {
+  const grid = new Float32Array(period * period);
+  for (let i = 0; i < grid.length; i++) grid[i] = rnd();
+  const out = new Float32Array(size * size), k = period / size;
+  for (let y = 0; y < size; y++) {
+    const fy = y * k, iy = fy | 0, ty = fy - iy, sy = ty * ty * (3 - 2 * ty), y0 = (iy % period) * period, y1 = ((iy + 1) % period) * period;
+    for (let x = 0; x < size; x++) {
+      const fx = x * k, ix = fx | 0, tx = fx - ix, sx = tx * tx * (3 - 2 * tx), x0 = ix % period, x1 = (ix + 1) % period;
+      const a = grid[y0 + x0] + (grid[y0 + x1] - grid[y0 + x0]) * sx, b = grid[y1 + x0] + (grid[y1 + x1] - grid[y1 + x0]) * sx;
+      out[y * size + x] = a + (b - a) * sy;
+    }
+  }
+  return out;
+}
+
+function canvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
+
+// Two tiles that repeat. Both are neutral: they only lighten and darken.
+//   grain  the tooth of the paper, fine speckle
+//   bloom  slow blotches with the dark rim a drying wash leaves
+export function makeTextures(seed = 7) {
+  const rnd = makeRng(seed);
+  const tile = (size, fn) => {
+    const c = canvas(size, size), g = c.getContext('2d'), im = g.createImageData(size, size), d = im.data;
+    for (let i = 0; i < size * size; i++) {
+      const v = fn(i);                       // -1 dark .. 1 light
+      const dark = v < 0;
+      d[i * 4] = dark ? 58 : 255; d[i * 4 + 1] = dark ? 46 : 250; d[i * 4 + 2] = dark ? 70 : 232;
+      d[i * 4 + 3] = Math.min(255, Math.abs(v) * 255);
+    }
+    g.putImageData(im, 0, 0);
+    return c;
+  };
+  const GS = 256, n1 = valueNoise(GS, 128, rnd), n2 = valueNoise(GS, 48, rnd), n3 = valueNoise(GS, 12, rnd);
+  const grain = tile(GS, (i) => {
+    const fine = (rnd() - 0.5) * 0.5 + (n1[i] - 0.5) * 0.9 + (n2[i] - 0.5) * 0.5;
+    // paper has more pits than bumps
+    return (fine < 0 ? fine * 0.34 : fine * 0.2) + (n3[i] - 0.5) * 0.08;
+  });
+  const BS = 512, b1 = valueNoise(BS, 3, rnd), b2 = valueNoise(BS, 7, rnd), b3 = valueNoise(BS, 17, rnd), b4 = valueNoise(BS, 40, rnd);
+  const bloom = tile(BS, (i) => {
+    const v = b1[i] * 0.45 + b2[i] * 0.3 + b3[i] * 0.17 + b4[i] * 0.08 - 0.5;
+    const rim = Math.exp(-((Math.abs(v) - 0.085) ** 2) / 0.00009) * 0.1;   // the edge of a backrun
+    return v * 0.62 - rim;
+  });
+  return { grain, bloom };
+}
+
+// ------------------------------------------------------------------- shapes
+export const circ = (x, y, r) => (g) => { g.beginPath(); g.arc(x, y, r, 0, TAU); };
+export const ell = (x, y, rx, ry, rot = 0) => (g) => { g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, TAU); };
+export const poly = (pts, close = true) => (g) => { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); if (close) g.closePath(); };
+// a closed curve through the points
+export const blob = (pts) => (g) => {
+  const n = pts.length, m = (i) => [(pts[i % n][0] + pts[(i + 1) % n][0]) / 2, (pts[i % n][1] + pts[(i + 1) % n][1]) / 2];
+  g.beginPath(); const s = m(0); g.moveTo(s[0], s[1]);
+  for (let i = 1; i <= n; i++) { const p = pts[i % n], q = m(i); g.quadraticCurveTo(p[0], p[1], q[0], q[1]); }
+  g.closePath();
+};
+// stands on the ground: a rounded arch, w wide and h high; k squares its shoulders
+export const arch = (x, w, h, k = 0.55) => (g) => {
+  const a = w / 2;
+  g.beginPath(); g.moveTo(x - a, 0);
+  g.bezierCurveTo(x - a, -h * (0.5 + k * 0.6), x - a * k, -h, x, -h);
+  g.bezierCurveTo(x + a * k, -h, x + a, -h * (0.5 + k * 0.6), x + a, 0);
+  g.closePath();
+};
+export const spiral = (cx, cy, R, turns = 2.5, dir = 1, a0 = 0, r0 = 0) => (g) => {
+  g.beginPath();
+  const n = Math.ceil(turns * 26);
+  for (let i = 0; i <= n; i++) {
+    const u = i / n, a = a0 + dir * u * turns * TAU, r = r0 + (R - r0) * u;
+    const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+    if (i) g.lineTo(x, y); else g.moveTo(x, y);
+  }
+};
+// three spirals that meet in the middle
+export const triskele = (cx, cy, R, rot = 0) => (g) => {
+  g.beginPath();
+  for (let k = 0; k < 3; k++) {
+    const a = rot + (k * TAU) / 3, d = R * 0.52, ox = cx + Math.cos(a) * d, oy = cy + Math.sin(a) * d, n = 48, turns = 1.6;
+    for (let i = 0; i <= n; i++) {
+      const u = i / n, th = a + Math.PI - (1 - u) * turns * TAU, r = d * (0.08 + 0.92 * u);
+      const x = ox + Math.cos(th) * r, y = oy + Math.sin(th) * r;
+      if (i) g.lineTo(x, y); else g.moveTo(x, y);
+    }
+  }
+};
+
+// ------------------------------------------------------------------ painter
+export class Painter {
+  constructor(g, tex, rnd, w, h) { this.g = g; this.tex = tex; this.rnd = rnd; this.w = w; this.h = h; this.pat = {}; }
+
+  pattern(name, scale) {
+    const p = this.g.createPattern(this.tex[name], 'repeat');
+    if (p.setTransform) p.setTransform(new DOMMatrix().translate(this.rnd() * 512, this.rnd() * 512).scale(scale));
+    return p;
+  }
+
+  // col [r,g,b]. alpha: how much paint. bloom, grain, edge: how much of each
+  // mark. line: the pencil, 0 for none. lw, ew: widths of pencil and pooled edge.
+  // box [top, bottom]: lit from above and shaded below between these heights.
+  wash(path, col, { alpha = 1, bloom = 1, grain = 1, edge = 1, line = 0.6, lw = 0.022, ew = 0.1, box = null, light = 0.14, lineCol = INK, bs = 1 } = {}) {
+    const g = this.g;
+    col = vivid(col);
+    g.save();
+    path(g);
+    g.globalAlpha = alpha; g.fillStyle = rgb(col); g.fill();
+    g.clip();
+    if (box && light) {
+      const gr = g.createLinearGradient(0, box[0], 0, box[1]);
+      gr.addColorStop(0, `rgba(255,248,224,${light})`); gr.addColorStop(0.5, 'rgba(255,248,224,0)');
+      gr.addColorStop(0.55, 'rgba(52,44,84,0)'); gr.addColorStop(1, `rgba(52,44,84,${light * 1.1})`);
+      g.fillStyle = gr; g.fillRect(-1e4, -1e4, 2e4, 2e4);
+    }
+    if (edge) {
+      const dk = tone(col, -0.5);
+      g.lineJoin = 'round';
+      path(g); g.strokeStyle = rgb(dk, 0.13 * edge); g.lineWidth = ew * 2.4; g.stroke();
+      path(g); g.strokeStyle = rgb(dk, 0.2 * edge); g.lineWidth = ew; g.stroke();
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (bloom) { g.globalAlpha = Math.min(1, bloom * alpha * 0.8); g.fillStyle = this.pattern('bloom', bs * (0.35 + this.rnd() * 0.3)); g.fillRect(0, 0, this.w, this.h); }
+    if (grain) { g.globalAlpha = Math.min(1, grain * alpha * 0.75); g.fillStyle = this.pattern('grain', 1); g.fillRect(0, 0, this.w, this.h); }
+    g.restore();
+    if (line) this.stroke(path, lineCol, line, lw);
+  }
+
+  stroke(path, col, alpha = 0.5, lw = 0.022) {
+    const g = this.g;
+    path(g); g.strokeStyle = rgb(col, alpha); g.lineWidth = lw; g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke();
+  }
+
+  dot(x, y, r, col, alpha = 1) { const g = this.g; g.fillStyle = rgb(col, alpha); g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
+}
+
+// A sprite: wu by hu paces, painted at ppu pixels to the pace. The foot of the
+// thing is at the middle of the bottom edge, a little above it.
+export function makeSprite(tex, seed, wu, hu, ppu, draw) {
+  const cv = canvas(wu * ppu, hu * ppu), g = cv.getContext('2d'), rnd = makeRng(seed);
+  g.setTransform(ppu, 0, 0, ppu, (wu * ppu) / 2, (hu - 0.12) * ppu);
+  const P = new Painter(g, tex, rnd, cv.width, cv.height);
+  draw(P, rnd, g);
+  return { cv, ppu, w: wu, h: hu, ax: wu / 2, ay: hu - 0.12, meta: P.meta };
+}
+
+// Lays the paper over something already drawn, so a thing painted live every
+// frame (the hare) has the same surface as the sprites.
+export function paperOver(g, tex, w, h, ox = 0, oy = 0, amount = 1) {
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'source-atop';
+  g.globalAlpha = 0.8 * amount; g.fillStyle = g.createPattern(tex.bloom, 'repeat'); g.translate(ox, oy); g.fillRect(-ox, -oy, w, h);
+  g.globalAlpha = amount; g.fillStyle = g.createPattern(tex.grain, 'repeat'); g.fillRect(-ox, -oy, w, h);
+  g.restore();
+}
+
+// ----------------------------------------------------------------- the things
+const GREENS = [[138, 166, 110], [118, 150, 104], [96, 138, 116], [150, 168, 96], [110, 146, 128], [128, 160, 132]];
+const RARE = [[226, 176, 170], [198, 156, 180]];   // a tree in blossom
+const TRUNK = [118, 96, 86];
+const STONES = [[150, 150, 156], [168, 160, 150], [134, 142, 160], [158, 152, 168]];
+const pick = (r, list) => list[(r() * list.length) | 0];
+
+function trunk(P, h, w = 0.13, col = TRUNK) {
+  P.wash((g) => { g.beginPath(); g.moveTo(-w, 0.02); g.quadraticCurveTo(-w * 0.35, -h * 0.5, -w * 0.4, -h); g.lineTo(w * 0.4, -h); g.quadraticCurveTo(w * 0.35, -h * 0.5, w, 0.02); g.closePath(); }, col, { line: 0.45, ew: 0.05, bloom: 0.6 });
+}
+
+function treeRound(P, r, blossom) {
+  const R = 1.25 + r() * 0.75, th = 1.5 + r() * 1.3, cy = -(th + R * 0.8), col = blossom ? pick(r, RARE) : pick(r, GREENS);
+  trunk(P, th + R * 0.3);
+  P.wash(circ(0, cy, R), col, { alpha: 0.94, box: [cy - R, cy + R], ew: 0.16 });
+  P.wash(circ(-R * 0.2, cy - R * 0.22, R * 0.6), tone(col, 0.3), { alpha: 0.32, line: 0, edge: 0.4, grain: 0 });
+  // the branches show through the leaves
+  const br = tone(TRUNK, -0.15);
+  P.stroke((g) => {
+    g.beginPath(); g.moveTo(0, cy + R * 0.95); g.lineTo(0, cy - R * 0.25);
+    g.moveTo(0, cy + R * 0.45); g.quadraticCurveTo(-R * 0.1, cy, -R * 0.5, cy - R * 0.2);
+    g.moveTo(0, cy + R * 0.15); g.quadraticCurveTo(R * 0.12, cy - R * 0.2, R * 0.45, cy - R * 0.42);
+    g.moveTo(-R * 0.26, cy + R * 0.04); g.lineTo(-R * 0.3, cy - R * 0.4);
+    g.moveTo(0, cy - R * 0.05); g.lineTo(-R * 0.14, cy - R * 0.55);
+  }, br, 0.42, 0.04);
+  P.stroke(spiral(R * 0.18, cy + R * 0.1, R * 0.62, 2.2, r() < 0.5 ? 1 : -1, r() * TAU), CREAM, 0.5, 0.03);
+}
+
+function treeCloud(P, r) {
+  const th = 1.6 + r() * 1, col = pick(r, GREENS), R = 0.95 + r() * 0.3, cy = -(th + R);
+  trunk(P, th + R * 0.5);
+  for (const [dx, dy, k] of [[-R * 0.78, R * 0.25, 0.82], [R * 0.8, R * 0.3, 0.78], [0, -R * 0.35, 1]]) {
+    P.wash(circ(dx, cy + dy, R * k), tone(col, dy < 0 ? 0.1 : -0.06), { alpha: 0.95, box: [cy + dy - R * k, cy + dy + R * k], ew: 0.13 });
+    P.stroke(spiral(dx, cy + dy, R * k * 0.55, 1.8, dx < 0 ? -1 : 1, r() * TAU), CREAM, 0.42, 0.028);
+  }
+}
+
+function treeTall(P, r) {
+  const h = 4.2 + r() * 1.6, rx = 0.62 + r() * 0.2, col = pick(r, GREENS.slice(1, 5));
+  trunk(P, 1.2);
+  P.wash(ell(0, -0.7 - h / 2, rx, h / 2), col, { box: [-0.7 - h, -0.7], ew: 0.13 });
+  P.stroke((g) => { g.beginPath(); for (let i = 0; i < 4; i++) { const y = -1.1 - (h - 0.9) * (i / 4); g.moveTo(-rx * 0.5, y - 0.5); g.quadraticCurveTo(0, y + 0.1, rx * 0.5, y - 0.5); } }, CREAM, 0.34, 0.028);
+}
+
+function pine(P, r) {
+  const h = 3.6 + r() * 1.8, col = mix([84, 122, 110], [100, 136, 100], r()), n = 3;
+  trunk(P, 1, 0.1);
+  for (let i = 0; i < n; i++) {
+    const y0 = -0.55 - (h - 1.3) * (i / n), hh = (h - 0.5) / n + 0.75, w = 1.12 - i * 0.26;
+    P.wash((g) => { g.beginPath(); g.moveTo(-w, y0); g.quadraticCurveTo(-w * 0.3, y0 - hh * 0.5, 0, y0 - hh); g.quadraticCurveTo(w * 0.3, y0 - hh * 0.5, w, y0); g.quadraticCurveTo(0, y0 + 0.3, -w, y0); g.closePath(); },
+      tone(col, i * 0.07), { box: [y0 - hh, y0], ew: 0.1 });
+  }
+}
+
+function birch(P, r) {
+  const h = 3.4 + r() * 1.2, col = mix([170, 180, 104], [214, 186, 104], r());
+  trunk(P, h, 0.09, [232, 226, 212]);
+  P.stroke((g) => { g.beginPath(); for (let i = 0; i < 7; i++) { const y = -0.3 - (h - 1.3) * (i / 7) - r() * 0.2, s = r() < 0.5 ? -1 : 1; g.moveTo(s * 0.07, y); g.lineTo(s * 0.01, y - 0.02); } }, INK, 0.6, 0.04);
+  for (let i = 0; i < 5; i++) {
+    const a = r() * TAU, d = 0.25 + r() * 0.5, R = 0.42 + r() * 0.26;
+    P.wash(circ(Math.cos(a) * d, -h + Math.sin(a) * d * 0.7, R), tone(col, (r() - 0.5) * 0.2), { alpha: 0.82, line: 0.35, ew: 0.07 });
+  }
+}
+
+function bush(P, r) {
+  const col = pick(r, GREENS), n = 2 + ((r() * 2) | 0);
+  for (let i = 0; i < n; i++) {
+    const x = (i - (n - 1) / 2) * 0.62 + (r() - 0.5) * 0.2, R = 0.5 + r() * 0.22;
+    P.wash(arch(x, R * 2, R * 1.5, 0.6), tone(col, (r() - 0.5) * 0.18), { box: [-R * 1.5, 0], ew: 0.08 });
+    P.stroke(spiral(x, -R * 0.62, R * 0.4, 1.6, i % 2 ? 1 : -1, r() * TAU), CREAM, 0.36, 0.024);
+  }
+}
+
+// a slab with a rounded, slightly leaning top
+const slab = (r, w, h, lean = 0) => {
+  const a = w / 2, t = lean * w, s = 0.78 + r() * 0.14;
+  return blob([[-a, 0.04], [-a * 0.96 + t * 0.4, -h * 0.5], [-a * s + t, -h * 0.94], [t + (r() - 0.5) * a * 0.5, -h * 1.03], [a * s + t, -h * 0.9], [a * 0.98 + t * 0.4, -h * 0.5], [a, 0.04], [0, 0.07]]);
+};
+
+function carve(P, r, x, y, R, col = CREAM, alpha = 0.6) {
+  const k = r();
+  if (k < 0.4) P.stroke(triskele(x, y, R, r() * TAU), col, alpha, 0.03);
+  else if (k < 0.8) P.stroke(spiral(x, y, R * 0.8, 2.6, r() < 0.5 ? 1 : -1, r() * TAU), col, alpha, 0.03);
+  else { P.stroke(circ(x, y, R * 0.75), col, alpha, 0.03); P.stroke(circ(x, y, R * 0.45), col, alpha, 0.03); P.dot(x, y, R * 0.12, col, alpha); }
+}
+
+function standing(P, r, w, h, col, glow) {
+  const lean = (r() - 0.5) * 0.16, path = slab(r, w, h, lean), cr = makeRng((r() * 1e9) | 0);
+  if (!glow) P.wash(path, col, { box: [-h, 0], ew: 0.12, light: 0.18 });
+  if (glow) { P.g.shadowColor = 'rgba(255,226,150,.9)'; P.g.shadowBlur = 10; }
+  carve(P, cr, lean * w * 0.7, -h * 0.62, Math.min(w * 0.36, h * 0.24), glow ? [255, 236, 180] : CREAM, glow ? 0.9 : 0.62);
+}
+
+function boulder(P, r) {
+  const w = 0.8 + r() * 0.9, h = 0.4 + r() * 0.4, col = pick(r, STONES);
+  P.wash(arch(0, w, h, 0.62), col, { box: [-h, 0], ew: 0.08 });
+  if (r() < 0.5) P.wash(arch(w * 0.42, w * 0.5, h * 0.55, 0.6), tone(col, 0.1), { box: [-h * 0.55, 0], ew: 0.06 });
+}
+
+function cottage(P, r, lit) {
+  const w = 1.5 + r() * 0.5, wall = [240, 230, 206], roof = r() < 0.5 ? [112, 116, 140] : [196, 164, 104], hw = 1.45, hr = 1.25 + r() * 0.25;
+  const wins = [[-w * 0.52, -0.82], [w * 0.52, -0.82]];
+  P.meta = { sx: w * 0.5 + 0.17, sy: hw + hr + 0.32 };   // the top of the chimney
+  if (lit) {
+    const g = P.g;
+    for (const [x, y] of wins) {
+      const gr = g.createRadialGradient(x, y, 0, x, y, 1.1); gr.addColorStop(0, 'rgba(255,214,120,.75)'); gr.addColorStop(1, 'rgba(255,200,110,0)');
+      g.fillStyle = gr; g.fillRect(x - 1.2, y - 1.2, 2.4, 2.4);
+      g.fillStyle = 'rgba(255,232,160,.95)'; g.fillRect(x - 0.19, y - 0.21, 0.38, 0.42);
+    }
+    return;
+  }
+  // chimney, wall, roof
+  P.wash(poly([[w * 0.5, -hw - hr * 0.5], [w * 0.5, -hw - hr - 0.32], [w * 0.5 + 0.34, -hw - hr - 0.32], [w * 0.5 + 0.34, -hw - hr * 0.5]]), tone(wall, -0.12), { ew: 0.05 });
+  P.wash(poly([[-w, 0.03], [-w, -hw], [w, -hw], [w, 0.03]]), wall, { box: [-hw, 0], ew: 0.1, light: 0.1 });
+  P.wash((g) => { g.beginPath(); g.moveTo(-w - 0.22, -hw + 0.06); g.quadraticCurveTo(-w - 0.05, -hw - hr * 0.8, -w * 0.72, -hw - hr); g.lineTo(w * 0.72, -hw - hr); g.quadraticCurveTo(w + 0.05, -hw - hr * 0.8, w + 0.22, -hw + 0.06); g.closePath(); },
+    roof, { box: [-hw - hr, -hw], ew: 0.1 });
+  P.stroke((g) => { g.beginPath(); for (let i = 1; i < 4; i++) { const y = -hw - (hr * i) / 4; g.moveTo(-w - 0.12 + i * 0.09, y); g.quadraticCurveTo(0, y + 0.07, w + 0.12 - i * 0.09, y); } }, tone(roof, -0.4), 0.3, 0.022);
+  // door with a round head, two windows
+  P.wash((g) => { g.beginPath(); g.moveTo(-0.2, 0.03); g.lineTo(-0.2, -0.62); g.arc(0, -0.62, 0.2, Math.PI, 0); g.lineTo(0.2, 0.03); g.closePath(); }, [104, 132, 140], { ew: 0.04 });
+  for (const [x, y] of wins) {
+    P.wash(poly([[x - 0.19, y - 0.21], [x + 0.19, y - 0.21], [x + 0.19, y + 0.21], [x - 0.19, y + 0.21]]), [236, 196, 110], { ew: 0.04, bloom: 0.5 });
+    P.stroke((g) => { g.beginPath(); g.moveTo(x, y - 0.21); g.lineTo(x, y + 0.21); g.moveTo(x - 0.19, y); g.lineTo(x + 0.19, y); }, INK, 0.4, 0.018);
+  }
+}
+
+function sheep(P, r) {
+  const dir = r() < 0.5 ? -1 : 1, wool = [244, 236, 216], dark = [72, 62, 76];
+  P.stroke((g) => { g.beginPath(); for (const x of [-0.28, -0.14, 0.16, 0.3]) { g.moveTo(x, -0.3); g.lineTo(x, 0); } }, dark, 0.85, 0.05);
+  const pts = [];
+  for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU, b = i % 2 ? 1.08 : 0.94; pts.push([Math.cos(a) * 0.5 * b, -0.52 + Math.sin(a) * 0.3 * b]); }
+  P.wash(blob(pts), wool, { box: [-0.85, -0.2], ew: 0.06, light: 0.2 });
+  P.stroke(spiral(-dir * 0.08, -0.52, 0.17, 1.7, dir, 0), tone(wool, -0.35), 0.5, 0.022);
+  P.wash(ell(dir * 0.52, -0.66, 0.15, 0.19, dir * 0.4), dark, { ew: 0.03, bloom: 0.4, line: 0.3 });
+  P.wash(ell(dir * 0.4, -0.8, 0.08, 0.04, dir * 0.6), dark, { edge: 0, bloom: 0, line: 0 });
+}
+
+function haystack(P, r) {
+  const w = 1.5 + r() * 0.4, h = 1.3 + r() * 0.4, col = [226, 208, 152];
+  P.wash(arch(0, w, h, 0.5), col, { box: [-h, 0], ew: 0.1 });
+  P.stroke(spiral(0, -h * 0.5, w * 0.26, 2.2, 1, r() * TAU), tone(col, -0.4), 0.4, 0.026);
+  P.stroke((g) => { g.beginPath(); g.moveTo(0, -h); g.lineTo(0.03, -h - 0.2); }, tone(col, -0.4), 0.6, 0.03);
+}
+
+function lantern(P, r, lit) {
+  const g = P.g, y = -1.75;
+  if (lit) {
+    const gr = g.createRadialGradient(0.3, y, 0, 0.3, y, 1.5); gr.addColorStop(0, 'rgba(255,220,130,.85)'); gr.addColorStop(0.25, 'rgba(255,206,120,.35)'); gr.addColorStop(1, 'rgba(255,200,110,0)');
+    g.fillStyle = gr; g.fillRect(-1.3, y - 1.6, 3.2, 3.2);
+    return;
+  }
+  P.stroke((g2) => { g2.beginPath(); g2.moveTo(0, 0); g2.lineTo(0, -2.05); g2.quadraticCurveTo(0.02, -2.3, 0.3, -2.1); g2.lineTo(0.3, -1.95); }, [92, 76, 76], 0.9, 0.06);
+  P.wash(circ(0.3, y, 0.2), [242, 208, 128], { ew: 0.04, light: 0 });
+  P.stroke(spiral(0.3, y, 0.11, 1.4, 1, 0), [176, 120, 60], 0.6, 0.02);
+}
+
+function tuft(P, r) {
+  const col = pick(r, GREENS), n = 5 + ((r() * 3) | 0);
+  P.stroke((g) => { g.beginPath(); for (let i = 0; i < n; i++) { const x = (i / (n - 1) - 0.5) * 0.36, a = (i / (n - 1) - 0.5) * 1.3; g.moveTo(x, 0); g.quadraticCurveTo(x + a * 0.1, -0.25, x + a * 0.34, -0.36 - r() * 0.2); } }, tone(col, -0.3), 0.75, 0.03);
+}
+
+function flowers(P, r, kind) {
+  const n = 4 + ((r() * 4) | 0), stem = [104, 132, 92];
+  const head = kind === 'bell' ? [132, 136, 204] : kind === 'gold' ? [240, 204, 120] : kind === 'heather' ? [176, 132, 176] : CREAM;
+  for (let i = 0; i < n; i++) {
+    const x = (r() - 0.5) * 0.7, h = 0.3 + r() * 0.42, bend = (r() - 0.5) * 0.4;
+    if (kind === 'bell') {
+      // a harebell: the stem arches over and the bell hangs from it
+      const tx = x + bend + (bend < 0 ? -0.14 : 0.14), ty = -h;
+      P.stroke((g) => { g.beginPath(); g.moveTo(x, 0); g.quadraticCurveTo(x, -h - 0.16, tx, ty); }, stem, 0.85, 0.024);
+      P.wash((g) => { g.beginPath(); g.moveTo(tx - 0.02, ty); g.quadraticCurveTo(tx - 0.12, ty + 0.05, tx - 0.1, ty + 0.2); g.quadraticCurveTo(tx, ty + 0.14, tx + 0.1, ty + 0.2); g.quadraticCurveTo(tx + 0.12, ty + 0.05, tx + 0.02, ty); g.closePath(); }, tone(head, (r() - 0.5) * 0.25), { ew: 0.03, lw: 0.016, bloom: 0.5 });
+    } else if (kind === 'heather') {
+      P.stroke((g) => { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + bend, -h); }, stem, 0.7, 0.022);
+      for (let k = 0; k < 5; k++) P.dot(x + bend * (0.45 + k * 0.13) + (k % 2 ? 0.035 : -0.035), -h * (0.45 + k * 0.13), 0.045, tone(head, (r() - 0.5) * 0.3), 0.9);
+    } else {
+      P.stroke((g) => { g.beginPath(); g.moveTo(x, 0); g.quadraticCurveTo(x, -h * 0.6, x + bend, -h); }, stem, 0.8, 0.022);
+      for (let k = 0; k < 5; k++) { const a = (k / 5) * TAU; P.dot(x + bend + Math.cos(a) * 0.055, -h + Math.sin(a) * 0.055, 0.04, head, 0.95); }
+      P.dot(x + bend, -h, 0.03, kind === 'gold' ? [200, 130, 70] : GOLD, 1);
+    }
+  }
+}
+
+// a fern still rolled up at the tip
+function fern(P, r) {
+  const col = [108, 146, 104];
+  for (let i = 0; i < 3; i++) {
+    const s = i === 1 ? 1 : 0.7, dir = i === 0 ? -1 : 1, x = (i - 1) * 0.16, h = (0.8 + r() * 0.4) * s, tx = x + dir * 0.22 * s, R = 0.15 * s;
+    P.stroke((g) => { g.beginPath(); g.moveTo(x, 0); g.quadraticCurveTo(x - dir * 0.06, -h * 0.6, tx - dir * R, -h); }, col, 0.9, 0.04 * s);
+    P.stroke(spiral(tx, -h, R, 1.6, dir, dir > 0 ? Math.PI - 1.6 * TAU : -1.6 * TAU), col, 0.9, 0.036 * s);
+  }
+}
+
+function mushroom(P, r) {
+  for (let i = 0; i < 2 + ((r() * 2) | 0); i++) {
+    const x = (i - 0.8) * 0.3, h = 0.18 + r() * 0.2, w = 0.15 + r() * 0.07, cap = mix([196, 120, 100], [214, 160, 110], r());
+    P.wash(poly([[x - 0.035, 0], [x - 0.03, -h], [x + 0.03, -h], [x + 0.035, 0]]), CREAM, { ew: 0.02, lw: 0.014, bloom: 0 });
+    P.wash((g) => { g.beginPath(); g.moveTo(x - w, -h); g.quadraticCurveTo(x, -h - w * 1.7, x + w, -h); g.closePath(); }, cap, { ew: 0.03, lw: 0.016 });
+    P.dot(x - w * 0.3, -h - w * 0.35, 0.02, CREAM, 0.9); P.dot(x + w * 0.35, -h - w * 0.25, 0.016, CREAM, 0.9);
+  }
+}
+
+function tower(P, r) {
+  const h = 6.5, w = 0.7, col = [172, 166, 160];
+  P.wash(poly([[-w, 0.03], [-w * 0.78, -h], [w * 0.78, -h], [w, 0.03]]), col, { box: [-h, 0], ew: 0.12 });
+  P.wash(poly([[-w * 0.9, -h], [0, -h - 1.3], [w * 0.9, -h]]), tone(col, -0.2), { ew: 0.08 });
+  P.wash((g) => { g.beginPath(); g.moveTo(-0.12, -h + 0.9); g.lineTo(-0.12, -h + 0.55); g.arc(0, -h + 0.55, 0.12, Math.PI, 0); g.lineTo(0.12, -h + 0.9); g.closePath(); }, [70, 62, 84], { ew: 0.03, bloom: 0 });
+  P.stroke(spiral(0, -h * 0.45, 0.3, 2.2, 1, 0), CREAM, 0.4, 0.03);
+}
+
+// ---- what stands on the paths
+function wall(P, r, v) {
+  if (v === 1) {
+    // a fallen trunk, cut end towards us at one side
+    const col = [150, 118, 98];
+    P.wash((g) => { g.beginPath(); g.moveTo(-0.4, -0.06); g.lineTo(0.52, -0.02); g.quadraticCurveTo(0.62, -0.3, 0.52, -0.58); g.lineTo(-0.4, -0.6); g.closePath(); }, col, { box: [-0.6, 0], ew: 0.06, light: 0.2 });
+    P.stroke((g) => { g.beginPath(); g.moveTo(-0.1, -0.45); g.lineTo(0.4, -0.43); g.moveTo(0, -0.2); g.lineTo(0.45, -0.2); }, tone(col, -0.45), 0.4, 0.022);
+    P.wash(ell(-0.36, -0.33, 0.21, 0.28), [226, 204, 160], { ew: 0.04, lw: 0.024 });
+    P.stroke(spiral(-0.36, -0.33, 0.17, 2.4, 1, 0), [150, 112, 84], 0.75, 0.024);
+    P.stroke((g) => { g.beginPath(); g.moveTo(0.22, -0.58); g.quadraticCurveTo(0.24, -0.8, 0.36, -0.86); }, [104, 132, 92], 0.9, 0.028);
+    P.wash(ell(0.42, -0.9, 0.1, 0.05, -0.5), [138, 166, 110], { ew: 0.02, lw: 0.016, bloom: 0 });
+    return;
+  }
+  // dry stone: two courses of round stones and a row of coping
+  const rows = [[-0.42, -0.14, 0.15, 0.42], [-0.3, -0.02, 0.28]];
+  rows.forEach((row, j) => row.forEach((x, i) => {
+    const col = tone(pick(r, STONES), -0.06 + (r() - 0.5) * 0.14), rx = j ? 0.17 : 0.16, y = -0.14 - j * 0.25;
+    P.wash(ell(x + (r() - 0.5) * 0.03, y, rx + (r() - 0.5) * 0.03, 0.15, (r() - 0.5) * 0.2), col, { box: [y - 0.15, y + 0.15], ew: 0.04, lw: 0.02, light: 0.2 });
+  }));
+  for (let i = 0; i < 5; i++) { const x = -0.44 + i * 0.22; P.wash(ell(x, -0.56 - (i % 2) * 0.015, 0.09, 0.12, 0.25), tone(pick(r, STONES), -0.14), { ew: 0.03, lw: 0.018 }); }
+  if (v === 2) { P.wash(arch(-0.5, 0.3, 0.2, 0.6), [130, 158, 104], { ew: 0.03, lw: 0.016 }); P.wash(arch(0.46, 0.36, 0.26, 0.6), [118, 150, 104], { ew: 0.03, lw: 0.016 }); }
+}
+
+function dolmen(P, r) {
+  const col = pick(r, STONES), leg = tone(col, -0.2);
+  for (const s of [-1, 1]) P.wash(blob([[s * 0.36, 0.04], [s * 0.38, -0.7], [s * 0.4, -1.2], [s * 0.6, -1.2], [s * 0.63, -0.6], [s * 0.6, 0.04], [s * 0.48, 0.07]]), leg, { box: [-1.2, 0], ew: 0.06 });
+  P.wash(blob([[-0.76, -1.28], [-0.7, -1.52], [-0.3, -1.7], [0.3, -1.72], [0.72, -1.58], [0.78, -1.32], [0.4, -1.14], [-0.4, -1.12]]), col, { box: [-1.72, -1.12], ew: 0.08, light: 0.2 });
+  P.stroke(spiral(-0.26, -1.42, 0.17, 2.2, 1, 0), CREAM, 0.62, 0.026);
+  P.stroke(spiral(0.26, -1.43, 0.17, 2.2, -1, Math.PI), CREAM, 0.62, 0.026);
+}
+
+function barrowSlice(P, r, bh, i) {
+  const col = mix([112, 148, 100], [128, 158, 104], r());
+  P.wash(arch(0, 1.14, bh, 0.72), col, { box: [-bh, -bh * 0.2], ew: 0.1, light: 0.22, line: 0.42 });
+  if (i % 2 === 0) P.stroke((g) => { g.beginPath(); g.arc(0, -bh + 0.5, 0.34, Math.PI * 1.2, Math.PI * 1.8); }, CREAM, 0.3, 0.024);
+}
+
+function barrowFace(P, r, bh) {
+  P.wash(arch(0, 1.14, bh, 0.72), [112, 148, 100], { box: [-bh, 0], ew: 0.1, light: 0.2 });
+  const col = [148, 150, 162];
+  P.wash(arch(0, 0.94, bh - 0.2, 0.7), col, { box: [-bh + 0.2, 0], ew: 0.09, light: 0.2 });
+  P.stroke(triskele(0, -bh * 0.5, 0.34, -Math.PI / 2), CREAM, 0.7, 0.03);
+  P.stroke((g) => { g.beginPath(); g.moveTo(-0.36, -0.16); g.quadraticCurveTo(0, -0.26, 0.36, -0.16); }, CREAM, 0.4, 0.024);
+}
+
+function bell(P) {
+  const g = P.g, col = GOLD;
+  P.stroke(circ(0, -0.47, 0.045), [176, 124, 60], 0.9, 0.022);
+  P.wash((g2) => { g2.beginPath(); g2.moveTo(-0.05, -0.43); g2.bezierCurveTo(-0.16, -0.4, -0.13, -0.2, -0.2, -0.08); g2.quadraticCurveTo(0, -0.02, 0.2, -0.08); g2.bezierCurveTo(0.13, -0.2, 0.16, -0.4, 0.05, -0.43); g2.closePath(); },
+    col, { box: [-0.45, -0.03], ew: 0.04, lw: 0.018, light: 0.26, lineCol: [150, 100, 50], line: 0.7, bloom: 0.6 });
+  P.dot(0, -0.045, 0.04, [176, 124, 60], 1);
+  g.strokeStyle = 'rgba(255,250,228,.8)'; g.lineWidth = 0.028; g.lineCap = 'round';
+  g.beginPath(); g.arc(-0.02, -0.2, 0.1, Math.PI * 1.05, Math.PI * 1.5); g.stroke();
+}
+
+function clover(P) {
+  const col = [120, 168, 112];
+  P.stroke((g) => { g.beginPath(); g.moveTo(0, -0.32); g.quadraticCurveTo(0.03, -0.14, 0.12, -0.04); }, [92, 132, 92], 0.9, 0.03);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * TAU + Math.PI / 4, c = Math.cos(a), s = Math.sin(a), X = (u, w) => c * u - s * w, Y = (u, w) => -0.36 + s * u + c * w;
+    P.wash((g) => { g.beginPath(); g.moveTo(X(0.02, 0), Y(0.02, 0)); g.bezierCurveTo(X(0.1, -0.2), Y(0.1, -0.2), X(0.32, -0.12), Y(0.32, -0.12), X(0.22, 0), Y(0.22, 0)); g.bezierCurveTo(X(0.32, 0.12), Y(0.32, 0.12), X(0.1, 0.2), Y(0.1, 0.2), X(0.02, 0), Y(0.02, 0)); g.closePath(); },
+      tone(col, i % 2 ? 0.08 : -0.05), { ew: 0.03, lw: 0.016, light: 0, bloom: 0.5 });
+  }
+}
+
+function wisp(P) {
+  const g = P.g;
+  const gr = g.createRadialGradient(0, -0.36, 0, 0, -0.36, 0.34); gr.addColorStop(0, 'rgba(255,246,200,1)'); gr.addColorStop(0.4, 'rgba(255,222,140,.75)'); gr.addColorStop(1, 'rgba(255,210,120,0)');
+  g.fillStyle = gr; g.fillRect(-0.4, -0.76, 0.8, 0.8);
+  P.stroke(spiral(0, -0.36, 0.2, 2.2, 1, 0), [255, 252, 236], 0.9, 0.024);
+}
+
+function cloud(P, r) {
+  const col = [250, 244, 228], n = 2 + ((r() * 2) | 0);
+  for (let i = 0; i < n; i++) {
+    const x = (i - (n - 1) / 2) * 1.5 + (r() - 0.5) * 0.6, y = -0.8 - (i % 2) * 0.32 - r() * 0.1, rx = 1.5 + r() * 0.9, ry = 0.26 + r() * 0.12;
+    P.wash(ell(x, y, rx, ry), col, { alpha: 0.55, line: 0.12, edge: 0.3, ew: 0.08, grain: 0.6, bloom: 0.5, light: 0 });
+  }
+  const s = r() < 0.5 ? -1 : 1;
+  P.stroke(spiral(s * 1.5, -0.86, 0.3, 1.9, s, s > 0 ? Math.PI : 0), col, 0.55, 0.035);
+}
+
+// soft round light, for bells, lanterns and fireflies at night
+function glowSprite(col) {
+  const cv = canvas(128, 128), g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, rgb(col, 0.9)); gr.addColorStop(0.2, rgb(col, 0.42)); gr.addColorStop(0.55, rgb(col, 0.1)); gr.addColorStop(1, rgb(col, 0));
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  return cv;
+}
+
+// Everything, painted once. Lists hold a few different ones of a kind.
+export function makeSprites(tex, seed = 1) {
+  let n = seed * 1000;
+  const S = (w, h, ppu, fn) => makeSprite(tex, ++n, w, h, ppu, fn);
+  const many = (k, fn) => Array.from({ length: k }, (_, i) => fn(i));
+  const sp = {
+    treeRound: many(7, (i) => S(4.4, 6.6, 64, (P, r) => treeRound(P, r, i === 6))),
+    treeCloud: many(2, () => S(4.4, 5.4, 64, treeCloud)),
+    treeTall: many(2, () => S(2.2, 7.2, 64, treeTall)),
+    pine: many(3, () => S(2.8, 6.4, 64, pine)),
+    birch: many(3, () => S(2.6, 5.8, 64, birch)),
+    bush: many(3, () => S(2.6, 1.4, 80, bush)),
+    boulder: many(3, () => S(2.4, 1.1, 80, boulder)),
+    menhir: many(4, (i) => { const w = 0.9 + (i % 3) * 0.3, h = 1.7 + ((i * 7) % 4) * 0.5, col = STONES[i % 4], seed2 = ++n; return Object.assign(makeSprite(tex, seed2, 2.2, 4, 72, (P, r) => standing(P, r, w, h, col, false)), { lit: makeSprite(tex, seed2, 2.2, 4, 72, (P, r) => standing(P, r, w, h, col, true)) }); }),
+    cottage: many(3, () => { const s2 = ++n; return Object.assign(makeSprite(tex, s2, 5, 4, 72, (P, r) => cottage(P, r, false)), { lit: makeSprite(tex, s2, 5, 4, 48, (P, r) => cottage(P, r, true)), smoke: true }); }),
+    sheep: many(3, () => S(1.6, 1.2, 110, sheep)),
+    haystack: many(2, () => S(2.2, 2.2, 80, haystack)),
+    lantern: [Object.assign(S(1.2, 2.6, 90, (P, r) => lantern(P, r, false)), { lit: S(3.6, 3.8, 40, (P, r) => lantern(P, r, true)) })],
+    tower: [S(2, 8.2, 64, tower)],
+    tuft: many(4, () => S(0.8, 0.8, 110, tuft)),
+    daisy: many(2, () => S(1, 1, 120, (P, r) => flowers(P, r, 'daisy'))),
+    gold: many(2, () => S(1, 1, 120, (P, r) => flowers(P, r, 'gold'))),
+    harebell: many(3, () => S(1.2, 1.1, 120, (P, r) => flowers(P, r, 'bell'))),
+    heather: many(2, () => S(1, 1, 120, (P, r) => flowers(P, r, 'heather'))),
+    fern: many(2, () => S(1.2, 1.6, 100, fern)),
+    mushroom: many(2, () => S(1, 0.8, 130, mushroom)),
+    // on the paths
+    stone: many(3, (i) => { const s2 = ++n, col = [[126, 132, 158], [140, 136, 160], [120, 140, 156]][i]; return Object.assign(makeSprite(tex, s2, 1.5, 2.9, 110, (P, r) => standing(P, r, 1.02, 2.45, col, false)), { lit: makeSprite(tex, s2, 1.5, 2.9, 110, (P, r) => standing(P, r, 1.02, 2.45, col, true)) }); }),
+    wall: many(3, (i) => S(1.5, 1.2, 130, (P, r) => wall(P, r, i))),
+    dolmen: many(2, () => S(1.8, 2.1, 120, dolmen)),
+    slice: many(4, (i) => S(1.4, 2.1, 96, (P, r) => barrowSlice(P, r, 1.8, i))),
+    face: [S(1.4, 2.1, 120, (P, r) => barrowFace(P, r, 1.8))],
+    bell: [S(0.6, 0.7, 150, bell)],
+    clover: [S(0.9, 0.9, 150, clover)],
+    wisp: [S(0.9, 0.9, 150, wisp)],
+    cloud: many(4, () => S(7, 2, 56, cloud)),
+    glow: glowSprite([255, 224, 150]),
+    glowCool: glowSprite([210, 236, 255]),
+  };
+  return sp;
+}
+
+// --------------------------------------------------------------- far country
+// One band of distant hills, as wide as it is asked to be, that repeats. Hills
+// are arcs of big circles; near bands carry trees, a cottage, a tower.
+export function makeHills(tex, seed, W, H, layer) {
+  const cv = canvas(W, H), g = cv.getContext('2d'), rnd = makeRng(seed), P = new Painter(g, tex, rnd, W, H);
+  const base = [[150, 172, 190], [134, 164, 160], [124, 156, 116]][layer];
+  const hills = [], n = 5 + layer * 2;
+  for (let i = 0; i < n; i++) {
+    const R = H * (1.1 + rnd() * 1.6) * (1 - layer * 0.12), x = ((i + rnd() * 0.7) / n) * W, top = H * (0.12 + rnd() * 0.42);
+    hills.push({ x, R, top, col: tone(base, (rnd() - 0.5) * 0.24) });
+  }
+  hills.sort((a, b) => a.top - b.top);
+  for (const h of hills) for (const dx of [-W, 0, W]) {
+    const x = h.x + dx, cy = h.top + h.R;
+    if (x + h.R < 0 || x - h.R > W) continue;
+    P.wash(circ(x, cy, h.R), h.col, { box: [h.top, H], ew: 5, lw: 1, line: 0.3, light: 0.1, bs: 2 });
+    // rings inside the hill, like the grain of its slope
+    for (let k = 1; k < 3; k++) P.stroke((g2) => { g2.beginPath(); g2.arc(x, cy + k * H * 0.11, h.R, Math.PI * 1.25, Math.PI * 1.75); }, CREAM, 0.14, 1.2);
+    if (layer > 0) {
+      const r2 = makeRng((h.x * 13 + layer) | 0);
+      for (let k = 0; k < 2 + layer * 2; k++) {
+        const a = -Math.PI / 2 + (r2() - 0.5) * 0.5, px = x + Math.cos(a) * h.R, py = cy + Math.sin(a) * h.R, s = H * (0.028 + layer * 0.016) * (0.7 + r2() * 0.6);
+        const what = r2();
+        if (what < 0.72) {
+          g.strokeStyle = rgb(tone(h.col, -0.4), 0.7); g.lineWidth = Math.max(1, s * 0.12); g.beginPath(); g.moveTo(px, py + 2); g.lineTo(px, py - s * 1.4); g.stroke();
+          P.wash(circ(px, py - s * 1.9, s), tone(h.col, -0.16 + r2() * 0.1), { ew: 2, lw: 0.8, line: 0.3, bloom: 0.6 });
+        } else if (what < 0.9) {
+          P.wash(poly([[px - s, py + 2], [px - s, py - s], [px + s, py - s], [px + s, py + 2]]), tone(CREAM, -0.12), { ew: 1.5, lw: 0.8, line: 0.3, bloom: 0.4 });
+          P.wash(poly([[px - s * 1.2, py - s], [px - s * 0.7, py - s * 1.8], [px + s * 0.7, py - s * 1.8], [px + s * 1.2, py - s]]), tone(h.col, -0.35), { ew: 1.5, lw: 0.8, line: 0.3, bloom: 0.4 });
+        } else {
+          P.wash(poly([[px - s * 0.3, py + 2], [px - s * 0.24, py - s * 3], [px, py - s * 3.7], [px + s * 0.24, py - s * 3], [px + s * 0.3, py + 2]]), tone(h.col, -0.22), { ew: 1.5, lw: 0.8, line: 0.3, bloom: 0.4 });
+        }
+      }
+    }
+  }
+  return cv;
+}

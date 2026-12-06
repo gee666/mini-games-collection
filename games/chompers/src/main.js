@@ -10,12 +10,12 @@
 //
 // world.js has the rules and the layout, draw.js the picture, audio.js the
 // sound. Add ?debug to the URL for helpers on window.__dbg.
-import { createWorld, SURF } from './world.js?v=b31aec5f';
-import { createPainter } from './draw.js?v=b31aec5f';
-import { createSound } from './audio.js?v=b31aec5f';
-import { DAY_SECONDS } from './palette.js?v=b31aec5f';
-import { gameStorage } from '../../../shared/storage.js?v=b31aec5f';
-import { soundPanel } from '../../../shared/sound-panel.js?v=b31aec5f';
+import { createWorld, SURF } from './world.js?v=fd1b2717';
+import { createPainter } from './draw.js?v=fd1b2717';
+import { createSound } from './audio.js?v=fd1b2717';
+import { DAY_SECONDS } from './palette.js?v=fd1b2717';
+import { gameStorage } from '../../../shared/storage.js?v=fd1b2717';
+import { soundPanel } from '../../../shared/sound-panel.js?v=fd1b2717';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -132,7 +132,8 @@ function title() {
 }
 function begin() {
   sound.start(); sound.start_();
-  world.reset(); world.croc.cx = size.CX; world.idle = false;
+  // after the first games every run opens differently
+  world.reset(best > 0 || store.get('teethEver', 0) > 0); world.croc.cx = size.CX; world.idle = false;
   clearHeld();
   phase = 'play'; deadFor = 0;
   $('title').classList.remove('on'); $('end').classList.remove('on'); $('paused').classList.remove('on');

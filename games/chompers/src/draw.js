@@ -15,8 +15,8 @@
 //   pyramids, the line of the dunes, palms
 //   the bank with its pools, the water's skin, weeds, what lies in the earth
 //   ledges, things in the way, lost teeth, the croc and its plover
-import { SURF, BED, FLOAT, BANK } from './world.js?v=b31aec5f';
-import { PAPER, INK } from './palette.js?v=b31aec5f';
+import { SURF, BED, FLOAT, BANK } from './world.js?v=fd1b2717';
+import { PAPER, INK } from './palette.js?v=fd1b2717';
 
 const TAU = Math.PI * 2, PI = Math.PI;
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };

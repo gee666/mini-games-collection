@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Harebell · Mini Games Collection</title>
+<meta name="description" content="A hare runs three paths over painted hills, round stones, under dolmens and along the backs of barrows, picking up golden bells from morning into night.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%279%27 fill=%27%239cc4c8%27/%3E%3Ccircle cx=%2716%27 cy=%2713%27 r=%276%27 fill=%27%23fbe9b0%27/%3E%3Ccircle cx=%2716%27 cy=%2744%27 r=%2726%27 fill=%27%2396b274%27/%3E%3Cpath d=%27M13 19c-2-6 0-9 1-9s2 4 1 9zm6 0c2-6 0-9-1-9s-2 4-1 9z%27 fill=%27%23b39880%27/%3E%3Cellipse cx=%2716%27 cy=%2723%27 rx=%275%27 ry=%275.5%27 fill=%27%23b39880%27/%3E%3Ccircle cx=%2716%27 cy=%2726%27 r=%272%27 fill=%27%23f6ecd4%27/%3E%3C/svg%3E">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#0d0e14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mini Games">
+<link rel="apple-touch-icon" href="../../icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=Cormorant+Garamond:ital,wght@1,500;1,600;1,700&display=swap" rel="stylesheet">
+<style>
+  :root { --cream: #f8eed4; --ink: #3a3046; --text: #3a3046; --halo: rgba(250,244,222,.7); --serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+    --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px); }
+  body.dark { --text: #f8eed4; --halo: rgba(20,24,60,.7); }
+  html, body { margin: 0; height: 100%; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; background: #9cc4c8; overflow: hidden; touch-action: none; }
+  body { font-family: var(--serif); color: var(--text); user-select: none; -webkit-user-select: none; transition: color 2s; }
+  canvas { position: fixed; left: 0; top: 0; display: block; }
+  #sky { width: 100%; height: 100%; background: linear-gradient(#8cb8c6, #c4dcd0 30%, #f6eece 54%, #96b274 54%); }
+  #grain, #vig, #veil { position: fixed; inset: 0; pointer-events: none; }
+  #grain { opacity: .1; mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .38 0 0 0 0 .4 0 0 0 1.1 -.42'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  #vig { background: radial-gradient(ellipse at 50% 46%, rgba(40,34,70,0) 60%, rgba(40,34,70,.3) 100%); }
+  #veil { background: #f6eeda; opacity: 0; }
+
+  #hud { position: fixed; left: 0; right: 0; top: 0; z-index: 3; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none;
+    padding: calc(8px + var(--sat)) calc(12px + var(--sar)) 0 calc(14px + var(--sal)); text-shadow: 0 0 10px var(--halo), 0 0 3px var(--halo); }
+  .fade { opacity: 0; transition: opacity .7s; }
+  body.on .fade { opacity: 1; }
+  #score { font: italic 700 54px/.9 var(--serif); letter-spacing: -.01em; font-variant-numeric: lining-nums; transform-origin: 20% 60%; }
+  #best { font: italic 500 18px/1.2 var(--serif); opacity: .8; padding-left: 2px; }
+  #hud > div:last-child { display: flex; align-items: center; gap: 8px; }
+  #hud button { pointer-events: auto; display: grid; place-items: center; flex: none; font: 500 24px/1 var(--serif); color: var(--cream); background: rgba(58,48,78,.46); border: 1.5px solid rgba(248,238,212,.6); border-radius: 50%; width: 44px; height: 44px; margin: 0; padding: 0; cursor: pointer; transition: background .2s, transform .2s, opacity .4s; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); text-shadow: none; }
+  #hud button svg { display: block; opacity: .95; }
+  #hud button:active { transform: scale(.94); }
+  #hud button.off { opacity: .5; text-decoration: line-through; }
+  body:not(.busy) #pause { opacity: 0; pointer-events: none; }
+
+  #note { position: fixed; left: 50%; top: 21%; z-index: 2; transform: translate(-50%, 8px); max-width: calc(100vw - 32px); box-sizing: border-box; padding: 4px 18px 7px; font: italic 600 22px/1.15 var(--serif); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    color: var(--ink); background: rgba(248,238,212,.93); border-radius: 22px; box-shadow: 0 5px 20px rgba(40,34,70,.28); opacity: 0; pointer-events: none; transition: opacity .4s, transform .4s; }
+  #note.show { opacity: 1; transform: translate(-50%, 0); }
+
+  .panel { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; text-align: center; box-sizing: border-box;
+    padding: calc(max(64px, 9vh) + var(--sat)) 20px calc(20px + var(--sab)); color: var(--ink);
+    opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .7s, visibility 0s .7s; cursor: pointer; text-shadow: 0 0 14px rgba(250,244,222,.85), 0 0 4px rgba(250,244,222,.7); }
+  body.dark .panel { color: var(--cream); text-shadow: 0 0 14px rgba(20,24,60,.85), 0 0 4px rgba(20,24,60,.7); }
+  .panel.on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .7s; }
+  .panel h1 { font: italic 600 min(21vw, 22vh, 150px)/.9 var(--serif); letter-spacing: -.02em; margin: 0; }
+  .panel h2 { font: italic 600 min(13vw, 13vh, 76px)/1 var(--serif); letter-spacing: -.01em; margin: 0; }
+  .panel p { font: italic 500 min(5.6vw, 5.4vh, 25px)/1.2 var(--serif); margin: .35em 0 0; max-width: 20em; }
+  #overScore { font: italic 700 min(30vw, 24vh, 170px)/.95 var(--serif); letter-spacing: -.02em; font-variant-numeric: lining-nums; margin: 0; color: #b9822c; }
+  body.dark #overScore { color: #ffe0a0; }
+  #overBest { opacity: .85; margin: 0; }
+  .panel button { flex: none; margin-top: min(4vh, 30px); font: italic 700 min(7.4vw, 7vh, 32px)/1 var(--serif); color: var(--ink); background: var(--cream); border: 1.5px solid rgba(58,48,78,.35); padding: .34em 1.5em .46em; border-radius: 99px; cursor: pointer; box-shadow: 0 6px 22px rgba(40,34,70,.3), inset 0 -3px 0 rgba(214,170,90,.4); transition: transform .2s; text-shadow: none; }
+  .panel button:hover { transform: scale(1.05); }
+  .panel button:active { transform: scale(.96); }
+  #over { cursor: default; }
+  /* who runs: two round pictures, the chosen one ringed in gold */
+  .go { display: flex; flex-direction: column; align-items: center; }
+  .who { display: flex; gap: 14px; margin-top: min(3vh, 22px); }
+  .panel .who button { margin: 0; padding: 0; width: 58px; height: 58px; border-radius: 50%; overflow: hidden; background: rgba(248,238,212,.82); border: 2px solid rgba(58,48,78,.3); box-shadow: 0 3px 12px rgba(40,34,70,.25); opacity: .72; }
+  .panel .who button.sel { opacity: 1; border-color: #e0a63c; box-shadow: 0 0 0 3px rgba(240,194,96,.55), 0 3px 14px rgba(40,34,70,.3); }
+  .who canvas { position: static; width: 100%; height: 100%; }
+
+  #upd { position: fixed; left: 50%; top: calc(62px + var(--sat)); transform: translateX(-50%); display: none; font: italic 500 18px/1.2 var(--serif); padding: 5px 16px 7px; color: var(--ink); background: var(--cream); border-radius: 18px; cursor: pointer; box-shadow: 0 3px 14px rgba(0,0,0,.4); white-space: nowrap; z-index: 3; }
+  #upd.on { display: block; }
+
+  @media (max-height: 520px) {
+    #score { font-size: 40px; }
+    #best { font-size: 15px; }
+    #hud button { width: 40px; height: 40px; }
+    #note { top: 15%; font-size: 19px; }
+    .panel { padding-top: calc(10px + var(--sat)); }
+    .panel h1 { font-size: min(14vw, 21vh); }
+    .panel h2 { font-size: min(9vw, 12vh); }
+    #overScore { font-size: min(20vw, 20vh); }
+    .panel button { margin-top: 2vh; }
+    .go { flex-direction: row; align-items: center; gap: 18px; }
+    .who { margin-top: 2vh; gap: 10px; }
+    .panel .who button { width: 46px; height: 46px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<canvas id="fx"></canvas>
+<div id="grain"></div>
+<div id="vig"></div>
+<div id="veil"></div>
+
+<div id="hud">
+  <div class="fade"><div id="score">0</div><div id="best"></div></div>
+  <div><button id="pause" title="Pause" aria-label="Pause"><svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor"><rect x="4.5" y="3.5" width="3.6" height="13" rx="1.6"/><rect x="11.9" y="3.5" width="3.6" height="13" rx="1.6"/></svg></button><button id="home" title="All games" aria-label="All games"><svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor"><circle cx="5.5" cy="5.5" r="3.4"/><circle cx="14.5" cy="5.5" r="3.4"/><circle cx="5.5" cy="14.5" r="3.4"/><circle cx="14.5" cy="14.5" r="3.4"/></svg></button><button id="snd" title="Sound" aria-label="Sound">&#9834;</button></div>
+</div>
+
+<div id="note" role="status"></div>
+
+<div id="title" class="panel on">
+  <h1>Harebell</h1>
+  <p id="how">Swipe to run the hills.</p>
+  <div class="go"><button id="begin">Play</button>
+  <div class="who" role="group" aria-label="Runner"><button data-r="girl" aria-label="Girl"><canvas width="116" height="116"></canvas></button><button data-r="hare" aria-label="Hare"><canvas width="116" height="116"></canvas></button></div></div>
+</div>
+
+<div id="over" class="panel">
+  <h2 id="overHead">Tumbled</h2>
+  <div id="overScore">0</div>
+  <p id="overBest"></p>
+  <div class="go"><button id="retry">Again</button>
+  <div class="who" role="group" aria-label="Runner"><button data-r="girl" aria-label="Girl"><canvas width="116" height="116"></canvas></button><button data-r="hare" aria-label="Hare"><canvas width="116" height="116"></canvas></button></div></div>
+</div>
+
+<div id="upd">A newer version is out. Tap to load it.</div>
+
+<script type="module" src="src/main.js?v=0d832baa"></script>
+<script>
+// Loads the new game after a deployment. tools/stamp.mjs writes the same hash
+// into the module URL above and into version.json. The page asks for
+// version.json past every cache when it is opened or brought back to the front.
+// If the hash there is not its own, it loads itself again under a new URL that
+// no cache has a copy of. During a game it only offers to.
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var mine = (/[?&]v=([0-9a-f]+)/.exec(document.querySelector('script[type=module]').src) || [])[1], next = null;
+  var q = new URLSearchParams(location.search), came = q.get('v');
+  if (came) {
+    // we were sent here for a version and did not get it: do not try that one again
+    if (came !== mine) try { sessionStorage.setItem('mini-games:harebell:failed', came); } catch (e) {}
+    q.delete('v'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+  }
+  function go() {
+    try { if (sessionStorage.getItem('mini-games:harebell:failed') === next) return; } catch (e) {}
+    var p = new URLSearchParams(location.search); p.set('v', next);
+    location.replace(location.pathname + '?' + p + location.hash);
+  }
+  function check() {
+    if (!mine || document.hidden) return;
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j || !j.v || j.v === mine) return;
+      next = j.v;
+      if (document.body.classList.contains('busy')) $('upd').classList.add('on'); else go();
+    }).catch(function () {});
+  }
+  $('upd').onclick = go;
+  $('home').onclick = function () { location.href = '../../'; };
+  addEventListener('pageshow', check);
+  document.addEventListener('visibilitychange', check);
+  setInterval(check, 5 * 60 * 1000);
+})();
+// the whole collection installs as one app; the worker lives at the site root
+if ('serviceWorker' in navigator) addEventListener('load', function () {
+  navigator.serviceWorker.register('../../sw.js', { scope: '../../' }).catch(function () {});
+});
+</script>
+</body>
+</html>

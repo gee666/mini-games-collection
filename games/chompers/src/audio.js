@@ -9,7 +9,7 @@
 const HIJAZ = [0, 1, 4, 5, 7, 8, 10];
 const hz = (deg, base = 146.83) => base * Math.pow(2, (HIJAZ[((deg % 7) + 7) % 7] + 12 * Math.floor(deg / 7)) / 12);
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=b31aec5f';
+import { RECORDED, musicLoop } from '../../../shared/music.js?v=fd1b2717';
 // the recorded tracks; with RECORDED off, the music made below plays instead
 const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
 const MUSIC_GAIN = 0.55;

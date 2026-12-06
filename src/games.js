@@ -85,4 +85,14 @@ export const GAMES = [
       return most > 0 ? 'Largest: ' + fmt(most) + ' pieces' : null;
     },
   },
+  {
+    id: 'harebell',
+    name: 'Harebell',
+    tags: ['runner', 'swipe', 'reflexes'],
+    colors: ['#8ab8c6', '#96b274', '#f0c260', '#b39880', '#7e84a0', '#f6ecd4'],
+    best(store) {
+      const best = store.get('best', 0);
+      return best > 0 ? 'Best: ' + fmt(best) : null;
+    },
+  },
 ];

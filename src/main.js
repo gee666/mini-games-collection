@@ -1,7 +1,7 @@
 // The front page: a painted night sky, one card per game, and an install button.
-import { GAMES } from './games.js?v=1a84e339';
-import { artFor } from './art.js?v=1a84e339';
-import { gameStorage } from '../shared/storage.js?v=1a84e339';
+import { GAMES } from './games.js?v=de0e5506';
+import { artFor } from './art.js?v=de0e5506';
+import { gameStorage } from '../shared/storage.js?v=de0e5506';
 
 const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2;
