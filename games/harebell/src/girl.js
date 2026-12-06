@@ -20,13 +20,14 @@
 //   reach   set in the air instead: 1 rising .. -1 falling
 //   duck    0 running .. 1 sliding
 //   lean    roll into a turn, radians
+//   fly     true while the seed carries her: she hangs from it by both hands
 //   hairX   her hair swung to one side, hairUp thrown up, both from springs
 //   hit     seconds since she ran into something; wet: it was the brook
 //   squash  1, or less just after landing
 
-import { TAU } from './paint.js?v=0d832baa';
+import { TAU } from './paint.js?v=d21d49b7';
 
-const SKIN = '#f2c9a5', SKIN2 = '#dba888', DRESS = '#2f6470', DRESS2 = '#234c58', HAIR = '#d2622a', HAIR2 = '#f0954a', BOOT = '#5b4034', SOLE = '#ecd9b6', CREAM = '#f8eed6', BLUE = '#8f96d8', LINE = 'rgba(66,46,52,.62)';
+const SKIN = '#f2c9a5', SKIN2 = '#dba888', DRESS = '#2f6470', DRESS2 = '#234c58', HAIR = '#d2622a', HAIR2 = '#f0954a', LEG = '#3d5868', BOOT = '#5b4034', SOLE = '#ecd9b6', CREAM = '#f8eed6', BLUE = '#8f96d8', LINE = 'rgba(66,46,52,.62)';
 const RAD = Math.PI / 180, VIEW = 30 * RAD, VC = Math.cos(VIEW), VS = Math.sin(VIEW), SIZE = 1.16;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -142,6 +143,8 @@ export function drawGirl(g, p) {
     const order = J.knee[2] > J.ankle[2] ? ['thigh', 'shin'] : ['shin', 'thigh'];
     const shin = () => {
       limb(J.knee, J.ankle, 0.044, 0.036, SKIN);
+      // her leggings end just under the knee
+      limb(J.knee, add(J.knee, [(J.ankle[0] - J.knee[0]) * 0.22, (J.ankle[1] - J.knee[1]) * 0.22, (J.ankle[2] - J.knee[2]) * 0.22], 1), 0.046, 0.043, LEG);
       limb(J.ankle, J.toe, 0.046, 0.04, BOOT);
       // the cuff of the boot, and its sole when the foot is turned up behind her
       const a = pr(J.ankle), k = pr(J.knee), d = Math.hypot(k[0] - a[0], k[1] - a[1]) || 1e-6, cx = a[0] + ((k[0] - a[0]) / d) * 0.03, cy = a[1] + ((k[1] - a[1]) / d) * 0.03;
@@ -149,7 +152,7 @@ export function drawGirl(g, p) {
       const soleUp = J.toe[2] < J.ankle[2] - 0.02 || (J.toe[1] > J.ankle[1] + 0.04 && J.ankle[2] < J.knee[2]);
       if (soleUp) { const t = pr(J.toe), m = [(a[0] + t[0]) / 2, (a[1] + t[1]) / 2]; g.save(); g.translate(m[0], m[1] + 0.012); g.rotate(Math.atan2(t[1] - a[1], t[0] - a[0])); g.beginPath(); g.ellipse(0, 0, 0.06, 0.028, 0, 0, TAU); g.fillStyle = SOLE; g.fill(); g.restore(); }
     };
-    for (const part of order) { if (part === 'thigh') limb(J.hip, J.knee, 0.054, 0.046, SKIN); else shin(); }
+    for (const part of order) { if (part === 'thigh') limb(J.hip, J.knee, 0.054, 0.046, LEG); else shin(); }
   };
   const drawArm = (A) => {
     limb(A.sh, A.elbow, 0.04, 0.034, SKIN);
@@ -166,7 +169,9 @@ export function drawGirl(g, p) {
   arms.filter((A) => !armNear(A)).forEach(drawArm);
 
   // the dress: shoulders to a hem that hangs between her hips and follows her thighs
-  const hem = (J, side) => { const q = add(J.hip, [(J.knee[0] - J.hip[0]) * 0.5, (J.knee[1] - J.hip[1]) * 0.5 - 0.085, (J.knee[2] - J.hip[2]) * 0.5], 1); q[0] += side * 0.135; return pr(q); };
+  // the skirt hangs from her hips along the line of her back and only gives a little to a
+  // leg, so it covers her to the knee whatever she does
+  const hem = (J, side) => { const q = add(add(J.hip, up, -0.19), [(J.knee[0] - J.hip[0]) * 0.3, (J.knee[1] - J.hip[1]) * 0.3, (J.knee[2] - J.hip[2]) * 0.3], 1); q[0] += side * 0.14; return pr(q); };
   const sL = pr(shL), sR = pr(shR), hL = hem(L, -1), hR = hem(R, 1), wL = pr([hipL[0] - 0.04, lerp(hipL[1], shL[1], 0.35), lerp(hipL[2], shL[2], 0.35)]), wR = pr([hipR[0] + 0.04, lerp(hipR[1], shR[1], 0.35), lerp(hipR[2], shR[2], 0.35)]);
   const nk = pr(chest);
   const body = () => {

@@ -6,7 +6,7 @@
 // Shapes are given as functions that trace a path. Sprites are painted once
 // into small canvases, in paces, with the origin at the foot of the thing.
 
-import { makeRng } from './rules.js?v=0d832baa';
+import { makeRng } from './rules.js?v=d21d49b7';
 
 export const TAU = Math.PI * 2;
 export const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
@@ -459,6 +459,28 @@ function wisp(P) {
   P.stroke(spiral(0, -0.36, 0.2, 2.2, 1, 0), [255, 252, 236], 0.9, 0.024);
 }
 
+// a dandelion gone to seed: it carries the runner off
+function seedHead(P) {
+  const g = P.g;
+  P.stroke((g2) => { g2.beginPath(); g2.moveTo(0.04, -0.02); g2.quadraticCurveTo(-0.04, -0.2, 0, -0.38); }, [104, 140, 92], 0.95, 0.03);
+  const gr = g.createRadialGradient(0, -0.5, 0, 0, -0.5, 0.3); gr.addColorStop(0, 'rgba(255,252,236,.95)'); gr.addColorStop(0.6, 'rgba(255,250,228,.5)'); gr.addColorStop(1, 'rgba(255,250,228,0)');
+  g.fillStyle = gr; g.fillRect(-0.32, -0.82, 0.64, 0.64);
+  g.strokeStyle = 'rgba(255,252,240,.95)'; g.lineWidth = 0.012; g.fillStyle = '#fffdf2';
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * TAU, r = 0.2 + (i % 3) * 0.022, x = Math.cos(a) * r, y = -0.5 + Math.sin(a) * r;
+    g.beginPath(); g.moveTo(0, -0.5); g.lineTo(x, y); g.stroke();
+    g.beginPath(); g.arc(x, y, 0.022, 0, TAU); g.fill();
+  }
+  P.dot(0, -0.5, 0.045, [214, 190, 120], 1);
+}
+
+// a toadstool: springy underfoot
+function toadstool(P) {
+  P.wash(poly([[-0.07, -0.02], [-0.055, -0.34], [0.055, -0.34], [0.07, -0.02]]), CREAM, { ew: 0.03, lw: 0.016, bloom: 0.3, box: [-0.34, 0] });
+  P.wash((g) => { g.beginPath(); g.moveTo(-0.3, -0.32); g.bezierCurveTo(-0.3, -0.66, 0.3, -0.66, 0.3, -0.32); g.quadraticCurveTo(0, -0.26, -0.3, -0.32); g.closePath(); }, [206, 86, 70], { ew: 0.04, lw: 0.018, box: [-0.6, -0.3], light: 0.2, bloom: 0.5 });
+  for (const [x, y, r] of [[-0.13, -0.44, 0.04], [0.06, -0.5, 0.05], [0.18, -0.4, 0.03], [-0.02, -0.38, 0.025]]) P.dot(x, y, r, CREAM, 0.95);
+}
+
 function cloud(P, r) {
   const col = [250, 244, 228], n = 2 + ((r() * 2) | 0);
   for (let i = 0; i < n; i++) {
@@ -512,6 +534,8 @@ export function makeSprites(tex, seed = 1) {
     bell: [S(0.6, 0.7, 150, bell)],
     clover: [S(0.9, 0.9, 150, clover)],
     wisp: [S(0.9, 0.9, 150, wisp)],
+    seed: [S(0.9, 1, 150, seedHead)],
+    shroom: [S(0.9, 0.9, 150, toadstool)],
     cloud: many(4, () => S(7, 2, 56, cloud)),
     glow: glowSprite([255, 224, 150]),
     glowCool: glowSprite([210, 236, 255]),

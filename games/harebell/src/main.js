@@ -1,11 +1,13 @@
-// Harebell: a girl runs over the hills on three paths and never stops. The
-// two round pictures under the Play button swap her for a hare.
+// Harebell: a hare runs over the hills on three paths and never stops. The
+// two round pictures under the Play button swap it for a girl.
 //
 // The play is the one from the endless runners with three lanes. Swipe left or
 // right to change path, up to jump, down to duck. Standing stones have to be
 // gone round, low walls jumped, dolmens ducked under, and a barrow with a ramp
-// can be run up and along its back. Golden bells are worth ten each. A clover
-// takes one knock for you; a wisp calls the bells in for a while.
+// can be run up and along its back, and from there the next one is a jump or a
+// step away. Golden bells are worth ten each. A clover takes one knock for you,
+// a wisp calls the bells in, a dandelion seed carries you over everything for a
+// few seconds, and a toadstool makes your jumps high enough to land on a barrow.
 //
 // The country is made up as you go: meadow, wood, moor and village follow one
 // another in no fixed order, and the day goes round from morning to night and
@@ -21,13 +23,13 @@
 //
 // Add ?debug to the URL for helpers on window.__dbg.
 
-import { gameStorage } from '../../../shared/storage.js?v=0d832baa';
-import { soundPanel } from '../../../shared/sound-panel.js?v=0d832baa';
-import { Game, autopilot, LW } from './rules.js?v=0d832baa';
-import { makeScene, hourAt } from './scene.js?v=0d832baa';
-import { Sound } from './audio.js?v=0d832baa';
-import { drawGirl } from './girl.js?v=0d832baa';
-import { drawHare } from './hare.js?v=0d832baa';
+import { gameStorage } from '../../../shared/storage.js?v=d21d49b7';
+import { soundPanel } from '../../../shared/sound-panel.js?v=d21d49b7';
+import { Game, autopilot, LW } from './rules.js?v=d21d49b7';
+import { makeScene, hourAt } from './scene.js?v=d21d49b7';
+import { Sound } from './audio.js?v=d21d49b7';
+import { drawGirl } from './girl.js?v=d21d49b7';
+import { drawHare } from './hare.js?v=d21d49b7';
 
 const $ = (id) => document.getElementById(id);
 const DAY = 140;    // seconds of running from one morning to the next
@@ -93,7 +95,7 @@ function handle(e) {
     case 'bump': sound.bump(); buzz(8); scene.spark('dust', game.x + e.dir * 0.4, game.y + 0.4); break;
     case 'gift':
       sound.gift(); scene.spark('gift', game.x, game.y + 0.6);
-      teach(e.kind, e.kind === 'clover' ? 'A clover takes one knock' : 'The wisp calls the bells');
+      teach(e.kind, { clover: 'A clover takes one knock', wisp: 'The wisp calls the bells', seed: 'The seed carries you over', shroom: 'Jump high for a while' }[e.kind]);
       break;
     case 'saved':
       sound.saved(); buzz(12);
@@ -226,9 +228,9 @@ $('retry').onclick = begin;
 $('title').addEventListener('click', (e) => { if (e.target.id !== 'begin' && !e.target.closest('.who')) begin(); });
 
 // who runs: the girl or the hare. The choice is kept.
-function setRunner(r) {
-  scene.runner = r === 'hare' ? 'hare' : 'girl';
-  store.set('runner', scene.runner);
+function setRunner(r, keep = true) {
+  scene.runner = r === 'girl' ? 'girl' : 'hare';
+  if (keep) store.set('who', scene.runner);
   for (const b of document.querySelectorAll('.who button')) { b.classList.toggle('sel', b.dataset.r === scene.runner); b.setAttribute('aria-pressed', b.dataset.r === scene.runner); }
 }
 for (const b of document.querySelectorAll('.who button')) {
@@ -237,7 +239,7 @@ for (const b of document.querySelectorAll('.who button')) {
   (girl ? drawGirl : drawHare)(g, girl ? { u: 0.22, hairX: 0.08 } : { u: 0.95, ears: 0.2 });
   b.addEventListener('click', (e) => { e.stopPropagation(); setRunner(b.dataset.r); });
 }
-setRunner(store.get('runner', 'girl'));
+setRunner(store.get('who', 'hare'), false);
 $('pause').onclick = () => setPaused(!paused);
 $('snd').addEventListener('click', () => setPaused(true));
 document.addEventListener('visibilitychange', () => { if (document.hidden) { setPaused(true); if (mode === 'play') store.set('tod', tod % 1); } });

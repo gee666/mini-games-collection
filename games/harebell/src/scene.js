@@ -30,10 +30,10 @@
 // painted after that is also cut out of the sheet. So a stone in front of a
 // lit window hides it, and a firefly passes behind a tree.
 
-import { LW, BH, RAMP, makeRng } from './rules.js?v=0d832baa';
-import { makeTextures, makeSprites, makeHills, paperOver, rgb, mix, tone, vivid, TAU, CREAM, INK } from './paint.js?v=0d832baa';
-import { drawGirl, step } from './girl.js?v=0d832baa';
-import { drawHare, stride } from './hare.js?v=0d832baa';
+import { LW, BH, RAMP, makeRng } from './rules.js?v=d21d49b7';
+import { makeTextures, makeSprites, makeHills, paperOver, rgb, mix, tone, vivid, TAU, CREAM, INK } from './paint.js?v=d21d49b7';
+import { drawGirl, step } from './girl.js?v=d21d49b7';
+import { drawHare, stride } from './hare.js?v=d21d49b7';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const D = 5;            // the eye is this far behind the hare
@@ -498,13 +498,13 @@ export function makeScene(cv, skyCv, seed = 1) {
     pose.hxV += ((hxTo - pose.hx) * 160 - pose.hxV * 9) * dt; pose.hx = clamp(pose.hx + pose.hxV * dt, -0.3, 0.3);
     // a slide throws up dust all the way
     if (game.slide > 0 && !game.air && !over && dt > 0 && (pose.dustIn -= dt) < 0) { pose.dustIn = 0.05; spark('puff', game.x, game.y); }
-    const earsTo = game.air ? (game.vy > 0 ? 0.8 : 0.1) : 0.3 + 0.4 * sp0;
+    const earsTo = game.fly > 0 ? 0.55 : game.air ? (game.vy > 0 ? 0.8 : 0.1) : 0.3 + 0.4 * sp0;
     pose.ears += (earsTo - pose.ears) * (1 - Math.exp(-dt * 10));
     const w = hareCv.width, g = hg;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, w);
     g.setTransform(hs, 0, 0, hs, w / 2, w * 0.66);
     const p = { u: pose.u, duck: pose.duck, lean: pose.lean, squash: pose.squash, ears: clamp(pose.ears + pose.ear * 0.4, 0, 1), splay: clamp(-pose.ear, 0, 1) * 0.55, earSwing: -pose.lean * 0.35 + Math.sin(pose.u * TAU) * 0.03, tail: pose.tail };
-    if (game.air) p.reach = clamp(game.vy / 7, -0.5, 1);
+    if (game.air) p.reach = game.fly > 0 ? (girl ? 1 : 0.55) : clamp(game.vy / 7, -0.5, 1);
     if (girl) { p.hairX = pose.hx; p.hairUp = clamp(-pose.ear * 0.8, 0, 1); }
     if (over && girl) { p.hit = game.overT; p.wet = game.cause === 'brook'; p.lean = 0; p.squash = 1; p.duck = 0; delete p.reach; }
     else if (over) {
@@ -525,7 +525,7 @@ export function makeScene(cv, skyCv, seed = 1) {
     v.camX += (game.x * 0.6 - v.camX) * (1 - Math.exp(-dt * 9));
     // the eye climbs with the hare: all the way onto a barrow, a third of the way into a jump
     const floor = game.state === 'over' ? 0 : game.floorAt(game.colLane, game.z);
-    v.lift += (floor + (game.y - floor) * 0.35 - v.lift) * (1 - Math.exp(-dt * 7));
+    v.lift += (floor + (game.y - floor) * (game.fly > 0 ? 0.62 : game.high > 0 ? 0.5 : 0.35) - v.lift) * (1 - Math.exp(-dt * 7));
     v.camH = v.camH0 + v.lift;
     // the turn of the paths and the swell of the ground, a little ahead of the hare
     v.B = land.turnAt(game.z + 12) * 0.0068;
@@ -654,14 +654,34 @@ export function makeScene(cv, skyCv, seed = 1) {
     if (game.state === 'over' && game.cause === 'brook') {
       for (let k = 0; k < 3; k++) { const u = (game.overT * 0.9 + k / 3) % 1; ctx.strokeStyle = `rgba(248,244,226,${0.7 * (1 - u)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(sx, sy, (0.3 + u * 0.9) * sc, (0.1 + u * 0.3) * sc, 0, 0, TAU); ctx.stroke(); }
     }
+    if (game.fly > 0) {
+      // the dandelion seed it hangs from: a stem, and a head of down
+      const a = Math.min(1, game.fly / 0.6) * (game.fly < 1.2 && Math.sin(time * 24) > 0 ? 0.55 : 1), sway = Math.sin(time * 1.7) * 0.12 * sc;
+      const top = sy - 2.25 * sc, hx = sx + sway, R = 0.52 * sc;
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = 'rgba(96,128,88,.9)'; ctx.lineWidth = Math.max(1.2, 0.035 * sc); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(sx, sy - 1.0 * sc); ctx.quadraticCurveTo(sx - sway * 0.6, sy - 1.7 * sc, hx, top); ctx.stroke();
+      const gr = ctx.createRadialGradient(hx, top, 0, hx, top, R * 1.25); gr.addColorStop(0, 'rgba(255,252,236,.85)'); gr.addColorStop(0.6, 'rgba(255,250,228,.4)'); gr.addColorStop(1, 'rgba(255,250,228,0)');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(hx, top, R * 1.25, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,253,242,.95)'; ctx.lineWidth = Math.max(0.8, 0.014 * sc); ctx.fillStyle = '#fffdf4';
+      for (let k = 0; k < 22; k++) {
+        const an = (k / 22) * TAU + Math.sin(time * 0.8) * 0.15, r = R * (0.82 + (k % 3) * 0.09), x = hx + Math.cos(an) * r, y = top + Math.sin(an) * r * 0.92;
+        ctx.beginPath(); ctx.moveTo(hx, top); ctx.lineTo(x, y); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x, y, Math.max(1, 0.03 * sc), 0, TAU); ctx.fill();
+      }
+      ctx.fillStyle = '#d8c080'; ctx.beginPath(); ctx.arc(hx, top, 0.07 * sc, 0, TAU); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
     const w = hareCv.width / v.dpr, blink = game.safe > 0 && Math.sin(time * 30) > 0 ? 0.45 : 1;
     ctx.globalAlpha = blink;
     ctx.drawImage(hareCv, sx - w / 2, sy - w * 0.66, w, w);
     hareAt.x = sx - w / 2; hareAt.y = sy - w * 0.66; hareAt.w = w; hareAt.a = blink;
     ctx.globalAlpha = 1;
-    if (game.clover && game.state !== 'over') {
-      const a = time * 2.2, s = sp.clover[0], k = 0.5 * sc, x = sx + Math.cos(a) * 0.55 * sc, y = sy - 0.75 * sc + Math.sin(a * 1.3) * 0.12 * sc;
-      ctx.drawImage(s.cv, x - k / 2, y - k / 2, k, k);
+    // what it carries goes round it: the clover, and the toadstool while its spring lasts
+    if (game.state !== 'over') {
+      const orbit = (s, ph, al) => { const a = time * 2.2 + ph, k = 0.5 * sc, x = sx + Math.cos(a) * 0.55 * sc, y = sy - 0.75 * sc + Math.sin(a * 1.3) * 0.12 * sc; ctx.globalAlpha = al; ctx.drawImage(s.cv, x - k / 2, y - k / 2, k, k); ctx.globalAlpha = 1; };
+      if (game.clover) orbit(sp.clover[0], 0, 1);
+      if (game.high > 0) orbit(sp.shroom[0], Math.PI, game.high < 2 && Math.sin(time * 22) > 0 ? 0.35 : 1);
     }
     if (game.state === 'over' && game.cause !== 'brook' && game.overT > 0.9) {
       // it sees stars for a moment
@@ -739,6 +759,6 @@ export function makeScene(cv, skyCv, seed = 1) {
     }
   }
 
-  const api = { v, resize, draw, spark, reset(s) { land.reset(s); v.camX = 0; v.lift = 0; }, land, sprites: sp, tex, runner: 'girl' };
+  const api = { v, resize, draw, spark, reset(s) { land.reset(s); v.camX = 0; v.lift = 0; }, land, sprites: sp, tex, runner: 'hare' };
   return api;
 }
