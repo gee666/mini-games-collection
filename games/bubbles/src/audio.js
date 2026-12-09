@@ -4,7 +4,7 @@
 // The drone and wind go through one gain (`bg`), the game's own sounds through
 // another (`fx`). setLevels() sets both; see shared/sound-panel.js.
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=87c019ef';
+import { RECORDED, musicLoop } from '../../../shared/music.js?v=6b28ddac';
 // the recorded tracks; with RECORDED off, the music made below plays instead
 const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
 const MUSIC_GAIN = 0.55;

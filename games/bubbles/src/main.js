@@ -1,12 +1,12 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { Painter, mk, PALETTE, paintClump, paintVine, paintBark, paintFloor, paintGrass, paintCradle, paintDash, paintSplat, paintGlow } from './paint.js?v=87c019ef';
-import { SKY_VS, SKY_FS, FLAT_VS, FLAT_FS, ORB_VS, ORB_FS, KNIT } from './shaders.js?v=87c019ef';
-import { makeYarn } from './yarn.js?v=87c019ef';
-import { makeFinale } from './finale.js?v=87c019ef';
-import { WORLDS } from './worlds.js?v=87c019ef';
-import { Sound } from './audio.js?v=87c019ef';
-import { gameStorage } from '../../../shared/storage.js?v=87c019ef';
-import { soundPanel } from '../../../shared/sound-panel.js?v=87c019ef';
+import { Painter, mk, PALETTE, paintClump, paintVine, paintBark, paintFloor, paintGrass, paintCradle, paintDash, paintSplat, paintGlow } from './paint.js?v=6b28ddac';
+import { SKY_VS, SKY_FS, FLAT_VS, FLAT_FS, ORB_VS, ORB_FS, KNIT } from './shaders.js?v=6b28ddac';
+import { makeYarn } from './yarn.js?v=6b28ddac';
+import { makeFinale } from './finale.js?v=6b28ddac';
+import { WORLDS } from './worlds.js?v=6b28ddac';
+import { Sound } from './audio.js?v=6b28ddac';
+import { gameStorage } from '../../../shared/storage.js?v=6b28ddac';
+import { soundPanel } from '../../../shared/sound-panel.js?v=6b28ddac';
 
 THREE.ColorManagement.enabled = false;
 
@@ -73,6 +73,8 @@ function fitDist(fov) {
 }
 
 const glowTex = new THREE.CanvasTexture(paintGlow(64));
+// the aim dots get a wider bright core, so they stay clear when the picture is drawn at a low pixel ratio
+const dotTex = new THREE.CanvasTexture(paintGlow(64, 0.3));
 const splatTex = [1, 2, 3, 4].map((s) => new THREE.CanvasTexture(paintSplat(s)));
 
 function geo(dx, dy, sx = 12, sy = 6) { const g = new THREE.PlaneGeometry(1, 1, sx, sy); g.translate(dx, dy, 0); return g; }
@@ -376,7 +378,7 @@ function glowMesh(color, order) {
   const m = new THREE.Mesh(GEO.center, new THREE.MeshBasicMaterial({ map: glowTex, color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false }));
   m.renderOrder = order; scene.add(m); return m;
 }
-const dots = Array.from({ length: 34 }, () => glowMesh(0xf0e6c8, 295));
+const dots = Array.from({ length: 34 }, () => { const m = glowMesh(0xf0e6c8, 295); m.material.map = dotTex; return m; });
 const flies = Array.from({ length: 5 }, (_, i) => { const m = glowMesh(0xe8e08a, 310); m.userData = { a: 0, ph: i * 1.9, lift: 0 }; return m; });
 const parts = Array.from({ length: 220 }, (_, i) => {
   const m = new THREE.Mesh(GEO.center, new THREE.MeshBasicMaterial({ map: splatTex[i % 4], transparent: true, opacity: 0, depthTest: false, depthWrite: false }));
@@ -1018,7 +1020,7 @@ function draw(t, rdt) {
   const sim = G.state === 'play' ? aim.sim : null;
   let di = 0;
   if (sim && G.cur) {
-    const k = PALETTE[G.cur.color];
+    const k = PALETTE[G.cur.color], ds = 0.42 * Math.max(1, 1 / renderer.getPixelRatio());
     let dist = 1.0 + ((t * 1.6) % 0.8), acc = 0, total = 0;
     for (let sgi = 0; sgi < sim.path.length - 1 && di < dots.length; sgi++) {
       const a = sim.path[sgi], b = sim.path[sgi + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -1026,7 +1028,7 @@ function draw(t, rdt) {
         const f = (dist - acc) / l, m = dots[di++];
         m.position.set(lerp(a[0], b[0], f), lerp(a[1], b[1], f), 0.02);
         m.quaternion.copy(camera.quaternion);
-        m.scale.setScalar(0.42); m.material.opacity = 0.85 * Math.max(0.25, 1 - total / 22);
+        m.scale.setScalar(ds); m.material.opacity = 0.85 * Math.max(0.25, 1 - total / 22);
         m.material.color.setHSL(k.h / 360, k.s / 100 * 0.7, 0.8);
         dist += 0.8; total += 0.8;
       }
@@ -1050,7 +1052,9 @@ function draw(t, rdt) {
 }
 
 // Phones get a lower pixel ratio, and anything that still runs slowly drops further.
-let maxPR = matchMedia("(pointer: coarse)").matches ? 1.5 : 2, slow = 0;
+const PR_CAP = matchMedia("(pointer: coarse)").matches ? 1.5 : 2;
+let maxPR = PR_CAP, topPR = PR_CAP, slow = 0, fast = 0;
+const prDrops = {};
 function resize() {
   const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, maxPR);
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
@@ -1079,8 +1083,19 @@ function tick(now) {
   const rdt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
   const dt = rdt * G.timeScale; time += rdt;
   U.uTime.value = time;
-  slow = rdt > 0.03 ? slow + rdt : Math.max(0, slow - rdt * 0.5);
-  if (slow > 2.5 && maxPR > 0.75) { maxPR -= 0.25; slow = 0; resize(); }
+  // A phone left untouched may hold the page to 30 frames a second or fewer by
+  // itself. That is not the game being slow, so only frames while the player is
+  // active count, 30 a second passes, and the sharpness comes back once frames
+  // run fast again.
+  if (idle < 4 && !document.hidden) {
+    slow = rdt > 0.04 ? slow + rdt : Math.max(0, slow - rdt * 0.5);
+    fast = rdt < 0.022 ? fast + rdt : Math.max(0, fast - rdt * 3);
+  }
+  if (slow > 2.5 && maxPR > 0.75) {
+    // a level that turns out slow twice is not tried again
+    if ((prDrops[maxPR] = (prDrops[maxPR] || 0) + 1) >= 2) topPR = Math.min(topPR, maxPR - 0.25);
+    maxPR -= 0.25; slow = fast = 0; resize();
+  } else if (fast > 6 && maxPR < topPR) { maxPR += 0.25; slow = fast = 0; resize(); }
   if (G.pending && !G.pending.done && G.state !== 'busy') stepWorld(G.pending, 4);
   update(dt, rdt, time);
   updateCamera(rdt, time);
@@ -1109,7 +1124,7 @@ if (location.search.includes('debug')) {
   window.__dbg = {
     fire(a) { aim.dx = Math.cos(a); aim.dy = Math.sin(a); aim.sim = simulate(aim.dx, aim.dy); return fire(); },
     async turn() { G.state = 'busy'; await changeWorld((G.world.i + 1) % WORLDS.length); cam(null, 2); G.state = 'play'; },
-    analyze, simulate, cam, rig, goal, finish, descend, newSeat, yarn, finale,
+    analyze, simulate, cam, rig, goal, aim, dots, pointer, finish, descend, newSeat, yarn, finale,
     jump(i) { G.world.stage.dispose(); const w = makeWorld(i); while (!w.done) stepWorld(w, 50); w.stage.group.visible = true; G.world = w; mixSky(w.def, w.def, 0); cam(null, 5); G.pending = null; },
   };
 }
