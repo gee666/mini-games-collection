@@ -4,7 +4,7 @@
 // The night goes through one gain (`bg`) and the game's own sounds through
 // another (`out`). setLevels() sets both; see shared/sound-panel.js.
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=02eab7fc';
+import { RECORDED, musicLoop } from '../../../shared/music.js?v=8e406636';
 // the recorded tracks; with RECORDED off, the music made below plays instead
 const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
 const MUSIC_GAIN = 0.55;

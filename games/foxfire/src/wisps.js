@@ -1,17 +1,21 @@
-// The wisps: small glowing drops with faces. Each colour also wears something
+// The pieces on the board. By default they are plain balls with a painted
+// surface that turns slowly (skins.js holds the sets). The old wisps are one
+// of the sets: small glowing drops with faces, each colour wearing something
 // from the forest on its head, so they can be told apart without colour.
 //
 // The body, shine and hat of each kind are painted once into a sprite. Eyes
 // and mouth are drawn live, so a wisp can blink, look about and smile. A
 // moving wisp is drawn as a stream: a run of overlapping discs along its path,
-// and a wisp that leaves the board melts into a fading puddle (melt).
+// and a piece that leaves the board goes up as light (vanish).
+
+import { skinById, buildSkin, flatMap, DEFAULT_SKIN } from './skins.js?v=8e406636';
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ease = (t) => t * t * (3 - 2 * t);
 
-export const PAL = [
+const WISP_PAL = [
   null,
   { name: 'ember', light: '#ffe0a8', base: '#ff7f4f', deep: '#b0342c', glow: '#ff8a55' },
   { name: 'honey', light: '#fff8c8', base: '#ffcf4d', deep: '#c48216', glow: '#ffd76a' },
@@ -23,9 +27,11 @@ export const PAL = [
   { name: 'moon', light: '#ffffff', base: '#e9eeff', deep: '#98a4d6', glow: '#e4eaff' },
 ];
 const INK = '#1b1422';
+// the colours of the set in play; the main module reads them live
+export let PAL = WISP_PAL;
 
 function hat(g, kind, R, behind) {
-  const p = PAL[kind];
+  const p = WISP_PAL[kind];
   g.lineCap = 'round'; g.lineJoin = 'round';
   if (kind === 1 && behind) {
     // a lick of flame
@@ -98,7 +104,7 @@ function hat(g, kind, R, behind) {
 function paintSprite(kind, R, dpr) {
   const S = R * 3.6, c = document.createElement('canvas');
   c.width = c.height = Math.ceil(S * dpr);
-  const g = c.getContext('2d'), p = PAL[kind];
+  const g = c.getContext('2d'), p = WISP_PAL[kind];
   g.scale(dpr, dpr); g.translate(S / 2, S * 0.56);
   hat(g, kind, R, true);
   let gr = g.createRadialGradient(-R * 0.34, -R * 0.4, R * 0.05, 0, 0, R);
@@ -124,19 +130,26 @@ function paintSprite(kind, R, dpr) {
     // a crescent on the brow
     g.fillStyle = '#b9a6ee';
     g.beginPath(); g.arc(0, -R * 0.5, R * 0.17, 0, TAU); g.fill();
-    g.fillStyle = PAL[8].base; g.beginPath(); g.arc(R * 0.07, -R * 0.54, R * 0.15, 0, TAU); g.fill();
+    g.fillStyle = WISP_PAL[8].base; g.beginPath(); g.arc(R * 0.07, -R * 0.54, R * 0.15, 0, TAU); g.fill();
   }
   return c;
 }
 
-export function createWisps() {
-  let R = 0, dpr = 1, sprites = [], glows = [];
+export function createWisps(own = false) {
+  let pal = WISP_PAL, R = 0, dpr = 1, sprites = [], glows = [], skin = skinById(DEFAULT_SKIN), built = null, pats = [];
+  const faced = () => skin.id === 'wisps';
 
-  function layout(radius, ratio) {
-    if (radius === R && ratio === dpr) return;
+  function layout(radius, ratio, force, opts) {
+    if (radius === R && ratio === dpr && !force) return;
     R = radius; dpr = ratio;
-    sprites = PAL.map((p, k) => (p ? paintSprite(k, R, dpr) : null));
-    glows = PAL.map((p) => {
+    if (faced()) { pal = WISP_PAL; built = null; sprites = pal.map((p, k) => (p ? paintSprite(k, R, dpr) : null)); } else {
+      built = buildSkin(skin, R, dpr, opts);
+      pal = built.kinds.map((k) => (k ? k.pal : null));
+      sprites = [];
+    }
+    if (own) PAL = pal;
+    pats = [];
+    glows = pal.map((p) => {
       if (!p) return null;
       const c = document.createElement('canvas'); c.width = c.height = 96;
       const g = c.getContext('2d'), gr = g.createRadialGradient(48, 48, 0, 48, 48, 48);
@@ -148,6 +161,37 @@ export function createWisps() {
       g.fillStyle = a; g.fillRect(0, 0, 96, 96);
       return c;
     });
+  }
+
+  // a set of pieces; they are painted at the next layout, whatever the size
+  function setSkin(id) {
+    skin = skinById(id);
+    R = 0;
+  }
+
+  // the liquid a ball melts into carries its surface, anchored at (x, y)
+  function liquid(g, kind, x, y, k = 1) {
+    if (!built) return pal[kind].base;
+    let p = pats[kind];
+    if (!p) p = pats[kind] = g.createPattern(flatMap(built, kind), 'repeat');
+    const K = built.kinds[kind], s = (R * 3.2 * k) / K.TW;
+    p.setTransform(new DOMMatrix([s, 0, 0, s, x, y]));
+    return p;
+  }
+
+  // A ball: the frame it has turned to, and the next one fading in over it.
+  // spin is in turns.
+  function ball(g, kind, spin) {
+    const K = built.kinds[kind], F = built.F, D = built.D, M = R * built.margin;
+    let f = (((spin || 0) % 1) + 1) % 1 * F;
+    const i0 = Math.floor(f) % F, i1 = (i0 + 1) % F, fr = f - Math.floor(f);
+    g.drawImage(K.sheet, (i0 % K.cols) * D, Math.floor(i0 / K.cols) * D, D, D, -M, -M, M * 2, M * 2);
+    if (fr > 0.04) {
+      const a = g.globalAlpha;
+      g.globalAlpha = a * fr;
+      g.drawImage(K.sheet, (i1 % K.cols) * D, Math.floor(i1 / K.cols) * D, D, D, -M, -M, M * 2, M * 2);
+      g.globalAlpha = a;
+    }
   }
 
   function glow(g, kind, x, y, size, alpha) {
@@ -165,6 +209,7 @@ export function createWisps() {
     g.save();
     if (o.alpha !== undefined) g.globalAlpha = o.alpha;
     g.translate(x, y + R); g.rotate(o.rot || 0); g.scale(sx, sy); g.translate(0, -R);
+    if (!faced()) { ball(g, kind, o.spin); g.restore(); return; }
     g.drawImage(sprites[kind], -S / 2, -S * 0.56, S, S);
     if (kind === 8) {
       // the moon wisp carries every colour, turning slowly
@@ -208,7 +253,7 @@ export function createWisps() {
   // The liquid between tail (s0) and head (s1) on a path, r0 and r1 being the
   // radius at each end. Three coats: a dark edge, the colour, and a wet shine.
   function stream(g, kind, path, s0, s1, r0, r1, t) {
-    const p = PAL[kind], len = s1 - s0;
+    const p = pal[kind], len = s1 - s0;
     if (len < 0.5) return;
     const step = Math.max(1.5, R * 0.1), n = Math.max(2, Math.ceil(len / step));
     const pts = [];
@@ -229,97 +274,74 @@ export function createWisps() {
       g.fill();
     };
     g.fillStyle = p.deep; coat(R * 0.06, 0, 0, 1);
-    g.fillStyle = p.base; coat(0, 0, 0, 1);
+    const [hx, hy] = path.at(s1);
+    g.fillStyle = liquid(g, kind, hx, hy); coat(0, 0, 0, 1);
     g.globalAlpha = 0.55; g.fillStyle = p.light; coat(0, -0.22, -0.26, 0.5); g.globalAlpha = 1;
   }
 
-  // A wisp leaving the board melts: it gulps, its crown slumps, the body sags
-  // and spreads into a puddle with a wobbling edge, drips run from its foot,
-  // and the puddle fades into the moss. e runs 0..1; seed keeps each one its own.
-  function melt(g, kind, x, y, e, seed, t) {
+  // A piece leaving the board goes up as light. It takes a small breath in,
+  // rises a little, fills with light from inside and shrinks to one bright
+  // point, which is the firefly that flies off into the forest. A fine ring
+  // opens where it stood and a few sparks curl away from it in spirals.
+  // e runs 0..1; seed keeps each one its own.
+  function vanishPose(e) {
+    const a = clamp((e - 0.12) / 0.48, 0, 1);
+    return { lift: R * 0.42 * ease(a), scale: 1 - 0.9 * Math.pow(a, 1.5), bright: ease(clamp((e - 0.08) / 0.4, 0, 1)) };
+  }
+  function vanish(g, kind, x, y, e, seed, t, spin) {
     if (e <= 0 || e >= 1) return;
-    const p = PAL[kind], foot = y + R;
-    if (e < 0.12) {
-      const s = Math.sin((Math.PI * e) / 0.12);
-      draw(g, kind, x, y, { sx: 1 + 0.14 * s, sy: 1 - 0.12 * s, eye: 'happy', mouth: 1, t });
-      return;
+    const p = pal[kind], base = g.globalAlpha, { lift, scale, bright } = vanishPose(e);
+    const s = e < 0.14 ? Math.sin((Math.PI * e) / 0.14) : 0, cy = y - lift;
+    // the ball, while it is still a ball, turning faster as it lifts
+    if (scale > 0.16) {
+      const k = scale * (1 - 0.06 * s);
+      draw(g, kind, x, cy - R + R * k, { scale: k, sx: 1 + 0.12 * s, sy: 1 - 0.1 * s, spin: (spin || 0) + e * e * 1.2, eye: 'happy', mouth: 1, t, alpha: base });
     }
-    const m = (e - 0.12) / 0.88, em = ease(m);
-    // the puddle sinks a little into the moss as it spreads, so it ends as a soft lens
-    const sy = lerp(1, 0.2, Math.pow(em, 0.85)), sx = lerp(1, 1.8, em), cy = foot - R * sy + R * 0.12 * em;
-    const wob = 0.17 * Math.sin(Math.PI * Math.min(1, m * 1.25));
-    const fade = m < 0.42 ? 1 : 1 - ease((m - 0.42) / 0.58);
-    const base = g.globalAlpha;
-    // the outline, smoothed through the midpoints of its points
-    const K = 26, px = new Float32Array(K), py = new Float32Array(K);
-    for (let j = 0; j < K; j++) {
-      const a = (j / K) * TAU, ca = Math.cos(a), sa = Math.sin(a);
-      const r = 1 + wob * (0.6 * Math.sin(3 * a + seed + t * 2.6) + 0.4 * Math.sin(5 * a - t * 3.4 + seed * 1.7));
-      px[j] = x + ca * R * sx * r * (1 + 0.32 * m * Math.max(0, sa));
-      py[j] = Math.min(cy + sa * R * sy * r * (sa < 0 ? 1 - 0.22 * m : 1), foot + R * 0.02 + R * 0.14 * em * (1 - 0.6 * Math.abs(ca)));
-    }
-    const body = new Path2D();
-    body.moveTo((px[K - 1] + px[0]) / 2, (py[K - 1] + py[0]) / 2);
-    for (let j = 0; j < K; j++) { const k = (j + 1) % K; body.quadraticCurveTo(px[j], py[j], (px[j] + px[k]) / 2, (py[j] + py[k]) / 2); }
-
     g.save();
-    g.globalAlpha = base * fade;
-    // drips from the foot, each with a bead at its end
-    // each drip stretches, lets its bead go, and draws back into the puddle
-    const hash = (k) => { const h = Math.sin(seed * k * 12.9898 + k * 78.233) * 43758.5453; return h - Math.floor(h); };
-    const drips = 2 + (hash(9) < 0.5 ? 1 : 0);
-    for (let i = 0; i < drips; i++) {
-      const rnd = hash(i + 1), rnd2 = hash(i + 5);
-      const at = 0.03 + rnd2 * 0.22, k = clamp((m - at) / 0.42, 0, 1);
-      if (k <= 0) continue;
-      const fall = clamp((m - at - 0.42) / 0.4, 0, 1);
-      const dx = x + ((i + 0.5) / drips - 0.5 + (rnd - 0.5) * 0.3) * R * 1.3 * sx, top = foot - R * 0.06 + R * 0.12 * em;
-      const reach = R * (0.2 + 0.6 * rnd) * ease(k), len = reach * (1 - 0.85 * fall);
-      const w = R * (0.1 + 0.05 * rnd) * (1 - 0.4 * k), rd = R * (0.07 + 0.05 * rnd2) * (1 - 0.3 * fall);
-      g.fillStyle = p.base;
-      g.beginPath();
-      g.moveTo(dx - w * 1.7, top);
-      g.quadraticCurveTo(dx - w * 0.45, top + R * 0.03, dx - rd * 0.4 * (1 - fall), top + len);
-      if (fall <= 0) g.arc(dx, top + len + rd * 0.6, rd, Math.PI * 1.15, Math.PI * -0.15, true);
-      g.lineTo(dx + rd * 0.4 * (1 - fall), top + len);
-      g.quadraticCurveTo(dx + w * 0.45, top + R * 0.03, dx + w * 1.7, top);
-      g.closePath(); g.fill();
-      // the bead that let go falls and fades
-      const by = top + reach + rd * 0.6 + R * 0.9 * fall * fall;
-      if (fall > 0) { g.globalAlpha = base * fade * (1 - fall); g.beginPath(); g.ellipse(dx, by, rd * (1 - 0.2 * fall), rd * (1 + 0.3 * fall), 0, 0, TAU); g.fill(); }
-      g.fillStyle = p.light; g.globalAlpha = base * fade * 0.7 * (1 - fall);
-      g.beginPath(); g.arc(dx - rd * 0.3, by - rd * 0.25, rd * 0.32, 0, TAU); g.fill();
-      g.globalAlpha = base * fade;
+    g.globalCompositeOperation = 'lighter';
+    // light fills it from inside, then it is only light
+    const core = R * Math.max(scale, 0.14);
+    const fade = 1 - ease(clamp((e - 0.55) / 0.3, 0, 1));
+    if (bright > 0 && fade > 0) {
+      glow(g, kind, x, cy, core * 2.6, bright * 0.85 * fade);
+      const gr = g.createRadialGradient(x, cy, 0, x, cy, core * 1.05);
+      gr.addColorStop(0, 'rgba(255,250,235,1)'); gr.addColorStop(0.5, p.light); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.globalAlpha = base * bright * fade * 0.9; g.fillStyle = gr;
+      g.beginPath(); g.arc(x, cy, core * 1.05, 0, TAU); g.fill();
     }
-    // the colour, a lighter bloom inside it like wet paint, and a fine edge
-    const gr = g.createRadialGradient(x - R * 0.3 * sx, cy - R * 0.35 * sy, R * 0.05, x, cy, R * 1.15 * sx);
-    gr.addColorStop(0, p.light); gr.addColorStop(0.45, p.base); gr.addColorStop(1, p.deep);
-    g.fillStyle = gr; g.fill(body);
-    g.save();
-    g.globalAlpha = base * fade * 0.32;
-    const bx = x - R * 0.12 * sx, by = cy - R * 0.18 * sy;
-    g.translate(bx, by); g.scale(0.62, 0.55); g.translate(-bx, -by);
-    g.fillStyle = p.light; g.fill(body);
-    g.restore();
-    g.strokeStyle = p.deep; g.globalAlpha = base * fade * 0.6; g.lineWidth = Math.max(0.6, R * 0.04); g.stroke(body);
-    // the shine slides off, the face melts away with the crown
-    const lit = (1 - m) * fade;
-    if (lit > 0.02) {
-      g.globalAlpha = base * lit * 0.85; g.fillStyle = '#fff';
-      g.beginPath(); g.ellipse(x - R * 0.4 * sx, cy - R * 0.42 * sy, R * 0.2 * (1 - 0.5 * m), R * 0.1 * sy, -0.6 * sy, 0, TAU); g.fill();
+    // a fine ring opens where it stood
+    const re = clamp((e - 0.1) / 0.62, 0, 1);
+    if (re > 0 && re < 1) {
+      g.globalAlpha = base * Math.pow(1 - re, 1.5) * 0.7;
+      g.strokeStyle = p.light; g.lineWidth = Math.max(0.7, R * 0.045);
+      g.beginPath(); g.arc(x, y, R * (0.9 + 0.75 * ease(re)), 0, TAU); g.stroke();
     }
-    const face = 1 - m / 0.5;
-    if (face > 0) {
-      g.globalAlpha = base * face; g.strokeStyle = INK; g.lineCap = 'round'; g.lineWidth = R * 0.07;
-      for (const s of [-1, 1]) { g.beginPath(); g.arc(x + s * R * 0.3 * lerp(1, 1.3, m), cy + R * 0.05 * sy, R * 0.1, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }
-      g.beginPath(); g.arc(x, cy + R * 0.2 * sy, R * 0.09 * sx, Math.PI * 0.15, Math.PI * 0.85); g.stroke();
+    // sparks curl away in spirals, all turning the same way
+    const q = clamp((e - 0.14) / 0.8, 0, 1);
+    if (q > 0 && q < 1) {
+      const n = 7, eq = 1 - Math.pow(1 - q, 2.2);
+      g.fillStyle = p.light;
+      for (let i = 0; i < n; i++) {
+        const h = Math.sin(seed * (i + 1) * 12.9898) * 43758.5453, rnd = h - Math.floor(h);
+        const a = seed + (i / n) * TAU + eq * (1.4 + rnd * 0.8), r = R * (0.35 + (0.75 + 0.35 * rnd) * eq);
+        const sx = x + Math.cos(a) * r, sy = cy + Math.sin(a) * r * 0.85 - R * 0.25 * eq;
+        const a1 = Math.sin(Math.PI * Math.min(1, q * 1.4)) * (1 - q);
+        glow(g, kind, sx, sy, R * 0.32, a1 * 0.8);
+        g.globalAlpha = base * a1; g.beginPath(); g.arc(sx, sy, R * (0.05 + 0.03 * rnd) * (1 - 0.5 * q), 0, TAU); g.fill();
+      }
     }
     g.restore();
-    // early on the painted wisp itself, hat and all, sags on top and fades into the liquid
-    if (m < 0.3) draw(g, kind, x, y, { sx, sy, eye: 'happy', mouth: 1, alpha: base * (1 - m / 0.3), t });
   }
 
-  return { layout, draw, glow, stream, melt, get R() { return R; } };
+  return {
+    layout, setSkin, draw, glow, stream, vanish, vanishPose,
+    get R() { return R; },
+    get skin() { return skin.id; },
+    // turns per second of a ball at rest
+    get speed() { return skin.speed || 0; },
+    // how much of a cell a piece fills: the wisps leave room for their hats
+    get fill() { return faced() ? 0.36 : 0.45; },
+  };
 }
 
 // A rounded path through the middles of the given points, with a lookup by

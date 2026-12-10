@@ -37,7 +37,7 @@
   #hud.col .right { flex-direction: column; gap: 8px; }
   #hud.col #score { font-size: 38px; }
   #hud button { pointer-events: auto; font: inherit; font-size: 26px; line-height: 1; color: inherit; background: rgba(10,22,30,.5); border: 1.5px solid rgba(200,225,235,.4); border-radius: 48% 52% 50% 50% / 52% 48% 52% 48%; width: 42px; height: 42px; margin-left: 8px; padding: 0; cursor: pointer; transition: background .2s, transform .2s, opacity .3s; }
-  #hud #home svg { display: block; margin: auto; opacity: .9; }
+  #hud #home svg, #hud #look svg { display: block; margin: auto; opacity: .9; }
   #hud button:hover { background: rgba(200,225,235,.18); transform: scale(1.08); }
   #hud button.off { opacity: .4; text-decoration: line-through; }
   #hud button:disabled { opacity: .28; cursor: default; transform: none; }
@@ -88,6 +88,7 @@
   <div class="fade"><div id="score">0</div><div id="best"></div><div id="freed"></div></div>
   <div class="right">
     <button id="home" title="All games" aria-label="All games"><svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor"><circle cx="5.5" cy="5.5" r="3.4"/><circle cx="14.5" cy="5.5" r="3.4"/><circle cx="5.5" cy="14.5" r="3.4"/><circle cx="14.5" cy="14.5" r="3.4"/></svg></button>
+    <button id="look" title="Balls" aria-label="Balls"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="7.6"/><path d="M10 10.2a1.3 1.3 0 1 1 1.4-1.6a2.8 2.8 0 1 1-3.6-2.3a4.4 4.4 0 1 1-3.1 5"/></svg></button>
     <button id="snd" title="Sound" aria-label="Sound">&#9834;</button>
     <button id="undo" class="fade" title="Take back the last move" aria-label="Take back the last move" disabled>&#8630;</button>
     <button id="again" class="fade" title="Start over" aria-label="Start over">&#8634;</button>
@@ -112,7 +113,7 @@
 
 <div id="upd">New version, tap to load</div>
 
-<script type="module" src="src/main.js?v=02eab7fc"></script>
+<script type="module" src="src/main.js?v=8e406636"></script>
 <script>
 // Loads the new game after a deployment. tools/stamp.mjs writes the same hash
 // into the module URL above and into version.json. The page asks for

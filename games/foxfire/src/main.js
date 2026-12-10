@@ -15,13 +15,15 @@
 // Everything is drawn on one 2D canvas, back to front: forest, the foxes
 // behind the board, the board, wisps, the foxes in front, leaves and lights.
 // Add ?debug to the URL for a few helpers on window.__dbg.
-import { N, KINDS, WILD, idx, col, row, findPath, reachable, findLines, lineKind, points, emptyCells } from './rules.js?v=02eab7fc';
-import { createForest } from './forest.js?v=02eab7fc';
-import { createFoxes, sheet } from './fox.js?v=02eab7fc';
-import { createWisps, smoothPath, PAL } from './wisps.js?v=02eab7fc';
-import { createSound } from './audio.js?v=02eab7fc';
-import { gameStorage } from '../../../shared/storage.js?v=02eab7fc';
-import { soundPanel } from '../../../shared/sound-panel.js?v=02eab7fc';
+import { N, KINDS, WILD, idx, col, row, findPath, reachable, findLines, lineKind, points, emptyCells } from './rules.js?v=8e406636';
+import { createForest } from './forest.js?v=8e406636';
+import { createFoxes, sheet } from './fox.js?v=8e406636';
+import { createWisps, smoothPath, PAL } from './wisps.js?v=8e406636';
+import { DEFAULT_SKIN, skinById } from './skins.js?v=8e406636';
+import { createChooser } from './chooser.js?v=8e406636';
+import { createSound } from './audio.js?v=8e406636';
+import { gameStorage } from '../../../shared/storage.js?v=8e406636';
+import { soundPanel } from '../../../shared/sound-panel.js?v=8e406636';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -33,7 +35,7 @@ const fmt = (n) => Number(n).toLocaleString('en-US');
 
 const store = gameStorage('foxfire');
 const sound = createSound();
-const forest = createForest(), foxes = createFoxes(), wisps = createWisps();
+const forest = createForest(), foxes = createFoxes(), wisps = createWisps(true);
 const canvas = $('view'), g = canvas.getContext('2d');
 
 // a fox comes to the clearing each time the score passes one of these
@@ -47,9 +49,10 @@ let phase = 'title', sel = -1, selAt = 0, reach = null, hover = -1, hoverPath = 
 let now = 0, last = 0, movers = [], clearing = [], parts = [], rings = [], flashes = [], timers = [], links = [];
 // the score and the count of freed wisps as the picture has got to them
 let shownScore = 0, shownFreed = 0;
-const MELT = 1.1;
+const MELT = 0.8;
 const pointer = { x: 0, y: 0, on: false };
-const vis = Array.from({ length: N * N }, () => ({ ph: Math.random() * TAU, blink: 0, blinkIn: 1 + Math.random() * 5, born: -9, jel: -9, amp: 0, shake: -9 }));
+const vis = Array.from({ length: N * N }, () => ({ ph: Math.random() * TAU, spin: Math.random(), blink: 0, blinkIn: 1 + Math.random() * 5, born: -9, jel: -9, amp: 0, shake: -9 }));
+wisps.setSkin(skinById(store.get('skin', DEFAULT_SKIN)).id);
 
 const cx = (i) => B.gx + (col(i) + 0.5) * B.cs;
 const cy = (i) => B.gy + (row(i) + 0.5) * B.cs;
@@ -67,7 +70,7 @@ function layout() {
   if (land) { s = Math.min(H * 0.84, W * 0.56); x = (W - s) / 2; y = (H - s) / 2 - H * 0.005; } else { s = Math.min(W * 0.97, H * 0.6); x = (W - s) / 2; y = Math.max(86, (H - s) * 0.42); }
   const pad = s * 0.035, cs = (s - pad * 2) / N;
   B = { x, y, s, pad, cs, gx: x + pad, gy: y + pad };
-  R = cs * 0.36;
+  R = cs * wisps.fill;
   const hz = Math.min(y + s * 0.74, H * 0.7), side = (W - s) / 2, below = H - y - s;
   const u = clamp(Math.max(side / 2.4, below / 1.35), 56, Math.min(170, Math.min(W, H) * 0.17));
   // beside a wide board there is no room for a row of buttons, so they stack
@@ -245,9 +248,9 @@ function move(from, to, path) {
     save();
   }
   // each wisp lands after the one before it, so the plans play out in the order they were made
-  const own = Math.min(1.0, 0.36 + 0.055 * (path.length - 1)), prev = movers[movers.length - 1];
-  const dur = Math.max(own, prev ? prev.dur - prev.t + 0.07 : 0);
-  movers.push({ kind, to, steps: path.length - 1, path: smoothPath(path.map((c) => [cx(c), cy(c)])), t: 0, dur, drip: 0, plan, combo });
+  const own = Math.min(0.72, 0.26 + 0.038 * (path.length - 1)), prev = movers[movers.length - 1];
+  const dur = Math.max(own, prev ? prev.dur - prev.t + 0.06 : 0);
+  movers.push({ kind, to, steps: path.length - 1, path: smoothPath(path.map((c) => [cx(c), cy(c)])), t: 0, dur, drip: 0, plan, combo, spin: vis[from].spin });
   sel = -1; reach = null; hoverPath = null; links = [];
   sound.flow(path.length - 1); hud();
 }
@@ -273,7 +276,7 @@ function resolve(lines) {
   const lk = lines.map((l) => lineKind(board, l)), kinds = new Set(lk);
   if (kinds.size > 1) kinds.delete(WILD);
   const pts = points(n, lines.length, kinds.size);
-  const entries = cells.map((c) => ({ cell: c, kind: board[c], start: Infinity, seed: Math.random() * 100, out: false }));
+  const entries = cells.map((c) => ({ cell: c, kind: board[c], start: Infinity, seed: Math.random() * 100, out: false, spin: vis[c].spin }));
   for (const c of cells) { freedKinds.push(board[c]); board[c] = 0; }
   if (freedKinds.length > 46) freedKinds.splice(0, freedKinds.length - 46);
   clearing.push(...entries);
@@ -289,17 +292,17 @@ function resolve(lines) {
 function land(m) {
   movers.splice(movers.indexOf(m), 1);
   const P = m.plan, { to, kind } = m;
-  vis[to].jel = now; vis[to].amp = 0.3; vis[to].born = -9;
+  vis[to].jel = now; vis[to].amp = 0.3; vis[to].born = -9; vis[to].spin = m.spin;
   sound.land(kind);
   let t = 0;
-  if (P.moveClear) { startClear(P.moveClear, 0, to, m.combo); t = 0.45; }
+  if (P.moveClear) { startClear(P.moveClear, 0, to, m.combo); t = 0.32; }
   if (P.grew.length) {
-    P.grew.forEach((c, i) => { vis[c].born = now + t + i * 0.08; });
+    P.grew.forEach((c, i) => { vis[c].born = now + t + i * 0.06; });
     after(t, () => P.grew.forEach((c, i) => sound.sprout(i)));
-    t += P.grew.length * 0.08 + 0.3;
+    t += P.grew.length * 0.06 + 0.22;
   }
-  if (P.growClear) { startClear(P.growClear, t, null, 1); t += 0.45; }
-  P.buds.forEach((b, i) => { b.born = now + t + i * 0.08; });
+  if (P.growClear) { startClear(P.growClear, t, null, 1); t += 0.32; }
+  P.buds.forEach((b, i) => { b.born = now + t + i * 0.06; });
   if (P.over) {
     after(t + 0.2, () => sound.over());
     after(t + 1.5, () => $('end').classList.add('on'));
@@ -316,7 +319,7 @@ function land(m) {
 // the melt runs out from where the line was made
 function startClear(S, delay, origin, streak) {
   const o = origin ?? S.entries[0].cell;
-  for (const e of S.entries) e.start = now + delay + Math.max(Math.abs(col(e.cell) - col(o)), Math.abs(row(e.cell) - row(o))) * 0.05;
+  for (const e of S.entries) e.start = now + delay + Math.max(Math.abs(col(e.cell) - col(o)), Math.abs(row(e.cell) - row(o))) * 0.04;
   after(delay, () => celebrate(S, streak));
 }
 
@@ -415,7 +418,7 @@ function update(dt) {
   if (due.length) { timers = timers.filter((x) => x.at > now); for (const x of due) x.fn(); }
   for (const m of movers.slice()) {
     if (!movers.includes(m)) continue;
-    m.t += dt;
+    m.t += dt; m.spin += dt * wisps.speed * 8;
     const q = flow(m);
     if (q.sH - m.drip > R * 1.5 && q.sH < m.path.length - R) {
       m.drip = q.sH;
@@ -426,8 +429,8 @@ function update(dt) {
   }
   for (let i = clearing.length - 1; i >= 0; i--) {
     const it = clearing[i], e = (now - it.start) / MELT;
-    if (e >= 0.03 && !it.ripple) { it.ripple = true; rings.push({ x: cx(it.cell), y: cy(it.cell) + R * 0.9, t: 0, kind: it.kind, flat: 0.32 }); }
-    if (e >= 0.5 && !it.out) { it.out = true; motes(cx(it.cell), cy(it.cell) + R * 0.7, it.kind); }
+    // the point of light it ends as becomes a firefly
+    if (e >= 0.55 && !it.out) { it.out = true; motes(cx(it.cell), cy(it.cell) - wisps.vanishPose(e).lift, it.kind); }
     if (e >= 1) clearing.splice(i, 1);
   }
   for (let i = parts.length - 1; i >= 0; i--) {
@@ -439,13 +442,15 @@ function update(dt) {
   for (let i = rings.length - 1; i >= 0; i--) { rings[i].t += dt / (rings[i].flat ? 0.9 : 0.5); if (rings[i].t >= 1) rings.splice(i, 1); }
   for (let i = flashes.length - 1; i >= 0; i--) { flashes[i].t += dt; if (flashes[i].t >= flashes[i].dur) flashes.splice(i, 1); }
   for (const v of vis) { if (v.blink > 0) v.blink -= dt; else if ((v.blinkIn -= dt) < 0) { v.blinkIn = 1.5 + Math.random() * 5; v.blink = 0.12; } }
+  // every ball turns slowly; the chosen one turns faster
+  for (let i = 0; i < N * N; i++) vis[i].spin += dt * wisps.speed * (i === sel ? 5 : 1);
   foxes.update(dt, now);
 }
 
 // the puddle gives up its light: a few fireflies rise from it, and one stays in the forest
 function motes(x, y, kind) {
-  for (let k = 0; k < 4; k++) {
-    parts.push({ x: x + (Math.random() - 0.5) * R * 1.4, y, vx: (Math.random() - 0.5) * R, vy: -R * (1.6 + Math.random() * 1.8), g: -R * 0.6, r: R * (0.07 + Math.random() * 0.06), life: 0, max: 0.9 + Math.random() * 0.6, kind, fly: true, ph: Math.random() * TAU });
+  for (let k = 0; k < 2; k++) {
+    parts.push({ x: x + (Math.random() - 0.5) * R * 0.5, y, vx: (Math.random() - 0.5) * R, vy: -R * (1.6 + Math.random() * 1.8), g: -R * 0.6, r: R * (0.07 + Math.random() * 0.06), life: 0, max: 0.9 + Math.random() * 0.6, kind, fly: true, ph: Math.random() * TAU });
   }
   forest.release(x, y, PAL[kind].glow);
 }
@@ -466,17 +471,17 @@ function drawMover(m) {
   const [x0, y0] = m.path.at(0);
   if (f.tau < f.A) {
     const e = ease(f.tau / f.A);
-    wisps.draw(g, k, x0, y0, { sx: 1 + 0.32 * e, sy: 1 - 0.44 * e, eye: 'happy', t: now });
+    wisps.draw(g, k, x0, y0, { sx: 1 + 0.32 * e, sy: 1 - 0.44 * e, eye: 'happy', t: now, spin: m.spin });
     return;
   }
   if (f.tau < f.C) {
     wisps.stream(g, k, m.path, f.sT, f.sH, f.rT, f.rH, now);
     const [hx, hy] = m.path.at(f.sH), [px, py] = m.path.at(Math.max(0, f.sH - 3)), sc = f.rH / R;
-    wisps.draw(g, k, hx, hy - R + R * sc, { scale: sc, rot: clamp((hx - px) * 0.1, -0.3, 0.3), sy: 1 + clamp((py - hy) * 0.03, -0.1, 0.1), eye: 'happy', mouth: 1, t: now });
+    wisps.draw(g, k, hx, hy - R + R * sc, { scale: sc, rot: clamp((hx - px) * 0.1, -0.3, 0.3), sy: 1 + clamp((py - hy) * 0.03, -0.1, 0.1), eye: 'happy', mouth: 1, t: now, spin: m.spin });
     return;
   }
   const e = (f.tau - f.C) / (1 - f.C), [x, y] = m.path.at(m.path.length);
-  wisps.draw(g, k, x, y, { scale: lerp(0.82, 1, ease(e)), sy: 1 + 0.2 * Math.sin(Math.PI * e), sx: 1 - 0.1 * Math.sin(Math.PI * e), eye: 'happy', t: now });
+  wisps.draw(g, k, x, y, { scale: lerp(0.82, 1, ease(e)), sy: 1 + 0.2 * Math.sin(Math.PI * e), sx: 1 - 0.1 * Math.sin(Math.PI * e), eye: 'happy', t: now, spin: m.spin });
 }
 
 // three spirals joined at the middle, in fine lines of light: each arm unwinds
@@ -575,7 +580,7 @@ function draw() {
   for (const b of next) if (now >= b.born) wisps.glow(g, b.kind, cx(b.cell), cy(b.cell) + R * 0.6, R * 0.95, 0.5 + 0.2 * Math.sin(t * 2.2 + b.cell));
   for (const it of clearing) {
     const e = (now - it.start) / MELT;
-    if (e >= 0 && e < 1) wisps.glow(g, it.kind, cx(it.cell), cy(it.cell) + R * 0.5 * e, R * (2.4 + 0.6 * e), 0.6 * (1 - e));
+    if (e >= 0 && e < 1) wisps.glow(g, it.kind, cx(it.cell), cy(it.cell) - wisps.vanishPose(e).lift, R * (2.4 + 0.6 * e), 0.6 * (1 - e));
   }
   for (const m of movers) { const f = flow(m), [hx, hy] = m.path.at(f.sH); wisps.glow(g, m.kind, hx, hy, R * 2.3, 0.8); }
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
@@ -585,7 +590,7 @@ function draw() {
     if (shownAt(b.cell)) continue;
     const e = clamp((now - b.born) / 0.3, 0, 1);
     if (e <= 0) continue;
-    wisps.draw(g, b.kind, cx(b.cell), cy(b.cell), { scale: 0.38 * backOut(e), sy: 1 + 0.05 * Math.sin(t * 2.2 + b.cell), eye: 'sleep', t });
+    wisps.draw(g, b.kind, cx(b.cell), cy(b.cell), { scale: 0.38 * backOut(e), sy: 1 + 0.05 * Math.sin(t * 2.2 + b.cell), eye: 'sleep', t, spin: vis[b.cell].spin });
   }
 
   // the wisps
@@ -613,13 +618,13 @@ function draw() {
     if (phase === 'over') { eye = 'sleep'; lk = [0, 0.4]; }
     g.fillStyle = 'rgba(0,4,10,.34)';
     g.beginPath(); g.ellipse(x0, y0 + R * 0.98, R * 0.8 * scale * (1 - (y0 - y) / (R * 1.2)), R * 0.17 * scale, 0, 0, TAU); g.fill();
-    wisps.draw(g, k, x, y, { scale, sx, sy, look: lk, eye, mouth, t });
+    wisps.draw(g, k, x, y, { scale, sx, sy, look: lk, eye, mouth, t, spin: v.spin });
   }
 
-  // lines on their way out melt into puddles (the fireflies rise in update())
+  // lines on their way out go up as light (the fireflies rise in update())
   for (const it of clearing) {
     const e = (now - it.start) / MELT;
-    if (e > 0 && e < 1) wisps.melt(g, it.kind, cx(it.cell), cy(it.cell), e, it.seed, t);
+    if (e > 0 && e < 1) wisps.vanish(g, it.kind, cx(it.cell), cy(it.cell), e, it.seed, t, it.spin);
   }
   for (const m of movers) drawMover(m);
 
@@ -638,8 +643,10 @@ function draw() {
   }
   for (const q of rings) {
     const e = 1 - Math.pow(1 - q.t, 3);
-    g.strokeStyle = PAL[q.kind].glow; g.globalAlpha = (1 - q.t) * (q.flat ? 0.5 : 0.8); g.lineWidth = R * (q.flat ? 0.07 : 0.16) * (1 - q.t) + 0.5;
-    g.beginPath(); g.ellipse(q.x, q.y, R * (0.9 + e * 1.3), R * (0.9 + e * 1.3) * (q.flat || 1), 0, 0, TAU); g.stroke();
+    g.strokeStyle = PAL[q.kind].glow; g.globalAlpha = (1 - q.t) * (q.flat ? 0.3 : 0.8); g.lineWidth = R * (q.flat ? 0.05 : 0.16) * (1 - q.t) + 0.5;
+    // a ripple from a melting ball stays inside its own cell
+    const rr = R * (q.flat ? 0.95 + e * 0.5 : 0.9 + e * 1.3);
+    g.beginPath(); g.ellipse(q.x, q.y, rr, rr * (q.flat || 1), 0, 0, TAU); g.stroke();
   }
   // for the bigger clears a triskele of light unfurls over the place
   for (const f of flashes) {
@@ -674,7 +681,7 @@ canvas.addEventListener('pointerleave', () => { pointer.on = false; hover = -1; 
 canvas.addEventListener('pointerdown', (e) => {
   sound.start();
   // a tap beside the open sound panel only closes it
-  if (panel.open) { panel.close(); return; }
+  if (panel.open || chooser.open) { panel.close(); chooser.close(); return; }
   const i = cellAt(e.clientX, e.clientY);
   if (e.pointerType !== 'mouse') { hover = -1; hoverPath = null; }
   if (i >= 0) tap(i); else if (phase === 'idle' && sel >= 0) select(-1);
@@ -710,6 +717,17 @@ const panel = soundPanel({
     if (which) sound.start();
     sound.setLevels(music, fx);
     if (which === 'fx' && done) sound.select(2);
+  },
+});
+
+// the balls: a few sets to choose from, kept for the next visit
+const chooser = createChooser({
+  button: $('look'), current: wisps.skin,
+  onPick(id) {
+    store.set('skin', id);
+    wisps.setSkin(id);
+    layout();
+    for (const v of vis) { v.jel = now; v.amp = 0.14; }
   },
 });
 
