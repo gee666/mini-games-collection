@@ -25,9 +25,10 @@
 //   hit     seconds since she ran into something; wet: it was the brook
 //   squash  1, or less just after landing
 
-import { TAU } from './paint.js?v=00617294';
+import { brushes, scarf } from './characters.js?v=23d05b01';
+import { TAU } from './paint.js?v=23d05b01';
 
-const SKIN = '#f2c9a5', SKIN2 = '#dba888', DRESS = '#2f6470', DRESS2 = '#234c58', HAIR = '#d2622a', HAIR2 = '#f0954a', LEG = '#3d5868', BOOT = '#5b4034', SOLE = '#ecd9b6', CREAM = '#f8eed6', BLUE = '#8f96d8', LINE = 'rgba(66,46,52,.62)';
+const SKIN = '#f2c9a5', SKIN2 = '#dba888', DRESS = '#23707b', DRESS2 = '#234c58', HAIR = '#be4d29', HAIR2 = '#f0954a', LEG = '#3d5868', BOOT = '#5b4034', SOLE = '#ecd9b6', CREAM = '#f8eed6', BLUE = '#8f96d8', LINE = 'rgba(66,46,52,.62)';
 const RAD = Math.PI / 180, VIEW = 30 * RAD, VC = Math.cos(VIEW), VS = Math.sin(VIEW), SIZE = 1.16;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -69,6 +70,7 @@ function run(u) {
 }
 const LEAP = pose({ lt: -28, lk: 62, rt: 78, rk: 104, ls: 150, le: 22, lb: 26, rs: 162, re: 18, rb: 22, lean: 4, head: -4, auto: 0, py: 0.5 });
 const DROP = pose({ lt: 26, lk: 46, rt: 44, rk: 34, la: 10, ra: 10, ls: 44, le: 62, lb: 46, rs: 28, re: 74, rb: 56, lean: 10, head: 0, auto: 0, py: 0.5, hy: 0.5, hz: -0.5 });
+const FLOAT = pose({ ls: 176, rs: 172, le: 6, re: 8, lb: 4, rb: 4, lean: 2, head: -18, auto: 0, py: .54, hy: -.73, hz: -.68 });
 const SLIDE = pose({ lt: -84, lk: 26, rt: -92, rk: 8, la: 15, ra: 19, ls: 98, le: 8, lb: 38, rs: 104, re: 12, rb: 46, lean: 86, head: -50, auto: 0, py: 0.115, pz: 0.08, hy: -0.12, hz: -1 });
 const STRUCK = pose({ lt: 36, lk: 30, rt: 16, rk: 62, la: 12, ra: 14, ls: 118, le: 30, lb: 52, rs: 130, re: 24, rb: 58, lean: -26, head: 14, auto: 0, py: 0.52 });
 const LAIN = pose({ lt: 146, lk: 66, rt: 158, rk: 84, la: 14, ra: 18, ls: -84, le: 16, lb: 62, rs: -80, re: 24, rb: 70, lean: -82, head: 0, auto: 0, py: 0.11, pz: 0.36, hy: -0.1, hz: -1 });
@@ -99,6 +101,10 @@ export function drawGirl(g, p) {
     fallen = sat;
   } else {
     P = air ? blend(DROP, LEAP, ss(-0.35, 0.5, p.reach)) : run(p.u || 0);
+    if (p.fly) {
+      const swing = Math.sin(p.time * 3.8);
+      P = { ...FLOAT, lt: 12*swing, rt: -12*swing, lk: 30-20*swing, rk: 30+20*swing };
+    }
     if (p.duck) P = blend(P, SLIDE, p.duck);
   }
 
@@ -120,6 +126,10 @@ export function drawGirl(g, p) {
   const shL = [chest[0] - SHW, chest[1] + rollS * SHW, chest[2]], shR = [chest[0] + SHW, chest[1] - rollS * SHW, chest[2]];
   const arm = (side, s, e, out, sh) => { const elbow = add(sh, dir(s, out, side), UPPER); return { sh, elbow, hand: add(elbow, dir(s + e, out * 0.5, side), FORE) }; };
   const AL = arm(-1, P.ls, P.le, P.lb, shL), AR = arm(1, P.rs, P.re, P.rb, shR);
+  if (p.fly) {
+    AL.hand[0] = -.023; AR.hand[0] = .023;
+    AL.hand[1] += .025;
+  }
   const ha = (P.lean + P.head) * RAD, head = add(chest, [rollS * 0.05, Math.cos(ha), Math.sin(ha)], NECK);
 
   // ----- from behind and above
@@ -174,6 +184,10 @@ export function drawGirl(g, p) {
   const hem = (J, side) => { const q = add(add(J.hip, up, -0.19), [(J.knee[0] - J.hip[0]) * 0.3, (J.knee[1] - J.hip[1]) * 0.3, (J.knee[2] - J.hip[2]) * 0.3], 1); q[0] += side * 0.14; return pr(q); };
   const sL = pr(shL), sR = pr(shR), hL = hem(L, -1), hR = hem(R, 1), wL = pr([hipL[0] - 0.04, lerp(hipL[1], shL[1], 0.35), lerp(hipL[2], shL[2], 0.35)]), wR = pr([hipR[0] + 0.04, lerp(hipR[1], shR[1], 0.35), lerp(hipR[2], shR[2], 0.35)]);
   const nk = pr(chest);
+  // Ripple the hem independently of the leading knee.
+  const wind = Math.sin(p.time*12)*.014*(1-fallen);
+  hL[1]+=wind; hR[1]-=wind;
+  hL[0]-=p.lean*.11; hR[0]-=p.lean*.11;
   const body = () => {
     g.beginPath(); g.moveTo(sL[0] - 0.02, sL[1] + 0.01);
     g.quadraticCurveTo(nk[0], nk[1] - 0.05, sR[0] + 0.02, sR[1] + 0.01);
@@ -189,6 +203,9 @@ export function drawGirl(g, p) {
   g.strokeStyle = DRESS2; g.lineWidth = 0.02;
   g.beginPath(); g.moveTo(lerp(wL[0], wR[0], 0.62), lerp(wL[1], wR[1], 0.62)); g.quadraticCurveTo(lerp(hL[0], hR[0], 0.6), lerp(wL[1], hL[1], 0.6), lerp(hL[0], hR[0], 0.72), hR[1] + 0.06); g.stroke();
   g.beginPath(); g.moveTo(lerp(wL[0], wR[0], 0.3), lerp(wL[1], wR[1], 0.3)); g.quadraticCurveTo(lerp(hL[0], hR[0], 0.3), lerp(wL[1], hL[1], 0.6), lerp(hL[0], hR[0], 0.22), hL[1] + 0.06); g.stroke();
+  g.strokeStyle = '#f5bb66'; g.lineWidth=.019;
+  g.beginPath();g.moveTo(hL[0],hL[1]-.018);
+  g.quadraticCurveTo((hL[0]+hR[0])/2,(hL[1]+hR[1])/2+.034,hR[0],hR[1]-.018);g.stroke();
   g.strokeStyle = CREAM; g.lineWidth = 0.036;
   g.beginPath(); g.moveTo(wL[0] - 0.03, wL[1]); g.quadraticCurveTo((wL[0] + wR[0]) / 2, (wL[1] + wR[1]) / 2 + 0.03, wR[0] + 0.03, wR[1]); g.stroke();
   g.strokeStyle = 'rgba(248,238,214,.8)'; g.lineWidth = 0.014; g.beginPath();
@@ -203,6 +220,10 @@ export function drawGirl(g, p) {
   // neck, ears, and the hair, which is most of what we see of her head
   limb(chest, add(chest, [0, Math.cos(ha), Math.sin(ha)], NECK * 0.6), 0.034, 0.034, SKIN2);
   const hd = pr(head);
+  g.save();g.translate(...nk);g.scale(.0078,.0078);
+  const b=brushes(g);
+  scarf(g,b,p.time,p.lean*3,p.duck);
+  g.restore();
   for (const sd of [-1, 1]) { g.beginPath(); g.ellipse(hd[0] + sd * HEAD * 0.98, hd[1] + 0.03, 0.03, 0.042, 0, 0, TAU); g.fillStyle = LINE; g.fill(); g.beginPath(); g.ellipse(hd[0] + sd * HEAD * 0.98, hd[1] + 0.03, 0.02, 0.032, 0, 0, TAU); g.fillStyle = SKIN; g.fill(); }
   // her hair is tied high: a thick tail that springs up from the crown, falls
   // behind her and ends in a curl. Running blows it back, falling throws it up.
@@ -217,7 +238,7 @@ export function drawGirl(g, p) {
     q[0] += hx * (0.3 * t + t * t) + Math.sin(t * 5 + (p.u || 0) * TAU * 2) * 0.008 * t * (1 - fallen);
     spine.push([pr(q), lerp(0.058, 0.046, t) * (1 + 0.5 * Math.sin(Math.PI * Math.min(1, t * 1.2)))]);
   }
-  const tip = spine[14][0], prev = spine[11][0], t0 = Math.atan2(tip[1] - prev[1], tip[0] - prev[0]), cd = hx >= 0 ? 1 : -1;
+  const tip = spine[14][0], prev = spine[11][0], t0 = Math.atan2(tip[1] - prev[1], tip[0] - prev[0]), cd = 1;
   const curl = (w, c) => {
     const ccx = tip[0] + Math.cos(t0 + (cd * Math.PI) / 2) * 0.055, ccy = tip[1] + Math.sin(t0 + (cd * Math.PI) / 2) * 0.055;
     g.beginPath(); for (let i = 0; i <= 20; i++) { const t = i / 20, th = t0 - (cd * Math.PI) / 2 + cd * t * TAU * 1.25, r = 0.055 * (1 - t * 0.82); g.lineTo(ccx + Math.cos(th) * r, ccy + Math.sin(th) * r); }
@@ -226,6 +247,16 @@ export function drawGirl(g, p) {
   // her head first, then the tail over it
   g.fillStyle = LINE; g.beginPath(); g.arc(hd[0], hd[1], HEAD * 1.14 + OUT, 0, TAU); g.fill();
   g.fillStyle = HAIR; g.beginPath(); g.arc(hd[0], hd[1], HEAD * 1.14, 0, TAU); g.fill();
+  // Locks curl out from the crown and follow the swing of her head.
+  for(let i=0;i<9;i++){
+    const a=i/8*Math.PI*1.68-Math.PI*.34;
+    g.save();
+    g.translate(hd[0]+Math.cos(a)*HEAD+hx*.14,hd[1]+Math.sin(a)*HEAD);
+    g.scale(.01,.01);
+    b.oval(0,0,6,6,i%2?HAIR:'#ae432a');
+    b.curl(0,0,5,HAIR2,a,.82);
+    g.restore();
+  }
   g.strokeStyle = HAIR2; g.lineWidth = 0.02;
   g.beginPath(); for (let k = 0; k <= 30; k++) { const t = k / 30, th = t * TAU * 1.9 + 2.4, rr = HEAD * 0.82 * t; g.lineTo(hd[0] + Math.cos(th) * rr, hd[1] + 0.01 + Math.sin(th) * rr); } g.stroke();
   for (const [o, c] of [[OUT, LINE], [0, HAIR]]) {

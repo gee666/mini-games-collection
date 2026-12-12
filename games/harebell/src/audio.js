@@ -11,7 +11,7 @@
 // has none yet, so its music is the one made below. Put a.mp3 and b.mp3 into
 // games/harebell/music/ and set TRACKS to true, and they are played instead.
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=00617294';
+import { RECORDED, musicLoop } from '../../../shared/music.js?v=23d05b01';
 const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
 const MUSIC_GAIN = 0.55;
 const TRACKS = false;

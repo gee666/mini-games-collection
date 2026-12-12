@@ -6,7 +6,7 @@
 // Shapes are given as functions that trace a path. Sprites are painted once
 // into small canvases, in paces, with the origin at the foot of the thing.
 
-import { makeRng } from './rules.js?v=00617294';
+import { makeRng } from './rules.js?v=23d05b01';
 
 export const TAU = Math.PI * 2;
 export const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
@@ -15,7 +15,7 @@ export const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) 
 export const tone = (c, k) => (k >= 0 ? mix(c, [255, 248, 228], k) : mix(c, [52, 44, 78], -k));
 
 // pushes a colour away from grey: the palette is written muted and painted a little stronger
-export const vivid = (c, k = 1.32) => { const m = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; return c.map((x) => Math.max(0, Math.min(255, m + (x - m) * k))); };
+export const vivid = (c, k = 1.15) => { const m = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; return c.map((x) => Math.max(0, Math.min(255, m + (x - m) * k))); };
 
 export const INK = [70, 52, 60];
 export const CREAM = [248, 238, 212];
@@ -59,13 +59,13 @@ export function makeTextures(seed = 7) {
   const grain = tile(GS, (i) => {
     const fine = (rnd() - 0.5) * 0.5 + (n1[i] - 0.5) * 0.9 + (n2[i] - 0.5) * 0.5;
     // paper has more pits than bumps
-    return (fine < 0 ? fine * 0.34 : fine * 0.2) + (n3[i] - 0.5) * 0.08;
+    return (fine < 0 ? fine * 0.24 : fine * 0.16) + (n3[i] - 0.5) * 0.08;
   });
   const BS = 512, b1 = valueNoise(BS, 3, rnd), b2 = valueNoise(BS, 7, rnd), b3 = valueNoise(BS, 17, rnd), b4 = valueNoise(BS, 40, rnd);
   const bloom = tile(BS, (i) => {
     const v = b1[i] * 0.45 + b2[i] * 0.3 + b3[i] * 0.17 + b4[i] * 0.08 - 0.5;
     const rim = Math.exp(-((Math.abs(v) - 0.085) ** 2) / 0.00009) * 0.1;   // the edge of a backrun
-    return v * 0.62 - rim;
+    return v * 0.86 - rim;
   });
   return { grain, bloom };
 }
@@ -179,9 +179,9 @@ export function paperOver(g, tex, w, h, ox = 0, oy = 0, amount = 1) {
 }
 
 // ----------------------------------------------------------------- the things
-const GREENS = [[138, 166, 110], [118, 150, 104], [96, 138, 116], [150, 168, 96], [110, 146, 128], [128, 160, 132]];
+const GREENS = [[101,147,94],[64,120,99],[50,108,104],[157,170,82],[79,141,124],[50,107,88]];
 const RARE = [[226, 176, 170], [198, 156, 180]];   // a tree in blossom
-const TRUNK = [118, 96, 86];
+const TRUNK = [87, 70, 68];
 const STONES = [[150, 150, 156], [168, 160, 150], [134, 142, 160], [158, 152, 168]];
 const pick = (r, list) => list[(r() * list.length) | 0];
 
@@ -203,7 +203,16 @@ function treeRound(P, r, blossom) {
     g.moveTo(-R * 0.26, cy + R * 0.04); g.lineTo(-R * 0.3, cy - R * 0.4);
     g.moveTo(0, cy - R * 0.05); g.lineTo(-R * 0.14, cy - R * 0.55);
   }, br, 0.42, 0.04);
-  P.stroke(spiral(R * 0.18, cy + R * 0.1, R * 0.62, 2.2, r() < 0.5 ? 1 : -1, r() * TAU), CREAM, 0.5, 0.03);
+  P.stroke(spiral(R * 0.18, cy + R * 0.1, R * 0.53, 1.95, r() < 0.5 ? 1 : -1, r() * TAU), CREAM, 0.34, 0.022);
+  // Almond-shaped leaves gather in flecks about the rim.
+  const g=P.g;
+  for(let i=0;i<86;i++){
+    const a=r()*TAU, d=R*(.36+.58*Math.sqrt(r())), x=d*Math.cos(a), y=cy+d*Math.sin(a);
+    g.fillStyle=rgb(r()<.5?CREAM:tone(col,-.65),.15+r()*.35);
+    ell(x,y,.034*R,(.04+r()*.06)*R,a+r()*.9)(g);g.fill();
+    if(i%4===0)P.dot(x+.04,y-.07,.034,CREAM,.7);
+  }
+  P.stroke(spiral(-R*.44,cy-R*.43,R*.24,1.4,-1),CREAM,.46,.022);
 }
 
 function treeCloud(P, r) {
@@ -267,6 +276,18 @@ function carve(P, r, x, y, R, col = CREAM, alpha = 0.6) {
 function standing(P, r, w, h, col, glow) {
   const lean = (r() - 0.5) * 0.16, path = slab(r, w, h, lean), cr = makeRng((r() * 1e9) | 0);
   if (!glow) P.wash(path, col, { box: [-h, 0], ew: 0.12, light: 0.18 });
+  if (w===1.02) {
+    const x=lean*w*.7;
+    if(!glow){
+      P.g.save();path(P.g);P.g.clip();
+      P.stroke(path,[32,47,85],.32,.18);
+      P.stroke(poly([[-.38,-.2],[-.3,-1.2],[x-.31,-2.17],[x,-2.32]],false),CREAM,.47,.026);
+      for(let i=0;i<14;i++)P.dot((r()-.5)*w,-r()*.46,.03+r()*.1,[116,161,111],.67);
+      P.g.restore();
+    }
+    P.stroke(circ(x,-h*.62,.38),CREAM,.62,.019);
+    P.stroke(poly([[x,-1.04],[x+.082,-.9],[x,-.76],[x-.082,-.9]]),GOLD,.93,.04);
+  }
   if (glow) { P.g.shadowColor = 'rgba(255,226,150,.9)'; P.g.shadowBlur = 10; }
   carve(P, cr, lean * w * 0.7, -h * 0.62, Math.min(w * 0.36, h * 0.24), glow ? [255, 236, 180] : CREAM, glow ? 0.9 : 0.62);
 }
@@ -296,8 +317,21 @@ function cottage(P, r, lit) {
   P.wash((g) => { g.beginPath(); g.moveTo(-w - 0.22, -hw + 0.06); g.quadraticCurveTo(-w - 0.05, -hw - hr * 0.8, -w * 0.72, -hw - hr); g.lineTo(w * 0.72, -hw - hr); g.quadraticCurveTo(w + 0.05, -hw - hr * 0.8, w + 0.22, -hw + 0.06); g.closePath(); },
     roof, { box: [-hw - hr, -hw], ew: 0.1 });
   P.stroke((g) => { g.beginPath(); for (let i = 1; i < 4; i++) { const y = -hw - (hr * i) / 4; g.moveTo(-w - 0.12 + i * 0.09, y); g.quadraticCurveTo(0, y + 0.07, w + 0.12 - i * 0.09, y); } }, tone(roof, -0.4), 0.3, 0.022);
+  // Thatch and scalloped eaves.
+  const g=P.g;
+  for(let k=0;k<32;k++){
+    const u=k/31*2-1;
+    P.stroke(poly([[u*w*.69,-hw-hr+.06],[u*(w+.11),-hw-.08-r()*.21]],false),CREAM,.2,.02);
+  }
+  for(let k=0;k<12;k++){
+    const x=(k/11-.5)*w*2;
+    g.fillStyle=rgb(tone(roof,-.26),.8);ell(x,-hw+.035,w*.105,.105)(g);g.fill();
+  }
+  P.stroke(poly([[-w,-hw+.13],[w,-hw+.13]],false),INK,.25,.07);
   // door with a round head, two windows
   P.wash((g) => { g.beginPath(); g.moveTo(-0.2, 0.03); g.lineTo(-0.2, -0.62); g.arc(0, -0.62, 0.2, Math.PI, 0); g.lineTo(0.2, 0.03); g.closePath(); }, [104, 132, 140], { ew: 0.04 });
+  P.dot(.1,-.34,.036,GOLD);
+  P.stroke(arch(0,.54,.92,.86),[154,118,94],.8,.045);
   for (const [x, y] of wins) {
     P.wash(poly([[x - 0.19, y - 0.21], [x + 0.19, y - 0.21], [x + 0.19, y + 0.21], [x - 0.19, y + 0.21]]), [236, 196, 110], { ew: 0.04, bloom: 0.5 });
     P.stroke((g) => { g.beginPath(); g.moveTo(x, y - 0.21); g.lineTo(x, y + 0.21); g.moveTo(x - 0.19, y); g.lineTo(x + 0.19, y); }, INK, 0.4, 0.018);
@@ -334,19 +368,34 @@ function lantern(P, r, lit) {
   P.stroke(spiral(0.3, y, 0.11, 1.4, 1, 0), [176, 120, 60], 0.6, 0.02);
 }
 
+// Low banks of grass. Dense strokes at the root, seed heads above.
+function grass(P,r) {
+  const g=P.g;
+  for(let i=0;i<38;i++){
+    const x=(r()-.5)*1.6, side=r()-.5, h=(.1+.44*r())*(1-.8*Math.abs(x)), y=(r()-.5)*.09;
+    g.fillStyle=rgb(pick(r,[[47,105,91],[113,152,84],[187,191,108],[73,130,94]]),.87);
+    g.beginPath(); g.moveTo(x-.023,y);g.quadraticCurveTo(x,-h*.7,x+side*.45,-h);
+    g.quadraticCurveTo(x+.03,-h*.45,x+.031,y);g.fill();
+    if(i%4===0)P.dot(x+side*.45,-h,.014+r()*.016,CREAM,.87);
+  }
+}
+
 function tuft(P, r) {
   const col = pick(r, GREENS), n = 5 + ((r() * 3) | 0);
   P.stroke((g) => { g.beginPath(); for (let i = 0; i < n; i++) { const x = (i / (n - 1) - 0.5) * 0.36, a = (i / (n - 1) - 0.5) * 1.3; g.moveTo(x, 0); g.quadraticCurveTo(x + a * 0.1, -0.25, x + a * 0.34, -0.36 - r() * 0.2); } }, tone(col, -0.3), 0.75, 0.03);
 }
 
 function flowers(P, r, kind) {
-  const n = 4 + ((r() * 4) | 0), stem = [104, 132, 92];
-  const head = kind === 'bell' ? [132, 136, 204] : kind === 'gold' ? [240, 204, 120] : kind === 'heather' ? [176, 132, 176] : CREAM;
+  const n = 4 + ((r() * 4) | 0), stem = [41, 102, 81];
+  const head = kind === 'bell' ? [116, 117, 216] : kind === 'gold' ? [240, 204, 120] : kind === 'heather' ? [176, 132, 176] : CREAM;
   for (let i = 0; i < n; i++) {
-    const x = (r() - 0.5) * 0.7, h = 0.3 + r() * 0.42, bend = (r() - 0.5) * 0.4;
+    const x = (r() - 0.5) * 0.54, h = 0.3 + r() * 0.42, bend = (r() - 0.5) * 0.26;
+    P.g.fillStyle=rgb(stem,.85);
+    ell(x+.05,-h*.22,.037,h*.2,.62)(P.g);P.g.fill();
     if (kind === 'bell') {
       // a harebell: the stem arches over and the bell hangs from it
-      const tx = x + bend + (bend < 0 ? -0.14 : 0.14), ty = -h;
+      const tx = Math.max(-.47,Math.min(.47,x+bend+(bend<0?-.14:.14))), ty=-h;
+      P.dot(tx,ty+.19,.033,GOLD);
       P.stroke((g) => { g.beginPath(); g.moveTo(x, 0); g.quadraticCurveTo(x, -h - 0.16, tx, ty); }, stem, 0.85, 0.024);
       P.wash((g) => { g.beginPath(); g.moveTo(tx - 0.02, ty); g.quadraticCurveTo(tx - 0.12, ty + 0.05, tx - 0.1, ty + 0.2); g.quadraticCurveTo(tx, ty + 0.14, tx + 0.1, ty + 0.2); g.quadraticCurveTo(tx + 0.12, ty + 0.05, tx + 0.02, ty); g.closePath(); }, tone(head, (r() - 0.5) * 0.25), { ew: 0.03, lw: 0.016, bloom: 0.5 });
     } else if (kind === 'heather') {
@@ -391,7 +440,7 @@ function tower(P, r) {
 function wall(P, r, v) {
   if (v === 1) {
     // a fallen trunk, cut end towards us at one side
-    const col = [150, 118, 98];
+    const col = [141, 86, 59];
     P.wash((g) => { g.beginPath(); g.moveTo(-0.4, -0.06); g.lineTo(0.52, -0.02); g.quadraticCurveTo(0.62, -0.3, 0.52, -0.58); g.lineTo(-0.4, -0.6); g.closePath(); }, col, { box: [-0.6, 0], ew: 0.06, light: 0.2 });
     P.stroke((g) => { g.beginPath(); g.moveTo(-0.1, -0.45); g.lineTo(0.4, -0.43); g.moveTo(0, -0.2); g.lineTo(0.45, -0.2); }, tone(col, -0.45), 0.4, 0.022);
     P.wash(ell(-0.36, -0.33, 0.21, 0.28), [226, 204, 160], { ew: 0.04, lw: 0.024 });
@@ -400,45 +449,45 @@ function wall(P, r, v) {
     P.wash(ell(0.42, -0.9, 0.1, 0.05, -0.5), [138, 166, 110], { ew: 0.02, lw: 0.016, bloom: 0 });
     return;
   }
+  P.wash(blob([[-.55,.03],[-.55,-.5],[.55,-.5],[.55,.03]]),[82,67,78],{ew:.04});
   // dry stone: two courses of round stones and a row of coping
   const rows = [[-0.42, -0.14, 0.15, 0.42], [-0.3, -0.02, 0.28]];
   rows.forEach((row, j) => row.forEach((x, i) => {
-    const col = tone(pick(r, STONES), -0.06 + (r() - 0.5) * 0.14), rx = j ? 0.17 : 0.16, y = -0.14 - j * 0.25;
+    const col = tone([156,108,82], -0.12 + (r() - 0.5) * 0.14), rx = j ? 0.17 : 0.16, y = -0.14 - j * 0.25;
     P.wash(ell(x + (r() - 0.5) * 0.03, y, rx + (r() - 0.5) * 0.03, 0.15, (r() - 0.5) * 0.2), col, { box: [y - 0.15, y + 0.15], ew: 0.04, lw: 0.02, light: 0.2 });
   }));
-  for (let i = 0; i < 5; i++) { const x = -0.44 + i * 0.22; P.wash(ell(x, -0.56 - (i % 2) * 0.015, 0.09, 0.12, 0.25), tone(pick(r, STONES), -0.14), { ew: 0.03, lw: 0.018 }); }
+  for (let i = 0; i < 5; i++) { const x = -0.44 + i * 0.22; P.wash(ell(x, -0.56 - (i % 2) * 0.015, 0.09, 0.12, 0.25), [196,145,88], { ew: 0.03, lw: 0.018 }); }
   if (v === 2) { P.wash(arch(-0.5, 0.3, 0.2, 0.6), [130, 158, 104], { ew: 0.03, lw: 0.016 }); P.wash(arch(0.46, 0.36, 0.26, 0.6), [118, 150, 104], { ew: 0.03, lw: 0.016 }); }
 }
 
 function dolmen(P, r) {
-  const col = pick(r, STONES), leg = tone(col, -0.2);
+  const col = [79,98,112], leg = tone(col, -0.25);
   // squat legs under a heavy capstone: too low to run under upright, too tall to jump
   for (const s of [-1, 1]) P.wash(blob([[s * 0.36, 0.04], [s * 0.37, -0.5], [s * 0.4, -0.86], [s * 0.62, -0.86], [s * 0.64, -0.4], [s * 0.6, 0.04], [s * 0.48, 0.07]]), leg, { box: [-0.86, 0], ew: 0.06 });
   P.wash(blob([[-0.8, -0.98], [-0.74, -1.42], [-0.32, -1.68], [0.3, -1.72], [0.74, -1.5], [0.8, -1.04], [0.42, -0.8], [-0.42, -0.78]]), col, { box: [-1.72, -0.78], ew: 0.08, light: 0.2 });
-  P.stroke(spiral(-0.28, -1.24, 0.2, 2.4, 1, 0), CREAM, 0.62, 0.026);
-  P.stroke(spiral(0.28, -1.25, 0.2, 2.4, -1, Math.PI), CREAM, 0.62, 0.026);
-}
-
-function barrowSlice(P, r, bh, i) {
-  const col = mix([112, 148, 100], [128, 158, 104], r());
-  P.wash(arch(0, 1.14, bh, 0.72), col, { box: [-bh, -bh * 0.2], ew: 0.1, light: 0.22, line: 0.42 });
-  if (i % 2 === 0) P.stroke((g) => { g.beginPath(); g.arc(0, -bh + 0.5, 0.34, Math.PI * 1.2, Math.PI * 1.8); }, CREAM, 0.3, 0.024);
+  P.wash(blob([[-.69,-1.48],[-.37,-1.77],[.26,-1.78],[.7,-1.52],[.3,-1.42],[.15,-1.54],[-.33,-1.41]]),[124,163,93],{ew:.04,lw:.015});
+  P.stroke(poly([[-.2,-1.29],[0,-1.05],[.2,-1.29]],false),[255,222,142],1,.065);
+  P.stroke(spiral(-0.4, -1.24, 0.2, 2.4, 1, 0), CREAM, 0.62, 0.026);
+  P.stroke(spiral(0.4, -1.25, 0.2, 2.4, -1, Math.PI), CREAM, 0.62, 0.026);
 }
 
 function barrowFace(P, r, bh) {
-  P.wash(arch(0, 1.14, bh, 0.72), [112, 148, 100], { box: [-bh, 0], ew: 0.1, light: 0.2 });
-  const col = [148, 150, 162];
+  P.wash(arch(0, 1.14, bh, 1), [88, 128, 82], { box: [-bh, 0], ew: 0.1, light: 0.2 });
+  const col = [82, 93, 117];
   P.wash(arch(0, 0.94, bh - 0.2, 0.7), col, { box: [-bh + 0.2, 0], ew: 0.09, light: 0.2 });
   P.stroke(triskele(0, -bh * 0.5, 0.34, -Math.PI / 2), CREAM, 0.7, 0.03);
   P.stroke((g) => { g.beginPath(); g.moveTo(-0.36, -0.16); g.quadraticCurveTo(0, -0.26, 0.36, -0.16); }, CREAM, 0.4, 0.024);
 }
 
 function bell(P) {
-  const g = P.g, col = GOLD;
+  const g = P.g, col = [251,174,44];
+  P.stroke(circ(0,-.24,.274),[255,246,176],.82,.019);
   P.stroke(circ(0, -0.47, 0.045), [176, 124, 60], 0.9, 0.022);
   P.wash((g2) => { g2.beginPath(); g2.moveTo(-0.05, -0.43); g2.bezierCurveTo(-0.16, -0.4, -0.13, -0.2, -0.2, -0.08); g2.quadraticCurveTo(0, -0.02, 0.2, -0.08); g2.bezierCurveTo(0.13, -0.2, 0.16, -0.4, 0.05, -0.43); g2.closePath(); },
     col, { box: [-0.45, -0.03], ew: 0.04, lw: 0.018, light: 0.26, lineCol: [150, 100, 50], line: 0.7, bloom: 0.6 });
-  P.dot(0, -0.045, 0.04, [176, 124, 60], 1);
+  P.dot(0,-.045,.053,[178,97,38]);
+  P.wash(ell(0,-.085,.208,.042),[255,222,112],{ew:.012,lw:.012});
+  P.stroke(poly([[-.14,-.14],[0,-.11],[.14,-.14]],false),[143,77,37],.93,.022);
   g.strokeStyle = 'rgba(255,250,228,.8)'; g.lineWidth = 0.028; g.lineCap = 'round';
   g.beginPath(); g.arc(-0.02, -0.2, 0.1, Math.PI * 1.05, Math.PI * 1.5); g.stroke();
 }
@@ -483,16 +532,20 @@ function toadstool(P) {
 }
 
 function cloud(P, r) {
-  const col = [250, 244, 228], n = 2 + ((r() * 2) | 0);
-  for (let i = 0; i < n; i++) {
-    const x = (i - (n - 1) / 2) * 1.5 + (r() - 0.5) * 0.6, y = -0.8 - (i % 2) * 0.32 - r() * 0.1, rx = 1.5 + r() * 0.9, ry = 0.26 + r() * 0.12;
-    P.wash(ell(x, y, rx, ry), col, { alpha: 0.55, line: 0.12, edge: 0.3, ew: 0.08, grain: 0.6, bloom: 0.5, light: 0 });
-  }
-  const s = r() < 0.5 ? -1 : 1;
-  P.stroke(spiral(s * 1.5, -0.86, 0.3, 1.9, s, s > 0 ? Math.PI : 0), col, 0.55, 0.035);
+  const col=[255,247,220], h=.58+r()*.32;
+  P.wash(g=>{
+    g.beginPath();g.moveTo(-3.45,-.53);
+    g.bezierCurveTo(-2.8,-.62,-2.72,-1.16,-1.75,-.9);
+    g.bezierCurveTo(-1.4,-.9-h,.05,-1.18-h,.45,-1.06);
+    g.bezierCurveTo(1.35,-1.54,1.5,-.54,3.45,-.58);
+    g.quadraticCurveTo(1,-.28,-3.45,-.53);
+  },col,{alpha:.66,edge:.33,ew:.05,line:0,bloom:.65,grain:.4});
+  P.stroke(spiral(-.44,-.94,.5,1.4,1,-.88),col,.86,.038);
+  P.stroke(spiral(.94,-.79,.27,1.4,-1,3.92),col,.8,.032);
+  P.stroke(poly([[-1.9,-.29],[.5,-.23],[2.35,-.34]],false),col,.66,.024);
 }
 
-// soft round light, for bells, lanterns and fireflies at night
+// soft round light// soft round light, for bells, lanterns and fireflies at night
 function glowSprite(col) {
   const cv = canvas(128, 128), g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   gr.addColorStop(0, rgb(col, 0.9)); gr.addColorStop(0.2, rgb(col, 0.42)); gr.addColorStop(0.55, rgb(col, 0.1)); gr.addColorStop(1, rgb(col, 0));
@@ -519,6 +572,7 @@ export function makeSprites(tex, seed = 1) {
     haystack: many(2, () => S(2.2, 2.2, 80, haystack)),
     lantern: [Object.assign(S(1.2, 2.6, 90, (P, r) => lantern(P, r, false)), { lit: S(3.6, 3.8, 40, (P, r) => lantern(P, r, true)) })],
     tower: [S(2, 8.2, 64, tower)],
+    grass: many(5,()=>S(2.2,.8,105,grass)),
     tuft: many(4, () => S(0.8, 0.8, 110, tuft)),
     daisy: many(2, () => S(1, 1, 120, (P, r) => flowers(P, r, 'daisy'))),
     gold: many(2, () => S(1, 1, 120, (P, r) => flowers(P, r, 'gold'))),
@@ -527,10 +581,9 @@ export function makeSprites(tex, seed = 1) {
     fern: many(2, () => S(1.2, 1.6, 100, fern)),
     mushroom: many(2, () => S(1, 0.8, 130, mushroom)),
     // on the paths
-    stone: many(3, (i) => { const s2 = ++n, col = [[126, 132, 158], [140, 136, 160], [120, 140, 156]][i]; return Object.assign(makeSprite(tex, s2, 1.5, 2.9, 110, (P, r) => standing(P, r, 1.02, 2.45, col, false)), { lit: makeSprite(tex, s2, 1.5, 2.9, 110, (P, r) => standing(P, r, 1.02, 2.45, col, true)) }); }),
+    stone: many(3, (i) => { const s2 = ++n, col = [[66,80,112],[87,80,112],[62,94,118]][i]; return Object.assign(makeSprite(tex, s2, 1.5, 2.9, 110, (P, r) => standing(P, r, 1.02, 2.45, col, false)), { lit: makeSprite(tex, s2, 1.5, 2.9, 110, (P, r) => standing(P, r, 1.02, 2.45, col, true)) }); }),
     wall: many(3, (i) => S(1.5, 1.2, 130, (P, r) => wall(P, r, i))),
     dolmen: many(2, () => S(1.8, 2.1, 120, dolmen)),
-    slice: many(4, (i) => S(1.4, 2.1, 96, (P, r) => barrowSlice(P, r, 1.8, i))),
     face: [S(1.4, 2.1, 120, (P, r) => barrowFace(P, r, 1.8))],
     bell: [S(0.6, 0.7, 150, bell)],
     clover: [S(0.9, 0.9, 150, clover)],
@@ -549,10 +602,10 @@ export function makeSprites(tex, seed = 1) {
 // are arcs of big circles; near bands carry trees, a cottage, a tower.
 export function makeHills(tex, seed, W, H, layer) {
   const cv = canvas(W, H), g = cv.getContext('2d'), rnd = makeRng(seed), P = new Painter(g, tex, rnd, W, H);
-  const base = [[150, 172, 190], [134, 164, 160], [124, 156, 116]][layer];
+  const base = [[93, 137, 167], [70, 137, 137], [86, 145, 112]][layer];
   const hills = [], n = 5 + layer * 2;
   for (let i = 0; i < n; i++) {
-    const R = H * (1.1 + rnd() * 1.6) * (1 - layer * 0.12), x = ((i + rnd() * 0.7) / n) * W, top = H * (0.12 + rnd() * 0.42);
+    const R = H * (1.1 + rnd() * 1.6) * (1 - layer * 0.12), x = ((i + rnd() * 0.7) / n) * W, top = H * (0.28 + rnd() * 0.32);
     hills.push({ x, R, top, col: tone(base, (rnd() - 0.5) * 0.24) });
   }
   hills.sort((a, b) => a.top - b.top);
@@ -564,8 +617,8 @@ export function makeHills(tex, seed, W, H, layer) {
     for (let k = 1; k < 3; k++) P.stroke((g2) => { g2.beginPath(); g2.arc(x, cy + k * H * 0.11, h.R, Math.PI * 1.25, Math.PI * 1.75); }, CREAM, 0.14, 1.2);
     if (layer > 0) {
       const r2 = makeRng((h.x * 13 + layer) | 0);
-      for (let k = 0; k < 2 + layer * 2; k++) {
-        const a = -Math.PI / 2 + (r2() - 0.5) * 0.5, px = x + Math.cos(a) * h.R, py = cy + Math.sin(a) * h.R, s = H * (0.028 + layer * 0.016) * (0.7 + r2() * 0.6);
+      for (let k = 0; k < 1 + layer * 2; k++) {
+        const a = -Math.PI / 2 + (r2() - 0.5) * 0.5, px = x + Math.cos(a) * h.R, py = cy + Math.sin(a) * h.R, s = H * (0.025 + layer * 0.014) * (0.7 + r2() * 0.6);
         const what = r2();
         if (what < 0.72) {
           g.strokeStyle = rgb(tone(h.col, -0.4), 0.7); g.lineWidth = Math.max(1, s * 0.12); g.beginPath(); g.moveTo(px, py + 2); g.lineTo(px, py - s * 1.4); g.stroke();

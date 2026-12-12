@@ -21,9 +21,10 @@ export const LW = 1.2;      // from one path to the next
 export const BH = 1.8;      // height of a barrow
 export const RAMP = 3.2;    // length of a barrow's ramp
 export const BROOK = 1.7;   // width of a brook
-const G = 42, JUMP = 11.2;  // the jump: up to 1.5 paces, 0.53 s in the air
-const SLIDE = 0.62;         // seconds flat on the ground
-const SPEED0 = 9.5, SPEED1 = 21;
+const G = 29, JUMP = 9.35;  // 1.5 paces high, .64 seconds in the air
+const SLIDE = .78;
+const SPEED0 = 8.6, SPEED1 = 19;
+const BUFFER = .14, EDGE_GRACE = .095;
 export const FLY_T = 5, FLY_H = 3.1;   // a flight: seconds, and how high
 export const HIGH_T = 10, HIGH = 1.42;  // high jumps: seconds, and how much harder the push
 
@@ -55,6 +56,7 @@ export class Game {
     this.lane = 0; this.x = 0; this.y = 0; this.vy = 0;
     this.air = false; this.dive = false; this.slide = 0; this.bump = 0; this.bumpDir = 0;
     this.wasLane = 0;
+    this.jumpBuffer = 0; this.edgeGrace = 0;
     this.safe = 0;                  // seconds during which nothing can hurt
     this.clover = false; this.wisp = 0; this.fly = 0; this.high = 0;
     this.bells = 0; this.run = 0; this.runAt = -9; this.time = 0;
@@ -78,7 +80,7 @@ export class Game {
   }
   barrowAt(lane, z) { return this.items.some((o) => o.type === 'barrow' && o.lane === lane && z > o.z - 2 && z < o.z + o.len + 2); }
 
-  gap(z) { return Math.max(11, speedAt(z) * 0.95); }
+  gap(z) { return Math.max(12, speedAt(z) * 1.08); }
 
   put(type, lane, z, more) { const it = Object.assign({ type, lane, z, len: 0, gone: false }, more); this.items.push(it); return it; }
   coin(lane, z, y = 0.5) { this.coins.push({ lane, x: lane * LW, z, y, got: false, pull: 0 }); }
@@ -91,6 +93,7 @@ export class Game {
 
   lesson() {
     let z = this.genZ + 8;
+    this.line(0, 10, 7);
     this.put('stone', 0, z); this.line(1, z - 6, 6);
     z += 26;
     for (const l of [-1, 0, 1]) this.put('wall', l, z, { v: l === 0 ? 1 : 0 });
@@ -250,7 +253,12 @@ export class Game {
   }
 
   jump() {
-    if (this.state !== 'run' || this.air || this.fly > 0) return false;
+    if (this.state !== 'run' || this.fly > 0) return false;
+    if (this.air && !this.edgeGrace) {
+      if (this.vy < 0) this.jumpBuffer = BUFFER;
+      return false;
+    }
+    this.jumpBuffer = this.edgeGrace = 0;
     this.vy = JUMP * (this.high > 0 ? HIGH : 1); this.air = true; this.dive = false; this.slide = 0;
     this.events.push({ type: 'jump' });
     return true;
@@ -258,14 +266,18 @@ export class Game {
 
   duck() {
     if (this.state !== 'run' || this.fly > 0) return false;
-    if (this.air) this.dive = true;
+    this.jumpBuffer = this.edgeGrace = 0;
+    if (this.air) {
+      this.dive = true;
+      this.vy = Math.min(this.vy, -5);
+    }
     else this.events.push({ type: 'slide' });
     this.slide = SLIDE;
     return true;
   }
 
   hit(kind, it) {
-    if (this.safe > 0) return;
+    if (this.safe > 0 || this.state !== 'run') return;
     if (this.clover) {
       this.clover = false; this.safe = 1.3;
       if (it && it.type !== 'barrow' && it.type !== 'brook') it.gone = true;
@@ -274,6 +286,7 @@ export class Game {
       this.events.push({ type: 'saved', kind, it });
       return;
     }
+    this.jumpBuffer = this.edgeGrace = 0;
     this.state = 'over'; this.cause = kind; this.overT = 0;
     // the runner stops dead in front of what was hit, and is thrown back off it
     this.speed = 0;
@@ -293,7 +306,9 @@ export class Game {
     const z0 = this.z;
     this.speed = this.calm ? 8.5 : speedAt(this.z);
     this.z += this.speed * dt;
-    this.x += (this.lane * LW - this.x) * (1 - Math.exp(-dt * 17));
+    this.x += (this.lane * LW - this.x) * (1 - Math.exp(-dt * 20));
+    this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
+    this.edgeGrace = Math.max(0, this.edgeGrace - dt);
     this.safe = Math.max(0, this.safe - dt);
     this.bump = Math.max(0, this.bump - dt);
     this.wisp = Math.max(0, this.wisp - dt);
@@ -325,16 +340,20 @@ export class Game {
       }
     }
     if (this.air) {
-      this.vy -= G * (this.dive ? 3 : 1) * dt;
-      this.y += this.vy * dt;
+      const gravity = G * (this.dive ? 3 : 1);
+      this.y += (this.vy - gravity * dt * .5) * dt;
+      this.vy -= gravity * dt;
       if (this.y <= floor && this.vy <= 0) {
         this.y = floor; this.air = false;
         this.events.push({ type: 'land', v: -this.vy, dive: this.dive });
         if (this.dive) { this.dive = false; this.slide = SLIDE; this.events.push({ type: 'slide' }); }
         this.vy = 0;
       }
-    } else if (this.y > floor + 0.02) { this.air = true; this.vy = 0; }   // ran off the end of a barrow
+    } else if (this.y > floor + 0.02) {
+      this.air = true; this.vy = 0; this.edgeGrace = EDGE_GRACE;
+    }   // ran off the end of a barrow
     else this.y = floor;
+    if (!this.air && this.jumpBuffer > 0) this.jump();
     if (!this.air && this.slide > 0) this.slide = Math.max(0, this.slide - dt);
 
     // what the hare ran through during this step
@@ -345,8 +364,8 @@ export class Game {
         if (this.z > it.z + 0.15 && z0 < it.z + it.len - 0.15 && this.y < 0.04) this.hit('brook', it);
         continue;
       }
-      if (it.lane !== lane || it.z - 0.4 > this.z || it.z + 0.4 < z0) continue;
-      if (it.type === 'wall' && this.y < 0.5) this.hit('wall', it);
+      if (it.lane !== lane || it.z - 0.25 > this.z || it.z + 0.25 < z0) continue;
+      if (it.type === 'wall' && this.y < 0.42) this.hit('wall', it);
       else if (it.type === 'dolmen' && top > 0.78 && this.y < 1.75) this.hit('dolmen', it);
       else if (it.type === 'stone' && this.y < 2.3) this.hit('stone', it);
       if (this.state === 'over') return false;
@@ -380,6 +399,7 @@ export class Game {
       else if (g.kind === 'shroom') this.high = HIGH_T;
       else {
         // a ribbon of bells up where the seed flies
+        this.jumpBuffer = this.edgeGrace = 0;
         this.fly = FLY_T;
         let lane = this.lane;
         for (let z = this.z + 9, i = 0; z < this.z + this.speed * FLY_T - 5; z += 1.6, i++) {
@@ -392,7 +412,7 @@ export class Game {
     }
 
     // forget what is behind, lay out what is ahead
-    if (this.items.length && this.items[0].z + this.items[0].len < this.z - 12) this.items.shift();
+    while (this.items.length && this.items[0].z + this.items[0].len < this.z - 12) this.items.shift();
     while (this.coins.length && this.coins[0].z < this.z - 12) this.coins.shift();
     while (this.gifts.length && this.gifts[0].z < this.z - 12) this.gifts.shift();
     this.fill();
@@ -434,7 +454,7 @@ export function autopilot(g) {
   for (const o of ahead(l, -0.2, sp * 0.75)) {
     const d = o.z - g.z;
     if (o.type === 'wall' || o.type === 'brook' || o.type === 'dolmen') busy = true;
-    if ((o.type === 'wall' || o.type === 'brook') && !g.air && d < sp * 0.22 + (o.type === 'brook' ? 0.3 : 0)) g.jump();
+    if ((o.type === 'wall' || o.type === 'brook') && !g.air && d < sp * 0.29 - (o.type === 'brook' ? BROOK / 2 : 0)) g.jump();
     if (o.type === 'dolmen' && d < sp * 0.3 && d > -0.5 && g.slide < 0.3) g.duck();
   }
   // from the back of one barrow over the gap to the next

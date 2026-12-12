@@ -1,5 +1,5 @@
 // Harebell: a hare runs over the hills on three paths and never stops. The
-// two round pictures under the Play button swap it for a girl.
+// two round pictures beside the Play button swap it for a girl.
 //
 // The play is the one from the endless runners with three lanes. Swipe left or
 // right to change path, up to jump, down to duck. Standing stones have to be
@@ -23,13 +23,12 @@
 //
 // Add ?debug to the URL for helpers on window.__dbg.
 
-import { gameStorage } from '../../../shared/storage.js?v=00617294';
-import { soundPanel } from '../../../shared/sound-panel.js?v=00617294';
-import { Game, autopilot, LW } from './rules.js?v=00617294';
-import { makeScene, hourAt } from './scene.js?v=00617294';
-import { Sound } from './audio.js?v=00617294';
-import { drawGirl } from './girl.js?v=00617294';
-import { drawHare } from './hare.js?v=00617294';
+import { gameStorage } from '../../../shared/storage.js?v=23d05b01';
+import { soundPanel } from '../../../shared/sound-panel.js?v=23d05b01';
+import { Game, autopilot, LW } from './rules.js?v=23d05b01';
+import { makeScene, hourAt } from './scene.js?v=23d05b01';
+import { Sound } from './audio.js?v=23d05b01';
+import { paintLocket } from './characters.js?v=23d05b01';
 
 const $ = (id) => document.getElementById(id);
 const DAY = 140;    // seconds of running from one morning to the next
@@ -40,7 +39,7 @@ game.best = store.get('best', 0);
 const sound = new Sound();
 const cv = $('fx');
 const scene = makeScene(cv, $('sky'), 1 + ((Math.random() * 9999) | 0));
-const touch = matchMedia('(pointer: coarse)').matches;
+const touch = matchMedia('(any-pointer: coarse)').matches;
 
 const panel = soundPanel({
   store, button: $('snd'),
@@ -55,8 +54,11 @@ let tod = store.get('tod', 0.03), time = 0, last = 0;
 let shownScore = -1, shownBest = -1, dark = null, nightIn = 0;
 let quality = Math.min(devicePixelRatio || 1, 2), slow = 0;
 const taught = new Set();
+let pace = 1;
 
+let redraw = true;
 function resize() {
+  redraw = true;
   const W = innerWidth, H = innerHeight;
   if (!W || !H) return;
   const safe = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sab')) || 0;
@@ -85,6 +87,7 @@ function handle(e) {
   const quiet = mode === 'title';
   switch (e.type) {
     case 'bell':
+      $('count').textContent = game.bells;
       scene.spark('bell', e.x, e.y, e.z - game.z);
       if (!quiet) sound.bell(e.run);
       break;
@@ -111,44 +114,68 @@ function handle(e) {
       $('overBest').textContent = e.record && e.score > 0 ? 'New best' : 'Best ' + game.best.toLocaleString('en-US');
       mode = 'over'; note('');
       document.body.classList.remove('busy');
-      setTimeout(() => { if (mode === 'over') $('over').classList.add('on'); }, 1500);
+      setTimeout(() => { if (mode === 'over') $('over').classList.add('on'); }, 880);
       break;
   }
 }
 
 // the first run meets one thing of each kind, and each is named as it comes
 const LESSON = {
-  stone: touch ? 'Swipe left or right' : 'Left or right to go round',
-  wall: touch ? 'Swipe up to jump' : 'Up to jump',
-  dolmen: touch ? 'Swipe down to duck' : 'Down to duck',
+  stone: touch ? 'Swipe left or right' : 'Steer left or right',
+  wall: touch ? 'Tap to jump' : 'Up to jump',
+  dolmen: touch ? 'Swipe down to slide' : 'Down to slide',
 };
-function lesson() {
-  if (!game.teach || mode !== 'play') return;
-  for (const it of game.items) {
-    const d = it.z - game.z;
-    if (d < 0 || taught.has(it.type) || !LESSON[it.type]) continue;
-    if (d < game.speed * 2.3) { taught.add(it.type); note(LESSON[it.type], 2600); }
-    break;
+// Show the prompt *inside* the usable input window. Slow the first
+// approach, then ease back to full speed as soon as the player responds.
+function lesson(dt) {
+  let target = 1;
+  if (game.teach && mode === 'play') {
+    const obstacle = game.items.find(o=>o.z>=game.z && o.z<game.lessonEnd);
+    if (obstacle) {
+      const key = obstacle.type, ahead = (obstacle.z-game.z)/game.speed;
+      const needsAction = key==='stone' ? !game.lane : key==='wall' ? !game.air : !game.ducking;
+      const when = key==='stone' ? 1.35 : key==='wall' ? .5 : .67;
+      if (needsAction && !taught.has(key) && ahead < when+.32) target=.38;
+      if (ahead < when && !taught.has(key)) {
+        taught.add(key);
+        if (needsAction) {
+          note(LESSON[key],1350);
+          const action=key==='stone'?'right':key==='wall'?'up':'down';
+          document.querySelector('[data-act='+action+']').animate(
+            [{background:'#f2bd64',color:'#173b40'},{background:'#103c48a8',color:'#ffefcb'}],
+            {duration:1150});
+        }
+      }
+      if (needsAction && taught.has(key) && ahead<when) target=.38;
+    }
+    if (game.z>game.lessonEnd) { game.teach=false; store.set('taught',true); }
   }
-  if (taught.size === 3 && game.z > game.lessonEnd) { game.teach = false; store.set('taught', true); }
+  pace+=(target-pace)*(1-Math.exp(-dt*12));
 }
 
 // -------------------------------------------------------------------- frame
 function frame(now) {
   requestAnimationFrame(frame);
-  const raw = (now - last) / 1000 || 0, dt = Math.min(0.05, raw); last = now; time += dt;
-  const step = paused ? 0 : dt;
+  const raw = (now - last) / 1000 || 0, dt = Math.max(0,Math.min(0.05, raw)); last = now;
+  if (paused && !redraw) return;
+  redraw = false;
+  if (!paused) lesson(dt);
+  const step = paused ? 0 : dt*pace;
+  time += step;
 
   if (step) {
-    if (mode === 'title' || auto) autopilot(game);
-    game.update(step);
+    if (mode !== 'title') {
+      if (auto) autopilot(game);
+      // Keep contacts and the jump arc consistent on slower displays.
+      const n = Math.ceil(step * 120);
+      for (let i=0; i<n; i++) game.update(step/n);
+    }
     for (const e of game.events) handle(e);
     game.events.length = 0;
-    lesson();
     tod += mode === 'play' ? step / DAY : mode === 'title' ? step / 900 : 0;
   }
 
-  const hour = hourAt(tod), isDark = hour.night > 0.45;
+  const hour = hourAt(tod), isDark = hour.night > 0.35;
   if (isDark !== dark) { dark = isDark; document.body.classList.toggle('dark', dark); }
   if ((nightIn -= dt) <= 0) { nightIn = 0.5; sound.setNight(hour.night); }
 
@@ -160,14 +187,15 @@ function frame(now) {
   if (bestNow !== shownBest) { shownBest = bestNow; $('best').textContent = game.best > 0 ? 'best ' + bestNow.toLocaleString('en-US') : ''; }
 
   // a phone that cannot keep up gets a coarser canvas
-  if (raw > 0.024 && raw < 0.2) slow += raw; else slow = Math.max(0, slow - dt * 0.5);
+  if (raw > 0.03 && raw < 0.2) slow += raw; else slow = Math.max(0, slow - dt * 0.5);
   if (slow > 1.6 && quality > 1) { quality = Math.max(1, quality - 0.5); slow = 0; resize(); }
 }
 
 // -------------------------------------------------------------------- input
 function begin() {
-  if (starting) return;
-  starting = true;
+  if (starting || mode==='play') return;
+  document.activeElement?.blur();
+  starting = true; panel.close();
   sound.start(); sound.begin();
   // a blank page for a moment, and behind it a new country is laid out
   $('veil').animate([{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }], { duration: 700, easing: 'ease-in-out' });
@@ -176,7 +204,8 @@ function begin() {
     const seed = (Math.random() * 2 ** 31) | 0;
     game.reset(seed, { teach: !store.get('taught', false) });
     scene.reset(seed);
-    taught.clear();
+    $('count').textContent = '0';
+    taught.clear(); pace=1;
     mode = 'play'; paused = false; starting = false; sound.running = true;
     note('');
     document.body.classList.add('on', 'busy');
@@ -186,11 +215,16 @@ function begin() {
 function setPaused(on) {
   if (mode !== 'play' || paused === on) return;
   paused = on;
+  sound.running = !on;
+  swipe = null;
+  document.body.classList.toggle('paused',on);
+  $('pause').setAttribute('aria-label',on?'Resume':'Pause');
+  $('pause').title=on?'Resume':'Pause';
   note(on ? (touch ? 'Tap to go on' : 'Paused') : '', 0);
 }
 
 function act(what) {
-  if (mode !== 'play') return;
+  if (mode !== 'play' || panel.open) return;
   if (paused) { setPaused(false); return; }
   if (what === 'left') game.move(-1);
   else if (what === 'right') game.move(1);
@@ -200,32 +234,44 @@ function act(what) {
 
 let swipe = null;
 cv.addEventListener('pointerdown', (e) => {
+  if (e.button || !e.isPrimary || mode !== 'play') return;
   e.preventDefault();
-  if (e.button) return;
   if (panel.open) { panel.close(); return; }
   if (paused) { setPaused(false); return; }
-  swipe = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, done: false };
-  try { cv.setPointerCapture(e.pointerId); } catch (err) { /* not every pointer can be captured */ }
+  swipe = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId, done: false };
+  cv.setPointerCapture(e.pointerId);
 });
-cv.addEventListener('pointermove', (e) => {
-  if (!swipe || swipe.done || e.pointerId !== swipe.id) return;
-  const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y, need = Math.max(16, Math.min(innerWidth, innerHeight) * 0.04);
-  if (Math.max(Math.abs(dx), Math.abs(dy)) < need) return;
-  swipe.done = true;
-  act(Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down');
-});
-const lift = (e) => {
+function readStroke(e) {
   if (!swipe || e.pointerId !== swipe.id) return;
-  // a plain tap is a jump
-  if (!swipe.done && e.type === 'pointerup' && performance.now() - swipe.t < 280) act('up');
-  swipe = null;
-};
-cv.addEventListener('pointerup', lift);
-cv.addEventListener('pointercancel', lift);
+  const end = e.type === 'pointerup';
+  const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+  const distance = Math.max(Math.abs(dx),Math.abs(dy));
+  const threshold = Math.min(24, Math.max(13, Math.min(innerWidth,innerHeight)*.036));
+  if (!swipe.done && distance >= threshold * (end ? .7 : 1)) {
+    swipe.done = true;
+    act(Math.abs(dx)>Math.abs(dy) ? (dx<0?'left':'right') : (dy<0?'up':'down'));
+  }
+  if (end) {
+    if (!swipe.done && e.timeStamp-swipe.t<340) act('up');
+    swipe = null;
+  }
+}
+cv.addEventListener('pointermove',readStroke);
+cv.addEventListener('pointerup',readStroke);
+for (const name of ['pointercancel','lostpointercapture']) {
+  cv.addEventListener(name,e=>{ if (swipe?.id===e.pointerId) swipe=null; });
+}
+// Independent thumb presses allow a lane change and a jump together.
+for (const b of document.querySelectorAll('#pad button')) {
+  b.addEventListener('pointerdown',e=>{
+    if (e.button) return;
+    e.preventDefault(); act(b.dataset.act);
+  });
+  b.addEventListener('click', e=>{ if (!e.detail) act(b.dataset.act); });
+}
 
 $('begin').onclick = begin;
 $('retry').onclick = begin;
-$('title').addEventListener('click', (e) => { if (e.target.id !== 'begin' && !e.target.closest('.who')) begin(); });
 
 // who runs: the girl or the hare. The choice is kept.
 function setRunner(r, keep = true) {
@@ -234,13 +280,18 @@ function setRunner(r, keep = true) {
   for (const b of document.querySelectorAll('.who button')) { b.classList.toggle('sel', b.dataset.r === scene.runner); b.setAttribute('aria-pressed', b.dataset.r === scene.runner); }
 }
 for (const b of document.querySelectorAll('.who button')) {
-  const g = b.firstChild.getContext('2d'), girl = b.dataset.r === 'girl';
-  g.setTransform(girl ? 64 : 80, 0, 0, girl ? 64 : 80, 58, girl ? 106 : 112);
-  (girl ? drawGirl : drawHare)(g, girl ? { u: 0.22, hairX: 0.08 } : { u: 0.95, ears: 0.2 });
+  paintLocket(b.firstChild,b.dataset.r==='girl',scene.tex);
   b.addEventListener('click', (e) => { e.stopPropagation(); setRunner(b.dataset.r); });
 }
 setRunner(store.get('who', 'hare'), false);
-$('pause').onclick = () => setPaused(!paused);
+// Pause on contact too, even if the browser suppresses the click
+// immediately following a swipe.
+$('pause').addEventListener('pointerdown', e => {
+  if (e.button) return;
+  e.preventDefault();
+  setPaused(!paused);
+});
+$('pause').onclick = e => { if (!e.detail) setPaused(!paused); };
 $('snd').addEventListener('click', () => setPaused(true));
 document.addEventListener('visibilitychange', () => { if (document.hidden) { setPaused(true); if (mode === 'play') store.set('tod', tod % 1); } });
 
@@ -248,7 +299,13 @@ const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'righ
 addEventListener('keydown', (e) => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+  if ((e.code==='Enter'||e.code==='Space') && e.target.matches('button:focus-visible')
+      && e.target.getClientRects().length && getComputedStyle(e.target).visibility==='visible') return;
   if (e.code === 'KeyM') { panel.toggleAll(); return; }
+  if (panel.open) {
+    if (e.code==='Escape') panel.close();
+    return;
+  }
   if (e.code === 'KeyP' || e.code === 'Escape') { setPaused(!paused); return; }
   const waiting = $('title').classList.contains('on') || $('over').classList.contains('on');
   if (waiting && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); begin(); return; }
@@ -258,7 +315,7 @@ addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('resize', resize);
 addEventListener('orientationchange', () => setTimeout(resize, 200));
 
-if (!touch) $('how').textContent = 'Arrow keys run the hills.';
+if (!touch) $('how').textContent = '← →  Steer  ·  ↑  Jump  ·  ↓  Slide';
 resize();
 game.reset(7, { calm: true });
 if (document.fonts && document.fonts.load) document.fonts.load('italic 600 40px "Cormorant Garamond"').catch(() => {});
@@ -267,11 +324,11 @@ requestAnimationFrame((now) => { last = now; frame(now); });
 if (new URLSearchParams(location.search).has('debug')) {
   window.__dbg = {
     game, scene, sound, begin, LW,
-    get tod() { return tod; }, set tod(x) { tod = x; },
+    get tod() { return tod; }, set tod(x) { tod = x; redraw=true; },
     get mode() { return mode; },
     auto(on = true) { auto = on; },          // the careful runner plays
-    pause(on = true) { paused = on; },
-    hour(x) { tod = x; },                    // 0 morning, .47 dusk, .7 night, .95 dawn
+    pause(on = true) { paused = on; redraw=true; },
+    hour(x) { tod = x; redraw=true; },                    // 0 morning, .47 dusk, .7 night, .95 dawn
     skip(z) { game.z += z; game.fill(); },
   };
 }
