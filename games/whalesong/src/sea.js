@@ -1,4 +1,5 @@
-import { createReef } from './reef.js?v=a6b38d27';
+import { drawWhale } from './whale.js?v=b868c493';
+import { createReef } from './reef.js?v=b868c493';
 
 // The sea around the well.
 //
@@ -121,13 +122,6 @@ function spiralPath(g, cx, cy, r, turns, a0, dir = 1) {
     const u = i / n, a = a0 + dir * u * turns * TAU, rr = r * (1 - u);
     if (i) g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); else g.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
   }
-}
-
-// the whale's outline: [place along the body, back, belly], as parts of its length
-const WHALE = [[0, 0.02, 0.028], [0.03, 0.06, 0.078], [0.1, 0.098, 0.128], [0.2, 0.12, 0.152], [0.32, 0.128, 0.15], [0.45, 0.116, 0.124], [0.58, 0.093, 0.088], [0.7, 0.068, 0.056], [0.82, 0.044, 0.033], [0.92, 0.027, 0.02], [1, 0.02, 0.015]];
-function whaleProfile(s, j) {
-  for (let i = 1; i < WHALE.length; i++) if (s <= WHALE[i][0]) { const a = WHALE[i - 1], b = WHALE[i]; return lerp(a[j], b[j], ease((s - a[0]) / (b[0] - a[0]))); }
-  return WHALE[WHALE.length - 1][j];
 }
 
 export function createSea(bgCanvas) {
@@ -462,68 +456,6 @@ export function createSea(bgCanvas) {
     return cv;
   }
 
-  function drawWhale(g, w, t) {
-    const sp = (s) => 0.034 * Math.sin(w.ph - s * 3.4) * (0.12 + s * s);
-    const N = 40, top = [], bot = [];
-    for (let i = 0; i <= N; i++) { const s = i / N * 0.985; top.push([s, sp(s) - whaleProfile(s, 1)]); bot.push([s, sp(s) + whaleProfile(s, 2)]); }
-    g.save(); g.translate(w.x, w.y); g.scale(w.dir * w.len, w.len); g.globalAlpha = w.alpha;
-    const px = 1 / w.len;
-    // the tail swings a little behind the body
-    const ty = sp(0.985), th = Math.atan2(sp(0.985) - sp(0.94), 0.045) + Math.sin(w.ph - 4.1) * 0.3, c = Math.cos(th), s2 = Math.sin(th);
-    const F = (u, v) => [0.985 + u * c - v * s2, ty + u * s2 + v * c];
-    const body = () => {
-      g.beginPath(); g.moveTo(0, sp(0));
-      for (const p of top) g.lineTo(p[0], p[1]);
-      const q = (a, b) => { const A = F(a[0], a[1]), B = F(b[0], b[1]); g.quadraticCurveTo(A[0], A[1], B[0], B[1]); };
-      q([0.02, -0.1], [0.125, -0.15]); q([0.105, -0.05], [0.07, 0]); q([0.105, 0.05], [0.125, 0.15]); q([0.02, 0.1], [0, 0.015]);
-      for (let i = N; i >= 0; i--) g.lineTo(bot[i][0], bot[i][1]);
-      g.closePath();
-    };
-    const gr = g.createLinearGradient(0, -0.14, 0, 0.17);
-    gr.addColorStop(0, '#3d7096'); gr.addColorStop(0.45, '#22466e'); gr.addColorStop(1, '#16294d');
-    // back fin
-    g.fillStyle = '#2c5680'; g.beginPath(); g.moveTo(0.6, sp(0.6) - whaleProfile(0.6, 1) + 0.006); g.quadraticCurveTo(0.66, sp(0.64) - whaleProfile(0.64, 1) - 0.04, 0.69, sp(0.69) - whaleProfile(0.69, 1) - 0.022); g.lineTo(0.7, sp(0.7) - whaleProfile(0.7, 1) + 0.006); g.fill();
-    body(); g.fillStyle = gr; g.fill();
-    g.save(); g.clip();
-    g.drawImage(whalePaint,0,-.17,1.2,.37);
-    // pale belly with its long folds
-    g.fillStyle = 'rgba(190,225,230,.32)'; g.beginPath(); g.moveTo(-0.02, sp(0) + 0.012);
-    g.bezierCurveTo(0.14, sp(0.14) + 0.075, 0.34, sp(0.34) + 0.085, 0.62, sp(0.62) + 0.085); g.lineTo(0.62, 0.3); g.lineTo(-0.02, 0.3); g.fill();
-    g.strokeStyle = 'rgba(8,20,48,.3)'; g.lineWidth = 1.4 * px;
-    for (let j = 1; j <= 4; j++) {
-      g.beginPath();
-      for (let i = 1; i <= 18; i++) { const s = 0.02 + i / 18 * (0.46 - j * 0.03), y = sp(s) + whaleProfile(s, 2) * (1 - j * 0.15); if (i > 1) g.lineTo(s, y); else g.moveTo(s, y); }
-      g.stroke();
-    }
-    g.restore();
-    // moonlight along the back
-    g.strokeStyle = 'rgba(180,235,240,.42)'; g.lineWidth = 2 * px; g.lineJoin = 'round';
-    g.beginPath(); for (let i = 1; i <= N; i++) { if (i > 1) g.lineTo(top[i][0], top[i][1]); else g.moveTo(top[i][0], top[i][1]); } g.stroke();
-    // the long front fin
-    const fs = 0.27, fx = fs, fy = sp(fs) + whaleProfile(fs, 2) * 0.72, fa = 0.95 + Math.sin(w.ph * 0.5) * 0.24;
-    g.save(); g.translate(fx, fy); g.rotate(fa);
-    g.beginPath(); g.moveTo(0, -0.02); g.bezierCurveTo(0.1, -0.05, 0.22, -0.035, 0.27, 0.012); g.bezierCurveTo(0.2, 0.03, 0.08, 0.035, 0, 0.022); g.closePath();
-    g.fillStyle = '#1f416a'; g.fill(); g.strokeStyle = 'rgba(170,225,235,.3)'; g.lineWidth = 1.4 * px; g.stroke();
-    g.restore();
-    // a closed, contented eye and the line of the mouth
-    g.lineCap = 'round'; g.strokeStyle = 'rgba(244,236,208,.85)'; g.lineWidth = 2.2 * px;
-    g.beginPath(); g.arc(0.118, sp(0.118) + 0.026, 0.012, Math.PI * 1.12, Math.PI * 1.88); g.stroke();
-    g.strokeStyle = 'rgba(8,18,44,.4)'; g.lineWidth = 1.6 * px;
-    g.beginPath(); g.moveTo(0.006, sp(0) + 0.014); g.quadraticCurveTo(0.08, sp(0.08) + 0.062, 0.17, sp(0.17) + 0.05); g.stroke();
-    // lights along its side: they run from head to tail while it sings
-    g.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 15; i++) {
-      const s = 0.19 + i * 0.048, y = sp(s) - whaleProfile(s, 1) * 0.2 + Math.sin(i * 1.7) * 0.012, r = 0.0055 + 0.004 * Math.pow(Math.sin(i * 2.3), 2);
-      const a = 0.22 + 0.14 * Math.sin(t * 1.2 - i * 0.5) + w.glow * 0.7 * Math.max(0, Math.sin(t * 5 - i * 0.55));
-      g.globalAlpha = w.alpha * clamp(a, 0, 1);
-      g.drawImage(glowSprite, s - r * 4, y - r * 4, r * 8, r * 8);
-    }
-    g.globalAlpha = w.alpha * clamp(0.3 + w.glow * 0.6, 0, 1);
-    g.strokeStyle = 'rgba(170,245,235,.8)'; g.lineWidth = 2 * px;
-    for (const [s, r, d] of [[0.34, 0.036, 1], [0.5, 0.03, -1], [0.065, 0.02, 1]]) { spiralPath(g, s, sp(s) + (s < 0.1 ? -0.012 : 0.03), r, 1.9, t * 0.2 * d, d); g.stroke(); }
-    g.restore();
-  }
-
   function star(g, x, y, s, a, warm) {
     g.globalAlpha = a;
     g.fillStyle = warm ? '#ffe7ad' : '#dfeeff';
@@ -539,7 +471,7 @@ export function createSea(bgCanvas) {
       farWhale = {x: -4, y: L.by + L.bh * .32, len, dir: -1, v: (W + len) / 7, alpha: 0, glow: .95, ph: 0, age: 0};
     },
     portrait(g, x, y, len, t) {
-      drawWhale(g, {x, y, len, dir: 1, ph: 1.1 * t, alpha: 1, glow: 0.9}, t);
+      drawWhale(g, {x, y, len, dir: 1, ph: .88 * t, alpha: 1, glow: .6}, whalePaint);
     },
     get whaleBusy() { return !!whale; },
     get starCount() { return earned.length; },
@@ -637,15 +569,40 @@ export function createSea(bgCanvas) {
     },
 
     // sky, water and everything behind the well
-    drawBack(g, t) {
+    drawBack(g, t, gallery) {
       if (paintDirty) paint();
       if (gl && !gl.isContextLost()) drawWater(); else plainWater(g);
-      // sky
-      for (const s of stars) star(g, s.x, s.y, s.s, 0.35 + 0.3 * Math.sin(t * 1.3 + s.ph), false);
+      if (gallery) {
+        // Look down into the water. No horizon, island or moving lights
+        // behind the numbers, and just the coral against the deep.
+        const shade = g.createLinearGradient(0,0,0,H);
+        shade.addColorStop(0,'#051225'); shade.addColorStop(.35,'#0a263bf5');
+        shade.addColorStop(.7,'#13425ab8'); shade.addColorStop(1,'#06152b');
+        g.fillStyle = shade; g.fillRect(0,0,W,H);
+        reef.draw(g,t,0);
+        // Ground the stems in two low banks of sand.
+        const floor = L.floor;
+        for (let i = 0; i < 2; i++) {
+          g.beginPath(); g.moveTo(0,H);
+          for (let x = 0; x <= W+6; x += 6) {
+            const v=x/W, swell=Math.sin(v*11+2*i)+.4*Math.cos(v*19-i);
+            g.lineTo(x,floor+H*(i*.021-.025+swell*.009));
+          }
+          g.lineTo(W,H); g.closePath();
+          g.fillStyle=i ? '#061325' : '#102a3c'; g.fill();
+          g.lineWidth=.7; g.strokeStyle='#80b9bf4d'; g.stroke();
+        }
+        return;
+      }
+      // Leave the lettering in open sky, even after hundreds of clears.
+      for (const s of stars) {
+        if (L.cover && s.x > W*.19 && s.x < W*.81 && s.y > L.surf*.21) continue;
+        star(g, s.x, s.y, s.s*.72, .33 + .22 * Math.sin(t * 1.3 + s.ph), false);
+      }
       // a small sky shows only the newest of them
-      for (let i = Math.max(0, earned.length - Math.round(W * L.surf / 650)); i < earned.length; i++) {
+      for (let i = L.cover ? earned.length : Math.max(0, earned.length - Math.min(22, Math.round(W * L.surf / 2900))); i < earned.length; i++) {
         const e = earned[i];
-        const born = clamp((t - e.born) / 0.6, 0, 1), s = Math.max(1, L.surf * 0.016) * (1 + (1 - born) * 2);
+        const born = clamp((t - e.born) / 0.6, 0, 1), s = clamp(L.surf * .009, .65, 1.2) * (1 + (1 - born) * 2);
         star(g, e.x, e.y, s, 0.6 + 0.35 * Math.sin(t * 1.7 + e.ph), true);
       }
       g.globalAlpha = 0.14 + 0.04 * Math.sin(t * 0.5);
@@ -655,7 +612,7 @@ export function createSea(bgCanvas) {
       g.drawImage(moonSprite, L.moon.x - L.moon.r * 1.2, L.moon.y - L.moon.r * 1.2, L.moon.r * 2.4, L.moon.r * 2.4);
       // clouds: a few flat curls drifting past
       g.strokeStyle = 'rgba(190,210,235,.2)'; g.lineCap = 'round';
-      for (const c of clouds) {
+      if (!L.cover) for (const c of clouds) {
         g.lineWidth = Math.max(1, c.s * 0.16);
         g.beginPath(); g.moveTo(c.x - c.s * 3, c.y); g.lineTo(c.x + c.s * 1.4, c.y);
         g.arc(c.x + c.s * 1.4, c.y - c.s * 0.5, c.s * 0.5, Math.PI / 2, -Math.PI * 0.9, true); g.stroke();
@@ -663,7 +620,7 @@ export function createSea(bgCanvas) {
       }
       // the lighthouse turns its lamp
       if (lampPos) {
-        const a = t * 0.5, side = Math.cos(a), reach = lampPos.s * 7 * Math.abs(side), facing = Math.max(0, Math.sin(a));
+        const a = t * 0.5, side = Math.cos(a), reach = lampPos.s * (L.cover ? 3 : 7) * Math.abs(side), facing = Math.max(0, Math.sin(a));
         if (reach > 2) {
           const dir = side > 0 ? 1 : -1, gr = g.createLinearGradient(lampPos.x, 0, lampPos.x + dir * reach, 0);
           gr.addColorStop(0, `rgba(255,236,170,${0.34 * Math.abs(side)})`); gr.addColorStop(1, 'rgba(255,236,170,0)');
@@ -677,28 +634,37 @@ export function createSea(bgCanvas) {
         g.globalAlpha = 0.5; g.drawImage(glowSprite, lampPos.win.x - ws, lampPos.win.y - ws, ws * 2, ws * 2);
         g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
       }
-      if (farWhale) drawWhale(g, farWhale, t);
-      g.drawImage(back, 0, 0, W, H);
-      // carvings breathe, and blaze when the whale sings
-      g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
-      for (const c of carvings) {
-        g.globalAlpha = clamp(0.1 + 0.1 * Math.sin(t * 0.6 + c.ph) + song * 0.6 + flare * 0.3, 0, 1);
-        g.strokeStyle = '#9cf0e6'; g.lineWidth = Math.max(1, c.r * 0.14);
-        spiralPath(g, c.x, c.y, c.r, c.turns, c.a0, c.dir); g.stroke();
+      if (farWhale && !L.cover) drawWhale(g, farWhale, whalePaint);
+      if (L.cover) {
+        // Only the little lighthouse breaks the waterline on the cover.
+        g.save(); g.beginPath(); g.rect(0,0,W,L.surf+L.isle.s*.08); g.clip();
+        g.drawImage(back,0,0,W,H); g.restore();
+        const ink = g.createLinearGradient(0,L.surf,0,H);
+        ink.addColorStop(0,'#0a334548'); ink.addColorStop(1,'#030b20ba');
+        g.fillStyle = ink; g.fillRect(0,L.surf,W,H-L.surf);
+      } else {
+        g.drawImage(back, 0, 0, W, H);
+        // carvings breathe, and blaze when the whale sings
+        g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
+        for (const c of carvings) {
+          g.globalAlpha = clamp(0.1 + 0.1 * Math.sin(t * 0.6 + c.ph) + song * 0.6 + flare * 0.3, 0, 1);
+          g.strokeStyle = '#9cf0e6'; g.lineWidth = Math.max(1, c.r * 0.14);
+          spiralPath(g, c.x, c.y, c.r, c.turns, c.a0, c.dir); g.stroke();
+        }
+        for (const l of lamps) {
+          const k = 0.6 + 0.25 * Math.sin(t * 1.1 + l.ph) + song * 0.5 + flare * 0.3, r = l.r * 7 * (0.8 + k * 0.3);
+          g.globalAlpha = clamp(0.3 * k, 0, 1);
+          g.drawImage(glowSprite, l.x - r, l.y - r, r * 2, r * 2);
+        }
+        g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+        for (const k of kelpBack) drawKelp(g, k, t, true);
+        reef.draw(g,t,song);
+        if (whale) drawWhale(g, whale, whalePaint);
+        const schools = Math.min(fish.length, 1 + ((creatures / 2) | 0));
+        for (let i = 0; i < schools; i++) drawFish(g, fish[i], t);
+        const nj = Math.min(jellies.length, 2 + creatures);
+        for (let i = 0; i < nj; i++) drawJelly(g, jellies[i], t);
       }
-      for (const l of lamps) {
-        const k = 0.6 + 0.25 * Math.sin(t * 1.1 + l.ph) + song * 0.5 + flare * 0.3, r = l.r * 7 * (0.8 + k * 0.3);
-        g.globalAlpha = clamp(0.3 * k, 0, 1);
-        g.drawImage(glowSprite, l.x - r, l.y - r, r * 2, r * 2);
-      }
-      g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
-      for (const k of kelpBack) drawKelp(g, k, t, true);
-      reef.draw(g,t,song);
-      if (whale) drawWhale(g, whale, t);
-      const schools = Math.min(fish.length, 1 + ((creatures / 2) | 0));
-      for (let i = 0; i < schools; i++) drawFish(g, fish[i], t);
-      const nj = Math.min(jellies.length, 2 + creatures);
-      for (let i = 0; i < nj; i++) drawJelly(g, jellies[i], t);
       // the surface: a bright line with small curls riding it
       g.strokeStyle = 'rgba(200,245,240,.6)'; g.lineWidth = 1.5; g.lineJoin = 'round';
       g.beginPath(); for (let x = -4; x <= W + 8; x += 8) { const y = waveY(x, t); if (x > -4) g.lineTo(x, y); else g.moveTo(x, y); } g.stroke();
@@ -708,22 +674,25 @@ export function createSea(bgCanvas) {
     },
 
     // everything in front of the well
-    drawFront(g, t) {
-      g.drawImage(front, 0, frontY, W, H - frontY);
-      for (const k of kelpFront) drawKelp(g, k, t, false);
-      g.globalCompositeOperation = 'lighter';
-      for (const p of plankton) { g.globalAlpha = 0.16 + 0.16 * Math.sin(t * 1.4 + p.ph); g.fillStyle = '#bff5ea'; g.fillRect(p.x, p.y, p.s, p.s); }
-      g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
-      g.lineWidth = 1;
-      for (const b of bubbles) {
-        g.strokeStyle = 'rgba(200,240,245,.5)'; g.beginPath(); g.arc(b.x, b.y, b.r, 0, TAU); g.stroke();
-        g.strokeStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.arc(b.x, b.y, b.r * 0.6, Math.PI * 1.1, Math.PI * 1.5); g.stroke();
+    drawFront(g, t, gallery) {
+      if (!gallery) {
+        g.drawImage(front, 0, frontY, W, H - frontY);
+        for (const k of kelpFront) drawKelp(g, k, t, false);
+        g.globalCompositeOperation = 'lighter';
+        for (const p of plankton) { g.globalAlpha = 0.16 + 0.16 * Math.sin(t * 1.4 + p.ph); g.fillStyle = '#bff5ea'; g.fillRect(p.x, p.y, p.s, p.s); }
+        g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+        g.lineWidth = 1;
+        for (const b of bubbles) {
+          g.strokeStyle = 'rgba(200,240,245,.5)'; g.beginPath(); g.arc(b.x, b.y, b.r, 0, TAU); g.stroke();
+          g.strokeStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.arc(b.x, b.y, b.r * 0.6, Math.PI * 1.1, Math.PI * 1.5); g.stroke();
+        }
       }
       for (const r of rings) {
         const u = r.t / r.life;
         g.strokeStyle = `rgba(${r.color},${(1 - u) * 0.6})`; g.lineWidth = 1.5 + (1 - u) * 1.5;
         g.beginPath(); g.ellipse(r.x, r.y, r.r * (0.3 + ease(u) * 1.2), r.r * (0.3 + ease(u) * 1.2) * (r.flat || 1), 0, 0, TAU); g.stroke();
       }
+      if (gallery) return;
       // rising lights and their trails
       g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
       for (const m of motes) {

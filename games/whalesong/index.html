@@ -54,30 +54,31 @@
   #title h1 {position:absolute; top:calc(21% + env(safe-area-inset-top) * .45); transform:translateY(-50%); font-size:min(30vw,20vh,180px); line-height:.93; text-shadow:0 3px 18px #10213d;}
   h1 span {display:block; font:normal .19em/1.4 Georgia,serif; text-transform:uppercase; letter-spacing:.42em; padding-left:.42em; color:#afe6e1;}
   .panel p {font-size:clamp(16px,2.6vh,23px); margin:12px 0 0;}
-  #actions {position:absolute; top:73%; transform:translateY(-20%); display:grid; justify-items:center; gap:6px;}
-  #actions p {margin:0 0 6px; text-shadow:0 1px 6px #000,0 1px 3px #000;}
+  #actions {position:absolute; top:77%; transform:translateY(-20%); display:grid; justify-items:center; gap:6px;}
   .panel button {min-height:46px; margin-top:16px; font:italic 600 clamp(23px,3.5vh,34px)/1.1 Georgia,serif; color:#122946; padding:.34em 1.6em; border-radius:50% / 48%; background:#f6dfaa; box-shadow:0 3px 13px #06173199,0 0 24px #f8dfa52b; outline:1px solid #fff0b8a1; outline-offset:3px;}
   .panel button.quiet { color:#fff4cd; background:#061935a1; font:17px Georgia,serif; box-shadow:none; outline:none;}
   #actions button {margin:0;}
   #endText {font-size:36px;}
-  .gallery { background:linear-gradient(#041028d6,transparent 34%); justify-content:flex-start; padding-top:calc(env(safe-area-inset-top) + 16px); }
+  .gallery { background:none; justify-content:flex-start; padding-top:calc(env(safe-area-inset-top) + 8vh); }
   .gallery :is(h2,#endText,#endBest) { font-size:clamp(19px,4.8vh,40px); margin:0; }
-  .gallery #endBest {font-size:16px;}
+  .gallery #endText {font-size:clamp(36px,6vh,64px); margin-top:6px; font-variant-numeric:tabular-nums;}
+  .gallery #endBest {font-size:16px; color:#b8d9d5; margin:4px 0 10px;}
   .gallery button { font-size:20px; margin:10px 0 0; }
   .gallery button.quiet { margin-top:6px; }
   @media (max-width:680px) {
-    .gallery {padding-top:calc(env(safe-area-inset-top) + 57px);}
+    .gallery {padding-top:calc(env(safe-area-inset-top) + max(62px,10vh));}
   }
   @media (max-height:520px) {
     .gallery {padding-top:calc(env(safe-area-inset-top) + 6px);}
     .gallery :is(h2,#endText,#endBest) {font-size:17px;}
-    .gallery button {margin-top:5px; font-size:17px; min-height:44px;}
+    .gallery #endText {font-size:28px; margin:0;}
+    .gallery #endBest {margin:0 0 4px; font-size:14px;}
+    .gallery button {margin-top:6px; font-size:17px; min-height:44px;}
     .gallery button.quiet {margin-top:4px;}
   }
   body.gallery-open #stats {display:none;}
   @media(max-height:650px) {
     #actions {top:75%; transform:translateY(-30%); grid-template-columns:auto auto; gap:10px;}
-    #actions p {grid-column:1/-1; margin:0;}
     #actions button:has(+ [hidden]) {grid-column:1/-1;}
     .panel button {padding:.25em 1em;}
   }
@@ -96,7 +97,6 @@
   }
   @media(max-height:400px) {
     #actions {top:79%; gap:6px;}
-    #actions p {font-size:15px;}
   }
 </style>
 </head>
@@ -122,7 +122,6 @@
 <div id="title" class="panel on">
   <h1><span>Classic</span> Tetris</h1>
   <div id="actions">
-    <p>Clear rows to grow the reef.</p>
     <button id="begin">Play</button>
     <button id="fresh" class="quiet" hidden>New game</button>
   </div>
@@ -143,7 +142,7 @@
 
 <div id="upd">A newer version is out. Tap to load it.</div>
 
-<script type="module" src="src/main.js?v=a6b38d27"></script>
+<script type="module" src="src/main.js?v=b868c493"></script>
 <script>
 // Loads the new game after a deployment. tools/stamp.mjs writes the same hash
 // into the module URL above and into version.json. The page asks for

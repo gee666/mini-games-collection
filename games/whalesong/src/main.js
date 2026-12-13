@@ -10,15 +10,15 @@
 // drawn over it in 2D, back to front: sky and scenery, the well, the stones,
 // the sea bed and kelp in front, the bubbles that hold the next stones.
 // Add ?debug to the URL for a few helpers on window.__dbg.
-import { onGraphicsRestore } from '../../../shared/recovery.js?v=a6b38d27';
-import { gesture } from './gesture.js?v=a6b38d27';
-import * as R from './rules.js?v=a6b38d27';
-import { COLS, ROWS, TOP, SHAPES, BOX, SONG_FULL } from './rules.js?v=a6b38d27';
-import { createStones, PAL, glowColor } from './stones.js?v=a6b38d27';
-import { createSea } from './sea.js?v=a6b38d27';
-import { createSound } from './audio.js?v=a6b38d27';
-import { gameStorage } from '../../../shared/storage.js?v=a6b38d27';
-import { soundPanel } from '../../../shared/sound-panel.js?v=a6b38d27';
+import { onGraphicsRestore } from '../../../shared/recovery.js?v=b868c493';
+import { gesture } from './gesture.js?v=b868c493';
+import * as R from './rules.js?v=b868c493';
+import { COLS, ROWS, TOP, SHAPES, BOX, SONG_FULL } from './rules.js?v=b868c493';
+import { createStones, PAL, glowColor } from './stones.js?v=b868c493';
+import { createSea } from './sea.js?v=b868c493';
+import { createSound } from './audio.js?v=b868c493';
+import { gameStorage } from '../../../shared/storage.js?v=b868c493';
+import { soundPanel } from '../../../shared/sound-panel.js?v=b868c493';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -81,7 +81,7 @@ function layout() {
     W, H, cs: cover ? Math.min(W / 14, H / 19) : cs, bx, by, bw, bh, surf, land,
     cover, floor: cover ? H * .96 : land ? by + bh + cs * .48 : end,
     moon: {x: W * (cover ? .145 : land ? .29 : .46), y: surf * (cover ? land ? .65 : .22 : land ? .48 : .72), r: Math.min(W * .062, surf * (cover ? .155 : .165), 53)},
-    isle: {x: W * (cover ? .86 : land ? .71 : .59), s: Math.min(W * .085, surf * (cover ? land ? .37 : .19 : .21), 80)},
+    isle: {x: W * (cover ? .875 : land ? .71 : .59), s: Math.min(W * .075, surf * (cover ? land ? .22 : .16 : .21), 80)},
   };
   const r = land ? clamp(height * .085, 22, 56) : tray * .435;
   const lx = land ? (inset + bx) / 2 : inset + 52 + r;
@@ -366,7 +366,7 @@ function sing() {
 // Lift the well away on a rest. This changes the camera only, never the board.
 let viewing = false;
 function gallery(on) {
-  viewing = on && sea.reef.count > 0;
+  viewing = on && (phase === 'over' || sea.reef.count > 0);
   document.body.classList.toggle('gallery-open', viewing);
   $('rest').classList.toggle('gallery', viewing);
   $('end').classList.toggle('gallery', viewing);
@@ -535,34 +535,20 @@ function draw() {
   const cs = B.cs;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, W, H);
-  sea.drawBack(g, t);
-  if (viewing) { sea.drawFront(g,t); return; }
+  sea.drawBack(g, t, viewing);
+  if (viewing) { sea.drawFront(g,t,true); return; }
   if (phase === 'title') {
-    // A procession of little lanterns swims alongside the whale.
-    const len = Math.min(W * .6, H * .63);
-    const y = H * (B.land ? .5 : .518), x = W / 2 - len * .54 + Math.sin(t * .35) * len * .032;
-    const cy = y + Math.sin(t * .82) * len * .016;
-    sea.portrait(g, x, cy, len, t);
-    // A little breath becomes a string of pearls under the surface.
-    for (let i = 0; i < 9; i++) {
-      const u = (t * .23 + i * .31) % 1;
-      const px = x + len * (.13 + .034 * Math.sin(u * 6 + i) - u * .12);
-      const py = cy - len * .095 - u * (cy - len * .095 - H * .36);
-      const r = len * (.0025 + i % 3 * .0028) * (.75 + u);
-      g.globalAlpha = Math.sin(u * Math.PI) * .82;
-      g.beginPath(); g.arc(px,py,r,0,TAU); g.strokeStyle = '#bde9f4'; g.lineWidth = 1; g.stroke();
-      g.beginPath(); g.arc(px-r*.37,py-r*.44,r*.22,0,TAU); g.fillStyle = '#fff8da'; g.fill();
+    const len = Math.min(W * .705, H * .52);
+    const x = W / 2 - len * .56 + Math.sin(t * .31) * len * .024;
+    const y = H * .503 + Math.sin(t * .72) * len * .012;
+    sea.portrait(g, x, y, len, t);
+    for (let i = 0; i < 4; i++) {
+      const u = (t * .165 + i * .24) % 1;
+      const px = x + len * (.18 + .018 * Math.sin(u * 6 + i) - u * .078);
+      const py = y - len * .13 - u * (y - len * .13 - H * .36);
+      g.strokeStyle = 'rgba(193,237,232,' + Math.sin(u * Math.PI)*.55 + ')';
+      g.beginPath(); g.arc(px,py,1+i*.68,0,TAU); g.lineWidth=.9; g.stroke();
     }
-    g.globalAlpha = 1;
-    for (const [k, dx, dy, size] of [[3,-.68,.09,.064],[2,-.45,.22,.054],[4,.48,.21,.055],[7,.7,-.08,.063]]) {
-      const cx = W / 2 + len * dx, cy = y + len * (dy + Math.sin(t + k) * .022);
-      g.save(); g.translate(cx,cy); g.rotate(Math.sin(t*.6 + k)*.21);
-      const glow = g.createRadialGradient(0,0,0,0,0,len * size * 2.6);
-      glow.addColorStop(0, glowColor(k,.36)); glow.addColorStop(1, glowColor(k,0));
-      g.fillStyle = glow; g.fillRect(-len*.2,-len*.2,len*.4,len*.4);
-      stones.mini(g,k,0,0,len*size); g.restore();
-    }
-    sea.drawFront(g,t);
     return;
   }
 

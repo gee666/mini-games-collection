@@ -1,14 +1,13 @@
 // The two halves of a row are read from the shore towards the well.
 // Keep the stone sequence, not screen coordinates, so a colony can be
 // re-grown on a different shore when the phone turns.
-import { PAL } from './stones.js?v=a6b38d27';
+import { PAL } from './stones.js?v=b868c493';
 
 const { sin, cos, PI, min, max } = Math;
 const clamp = u => max(0, min(1, u));
 const smooth = u => clamp(u) ** 2 * (3 - 2 * clamp(u));
 const hue = (h, l, a = 1, s = 68) => `hsla(${h},${s}%,${l}%,${a})`;
 const pearl = '#fff4c7';
-const sample = ['1111466222', '4466555333', '2233377111', '6667744555'];
 const seasons = 8;
 
 function line(g, color, width) {
@@ -265,11 +264,13 @@ export function createReef() {
   function rebuild(reuse = false) {
     const {W,H,bx,cs,land,surf,floor} = layout;
     const width = expanded ? W*.5 : cover ? min(.255*W,H*.53) : bx-.62*cs;
-    const height = (floor-surf)*(cover ? .77 : expanded ? .91 : 1);
+    const height = expanded ? min(floor-surf, H*(land ? .52 : .47)) : floor-surf;
     const upright = width < height*.45;
-    const rows = cover && !history.length ? sample.map((row,i)=>({row,n:i,born:-20})) : history;
+    // Keep every row in the save. On the gallery page frame the most
+    // recent growth in separate patches with a channel of open water.
+    const rows = cover ? [] : expanded ? history.slice(-3) : history;
     banks = [0,1].map(side => {
-      const branches = rows.map(({row,n,born}) => {
+      const branches = rows.map(({row,n,born},i) => {
         const previous = reuse && banks[side].branches.find(b=>b.n===n);
         if (previous) return previous;
         const kinds = Array.from(row,Number);
@@ -277,13 +278,14 @@ export function createReef() {
         kinds.length = 5;
         const seed = kinds.reduce((s,k)=>s*8+k,0)+n*73;
         const slot = n%seasons;
-        const [fx,fy,fr] = (upright?narrow:broad)[slot];
+        const patches = [[.17,.23,.105],[.8,.13,.08],[.47,.4,.133]];
+        const [fx,fy,fr] = expanded ? patches[rows.length-1-i] : (upright?narrow:broad)[slot];
         const dir = (slot+side)%2 ? -1 : 1;
         // Later growth follows the second and fifth stones on this bank.
         const form = slot < 3 ? slot : (slot+kinds[1]+kinds[4])%3;
         const x = width*(fx+.03*sin(seed));
-        const y = -height*(fy+.023*cos(seed*3)+(land && !cover && !upright ? .044 : 0));
-        const r = min(width,height)*fr*(.95+.1*sin(seed*2))*(upright && !cover ? 1.16 : 1);
+        const y = -height*(fy+.023*cos(seed*3)+(land && !expanded && !upright ? .044 : 0));
+        const r = min(width,height)*fr*(.95+.1*sin(seed*2))*(upright && !expanded ? 1.16 : 1);
         const h = PAL[kinds[2]].h;
         return {x,y,r,h,dir,form,root:x-dir*r*(form ? .48 : .84),twist:sin(seed)*.81,kinds,born,n};
       });
@@ -301,7 +303,7 @@ export function createReef() {
       const b = branches[i], age = t-b.born, depth = branches.length-1-i;
       if (age<=0) continue;
       g.save();
-      g.globalAlpha = (cover ? .7 : .91)*max(.33,1-depth*.115);
+      g.globalAlpha = expanded ? .9 - depth*.14 : .8*max(.18,1-depth*.2);
       g.transform(1,0,(upright ? .013 : .023)*sin(t*.76+b.n+side),1,0,0);
       if (age<1.85) paintScroll(g,b,age);
       else {
@@ -324,10 +326,10 @@ export function createReef() {
     if (last && (!side || branches.length>=2)) {
       const age = t-last.born, v = t*.63+side*3;
       const interest = smooth(age/2.6)*smooth((7-age)/3);
-      const size = min(width*.58,height*.139)*(side ? .78 : 1);
-      const drift = upright ? .5+.14*sin(v) : expanded ? .4+.28*sin(v*.71) : .777+.085*sin(v*.71);
+      const size = min(width*.42,height*.105)*(side ? .74 : 1);
+      const drift = upright ? .5+.14*sin(v) : expanded ? .64+.19*sin(v*.71) : .777+.085*sin(v*.71);
       let x = width*drift*(1-interest)+last.x*interest;
-      let y = max(-height+size,(-height*((cover ? .62 : .72)+.085*cos(v)))*(1-interest)+(last.y-last.r*1.55-size*.89)*interest);
+      let y = max(-height+size,(-height*((expanded ? .78 : .72)+.085*cos(v)))*(1-interest)+(last.y-last.r*1.55-size*.89)*interest);
       if (expanded && visitor && visitor.side===side) {
         const elapsed = t-visitor.t;
         const swim = smooth(elapsed/1.25)*smooth((4.8-elapsed)/2);

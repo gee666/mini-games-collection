@@ -1,7 +1,7 @@
 // Sound, all of it made in the browser: a slow harp lullaby, the hush of deep
 // water, small wet noises for the stones and the long call of the whale.
 
-import { quietWhenHidden } from '../../../shared/music.js?v=a6b38d27';
+import { quietWhenHidden } from '../../../shared/music.js?v=b868c493';
 
 const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 // one bar each, six plucks to a bar: D minor, B flat, F, C
