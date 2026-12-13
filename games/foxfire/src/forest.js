@@ -1,4 +1,5 @@
-import { createCrown } from './crown.js?v=9236f985';
+import { artwork } from './artwork.js?v=284237ff';
+import { createCrown } from './crown.js?v=284237ff';
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -14,7 +15,7 @@ function rng(seed) {
 }
 
 function canvas(w, h) {
-  const c = document.createElement('canvas');
+  const c = artwork();
   c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h));
   return c;
 }
@@ -73,7 +74,8 @@ export function createForest() {
     oval(g,10,-14,2,2,gold);
     g.restore();
   }
-  function layout(e) {
+  function layout(e, restoring = false) {
+    if (restoring) glowCache.clear();
     E=e;
     const {w,h,dpr,hz,u,board,wide,title}=E;
     const r=rng(7843), unit=Math.min(w,h), edge=wide?board.x:w*.26;
@@ -220,10 +222,10 @@ export function createForest() {
     flies.push({x,y,col,age:x==null?3:0,p:Math.random()*TAU});
     if(flies.length>46)flies.shift();
   }
-  function drawBack(g,t,palette){
+  function drawBack(g,t,palette,showCrown=true){
     const {w,h,hz}=E;
     g.drawImage(scene,0,0,w,h);
-    if(!E.title) crown.draw(g,t,E,moon,palette);
+    if(!E.title && showCrown) crown.draw(g,t,E,moon,palette);
     // Puffs curl into the evening sky.
     const {x,y,s}=house;
     for(let i=0;i<18;i++){

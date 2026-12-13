@@ -213,5 +213,5 @@ export function migration(ctx, tex, { brushes, paperOver, TAU, FLY_T }) {
       ctx.restore();
     }
   }
-  return { mist, crossing, escort, fisher };
+  return { mist, crossing, escort, fisher, bank };
 }

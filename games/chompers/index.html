@@ -82,10 +82,7 @@
   @media (max-height: 560px) and (orientation: landscape) {
     #title { padding-top: max(5dvh, env(safe-area-inset-top)); }
     #title p { display: none; }
-    /* Leave the middle of the sky to the procession. */
-    #note { top: calc(12px + env(safe-area-inset-top, 0px)); bottom: auto;
-      left: calc(21vw + env(safe-area-inset-left, 0px)); max-width: 17vw;
-      padding: 2px 4px; font-size: 16px; border: 0; border-radius: 0; text-wrap: balance; }
+    #note { top: max(14px,env(safe-area-inset-top)); bottom: auto; max-width: max(120px, calc(100vw - 340px)); }
     .panel .slab { padding: 12px 24px 16px; }
     .panel h1 { font-size: min(13dvh, 8vw); }
     .bite { height: 10px; margin-top: 4px; }
@@ -148,7 +145,7 @@
 
 <div id="upd">New version, tap to load</div>
 
-<script type="module" src="src/main.js?v=ade942c0"></script>
+<script type="module" src="src/main.js?v=0ab7915b"></script>
 <script>
 // Loads the new game after a deployment. tools/stamp.mjs writes the same hash
 // into the module URL above and into version.json. The page asks for

@@ -8,7 +8,8 @@
 // moving wisp is drawn as a stream: a run of overlapping discs along its path,
 // and a piece that leaves the board goes up as light (vanish).
 
-import { skinById, buildSkin, flatMap, DEFAULT_SKIN } from './skins.js?v=9236f985';
+import { artwork } from './artwork.js?v=284237ff';
+import { skinById, buildSkin, flatMap, DEFAULT_SKIN } from './skins.js?v=284237ff';
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -102,7 +103,7 @@ function hat(g, kind, R, behind) {
 }
 
 function paintSprite(kind, R, dpr) {
-  const S = R * 3.6, c = document.createElement('canvas');
+  const S = R * 3.6, c = artwork();
   c.width = c.height = Math.ceil(S * dpr);
   const g = c.getContext('2d'), p = WISP_PAL[kind];
   g.scale(dpr, dpr); g.translate(S / 2, S * 0.56);
@@ -138,7 +139,7 @@ function paintSprite(kind, R, dpr) {
 // Pigment settles at the edges of a charm. The stamped silhouette is unique
 // to its colour, so even an unlit board can be read without colour.
 function charm(kind, p) {
-  const c = document.createElement('canvas');
+  const c = artwork();
   c.width = c.height = 144;
   const g = c.getContext('2d');
   g.translate(72, 72); g.scale(1.4, 1.4);
@@ -193,7 +194,7 @@ export function createWisps(own = false) {
     pats = [];
     glows = pal.map((p) => {
       if (!p) return null;
-      const c = document.createElement('canvas'); c.width = c.height = 96;
+      const c = artwork(); c.width = c.height = 96;
       const g = c.getContext('2d'), gr = g.createRadialGradient(48, 48, 0, 48, 48, 48);
       gr.addColorStop(0, p.glow); gr.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gr; g.fillRect(0, 0, 96, 96);

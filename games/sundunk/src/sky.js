@@ -207,7 +207,7 @@ export function drawFallback(c, v, sun, P) {
 export function makeSky(canvas) {
   let gl = null;
   try { gl = canvas.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false }); } catch (e) { /* no WebGL */ }
-  if (!gl) return { ok: false, resize() {}, draw() {} };
+  if (!gl || gl.isContextLost()) return { ok: false, resize() {}, draw() {} };
   const sh = (type, src) => {
     const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
@@ -231,6 +231,7 @@ export function makeSky(canvas) {
 
   return {
     ok: true,
+    valid: () => !gl.isContextLost() && gl.isProgram(prog) && gl.isBuffer(buf),
     // The sky is soft, so it is drawn with fewer pixels than the screen has.
     resize(w, h, dpr) {
       q = Math.min(dpr, 1.5, Math.sqrt(1.5e6 / (w * h)));

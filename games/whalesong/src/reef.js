@@ -1,7 +1,7 @@
 // The two halves of a row are read from the shore towards the well.
 // Keep the stone sequence, not screen coordinates, so a colony can be
 // re-grown on a different shore when the phone turns.
-import { PAL } from './stones.js?v=3369926f';
+import { PAL } from './stones.js?v=a6b38d27';
 
 const { sin, cos, PI, min, max } = Math;
 const clamp = u => max(0, min(1, u));
@@ -312,6 +312,7 @@ export function createReef() {
           cv.width = Math.ceil(5*b.r*ratio); cv.height = Math.ceil(-b.top*ratio);
           const c = cv.getContext('2d'); c.scale(ratio,ratio); c.translate(-b.left,-b.top);
           paintScroll(c,b,2); b.sprite = cv;
+          cv.addEventListener('contextrestored', () => { b.sprite = null; });
         }
         g.drawImage(b.sprite,b.left,b.top,b.sprite.width/ratio,b.sprite.height/ratio);
       }
@@ -352,9 +353,11 @@ export function createReef() {
       return b && {x:side ? layout.W-b.x : b.x, y:layout.floor+b.y};
     },
     resize(L,dpr,title) {
-      layout=L; cover=title; visitor=null;
+      if (layout?.W !== L.W || layout?.floor !== L.floor || cover !== title) visitor=null;
+      layout=L; cover=title;
       // Limit the footprint of all sixteen tall strips on larger displays.
       ratio=min(dpr,1200/L.H);
+      // Rebuild sprites even at the same size, keeping history and growth times.
       rebuild();
     },
     restore(rows,lines) {

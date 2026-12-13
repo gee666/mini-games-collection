@@ -10,13 +10,15 @@
 // drawn over it in 2D, back to front: sky and scenery, the well, the stones,
 // the sea bed and kelp in front, the bubbles that hold the next stones.
 // Add ?debug to the URL for a few helpers on window.__dbg.
-import * as R from './rules.js?v=3369926f';
-import { COLS, ROWS, TOP, SHAPES, BOX, SONG_FULL } from './rules.js?v=3369926f';
-import { createStones, PAL, glowColor } from './stones.js?v=3369926f';
-import { createSea } from './sea.js?v=3369926f';
-import { createSound } from './audio.js?v=3369926f';
-import { gameStorage } from '../../../shared/storage.js?v=3369926f';
-import { soundPanel } from '../../../shared/sound-panel.js?v=3369926f';
+import { onGraphicsRestore } from '../../../shared/recovery.js?v=a6b38d27';
+import { gesture } from './gesture.js?v=a6b38d27';
+import * as R from './rules.js?v=a6b38d27';
+import { COLS, ROWS, TOP, SHAPES, BOX, SONG_FULL } from './rules.js?v=a6b38d27';
+import { createStones, PAL, glowColor } from './stones.js?v=a6b38d27';
+import { createSea } from './sea.js?v=a6b38d27';
+import { createSound } from './audio.js?v=a6b38d27';
+import { gameStorage } from '../../../shared/storage.js?v=a6b38d27';
+import { soundPanel } from '../../../shared/sound-panel.js?v=a6b38d27';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -66,23 +68,11 @@ function layout() {
   const cover = phase === 'title', land = width >= Math.max(520, height * 1.02);
   const wide = land && width > 740 && height > 540;
   document.body.classList.toggle('wide', wide);
-  const gap = clamp(width * .014, 3, 10);
-  const room = land ? width - height * .49 - 8 * gap : width - 7 * gap;
-  const key = Math.floor(clamp(Math.min(room / 6, height * (land ? .17 : .092)),44,76));
-  const bank = 3 * key + 2 * gap;
-  const side = land ? clamp((width - height * .49) * .24 - bank / 2, gap, 60) : (width - bank * 2 - gap) / 2;
-  const keyY = H - bottom - key - (land ? height * .092 : gap * 2);
-  const style = $('controls').style;
-  style.setProperty('--key', key + 'px'); style.setProperty('--gap', gap + 'px');
-  for (const id of ['port', 'starboard']) {
-    $(id).style.top = keyY + 'px';
-    $(id).style[id === 'port' ? 'left' : 'right'] = side + inset + 'px';
-  }
   const tray = clamp(height * .068, 46, 64);
   const header = land ? (wide ? height * .085 : 6) : 60 + tray;
-  const end = land ? H - bottom - (wide ? 42 : 4) : keyY - gap;
+  const end = land ? H - bottom - (wide ? 42 : 4) : H - bottom - 64;
   const cs = stones.resize(Math.min((end - top - header) / (ROWS + .86),
-    land ? (width - 2 * (side + bank + gap)) / 11.8 : width / 15.2), dpr);
+    land ? width / 23 : width / 14.2), dpr);
   const bw = cs * COLS, bh = cs * (ROWS - TOP), bx = (W - bw) / 2;
   const by = Math.round((top + header + end - bh + cs * (TOP - .76)) / 2);
   B = {x: bx, y: by, w: bw, h: bh, cs, land};
@@ -94,18 +84,24 @@ function layout() {
     isle: {x: W * (cover ? .86 : land ? .71 : .59), s: Math.min(W * .085, surf * (cover ? land ? .37 : .19 : .21), 80)},
   };
   const r = land ? clamp(height * .085, 22, 56) : tray * .435;
-  const lx = land ? inset + side + bank / 2 : inset + 52 + r;
+  const lx = land ? (inset + bx) / 2 : inset + 52 + r;
   const y = land ? top + height * .405 : top + 58 + tray / 2;
   const rx = W - lx - (land ? 0 : r * .2), small = r * .54;
   UI = {
     hold: {x: lx, y, r, cell:r * .43},
-    shell: {x: inset + side + bank - key / 2, y:keyY + key * .38, r:key * .36},
+    shell: land ? {x:lx, y:top + height * .72, r:clamp(r,22,38)}
+                : {x:W / 2, y:H - bottom - 31, r:24},
     next: [{x:rx, y, r, cell:r * .43},
       ...[-1,1].map(sign => ({x:land ? rx + sign * r * .65 : rx + r * 1.64,
         y:land ? y + r * 1.74 : y + sign * r * .57, r:small, cell:small * .44}))],
   };
   const hit = Math.max(r,22), extra = land ? 0 : 48;
   Object.assign($('hold').style, {left:lx-hit-extra+'px',top:y-hit+'px',width:2*hit+extra+'px',height:2*hit+'px'});
+  const shell = UI.shell;
+  Object.assign($('song').style, {
+    left: shell.x - shell.r + 'px', top: shell.y - shell.r + 'px',
+    width: shell.r * 2 + 'px', height: shell.r * 2 + 'px',
+  });
   sea.resize(L, dpr);
   paintWell();
   vis.x = S.piece ? S.piece.x : 0; vis.y = S.piece ? S.piece.y : 0;
@@ -170,6 +166,7 @@ function paintWell() {
   c.strokeStyle = 'rgba(165,228,236,.34)'; c.lineWidth = 1; c.stroke();
   c.strokeStyle = 'rgba(170,236,236,.3)'; c.lineWidth = Math.max(0.8, cs * 0.04);
   c.beginPath(); for (let x = -pw; x <= B.w + pw; x += 3) { const y = B.h + cs * 0.28 + Math.sin(x / cs * Math.PI) * cs * 0.09; if (x > -pw) c.lineTo(x, y); else c.moveTo(x, y); } c.stroke();
+  cv.addEventListener('contextrestored', requestRestore);
   wellSprite = cv; wellPad = { x: px, y: pt };
 }
 
@@ -180,7 +177,6 @@ function hud() {
   $('sub').textContent = 'Level ' + S.level + ' · ' + S.lines + (S.lines === 1 ? ' row' : ' rows');
   $('best').textContent = said || (best > 0 ? 'Best ' + fmt(best) : '');
   $('song').setAttribute('aria-label', 'Call the whale, ' + S.song + ' of ' + SONG_FULL);
-  $('song').textContent = S.song >= SONG_FULL ? 'Sing!' : S.song + '/' + SONG_FULL;
   $('best').classList.toggle('say', !!said);
 }
 function bump() { const e = $('score'); e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); setTimeout(() => e.classList.remove('bump'), 260); }
@@ -191,12 +187,17 @@ function note(text, sec = 3.2) {
   clearTimeout(noteTimer); noteTimer = setTimeout(() => { said = ''; hud(); }, sec * 1000);
 }
 // each way of playing is taught once, a line at a time, as the first stones fall
-let taught = store.get('seaTips', 0), stonesSeen = 0;
+let stonesSeen = 0;
 function teach() {
-  if (taught >= 2 || stonesSeen++ % 4) return;
-  note((document.body.classList.contains('keys') ?
-    ['↑ Turn · Space drop', 'C holds a stone'] : ['Drag to move', 'Tap Hold to swap'])[taught]);
-  store.set('seaTips', ++taught);
+  if (stonesSeen++ % 4) return;
+  const keys = document.body.classList.contains('keys');
+  const id = keys ? 'keyTips' : 'gestureTips';
+  const tips = keys ? ['↑ Turn · Space drop', 'C holds a stone']
+    : ['Tap to turn', 'Slide to move', 'Flick ↓ to drop', 'Flick ↑ to hold'];
+  const taught = store.get(id, 0);
+  if (taught >= tips.length) return;
+  note(tips[taught]);
+  store.set(id, taught + 1);
 }
 function save() { if (!S.over) store.set('save', { ...R.toJSON(S), reef: sea.reef.save() }); }
 
@@ -428,14 +429,13 @@ function update(dt) {
     if (off[i] >= 0) { if (vel[i] > 7) { off[i] = -0.0001; vel[i] = -vel[i] * 0.2; } else { off[i] = 0; vel[i] = 0; } }
   }
   if (S.piece) {
-    vis.x += (S.piece.x - vis.x) * Math.min(1, dt * 30); vis.y += (S.piece.y - vis.y) * Math.min(1, dt * 26);
+    vis.x += (S.piece.x - vis.x) * Math.min(1, dt * 46); vis.y += (S.piece.y - vis.y) * Math.min(1, dt * 26);
     vis.rot *= Math.exp(-dt * 24);
   }
   if (phase === 'pause' || phase === 'title' || panel.open) return;
   now += dt;
   for (let i = 0; i < timers.length; i++) if (timers[i].at <= now) { const fn = timers[i].fn; timers.splice(i--, 1); fn(); }
   if (phase === 'play' && S.piece) {
-    repeatPads(dt);
     if (held.dir) {
       held.next -= dt;
       while (held.next <= 0 && held.dir) { if (!shift(held.dir)) { held.next = ARR; break; } held.next += ARR; }
@@ -634,9 +634,10 @@ function draw() {
 }
 
 function frame(ms) {
-  const dt = Math.min(0.05, (ms - last) / 1000 || 0); last = ms;
-  update(dt); draw();
   requestAnimationFrame(frame);
+  const dt = clamp((ms - last) / 1000 || 0, 0, .05); last = ms;
+  if (document.hidden) return;
+  update(dt); draw();
 }
 
 // ------------------------------------------------------------- input
@@ -677,75 +678,44 @@ addEventListener('keyup', (e) => {
   else if (k === 'ArrowDown') soft = false;
 });
 
-// The water only moves stones. Turning, holding and dropping each have
-// their own target, so releasing a short drag never changes the shape.
+// One contact controls one stone. Never finish an old gesture on a newly
+// spawned piece, or interpret a cancelled touch as a rotation.
 let drag = null;
-const fingers = new Map();
-const actions = {
-  left: () => shift(-1), right: () => shift(1), sink,
-  turn: () => turn(1), song: sing, hold: keep, drop,
-};
-function release(id) {
-  const f = fingers.get(id);
-  if (!f) return;
-  $(f.name).classList.remove('pressed');
-  fingers.delete(id);
-}
 function releaseAll() {
-  held.dir = held.left = held.right = 0; soft = false; drag = null;
-  for (const id of fingers.keys()) release(id);
+  held.dir = held.left = held.right = 0;
+  soft = false;
+  drag = null;
 }
-function repeatPads(dt) {
-  for (const f of fingers.values()) {
-    if (S.piece !== f.piece) continue;
-    f.wait -= dt;
-    while (f.wait <= 0) {
-      if (!actions[f.name]()) { f.wait = .08; break; }
-      f.wait += f.name === 'sink' ? SOFT : .075;
-    }
-  }
-}
-for (const [name, action] of Object.entries(actions)) {
-  const button = $(name);
-  button.addEventListener('pointerdown', e => {
-    if (panel.open || phase !== 'play' || e.button !== 0) return;
-    e.preventDefault(); usesKeys(false);
-    button.setPointerCapture(e.pointerId);
-    const repeats = ['left','right','sink'].includes(name);
-    fingers.set(e.pointerId, {name, piece:S.piece, wait:repeats ? .23 : Infinity});
-    button.classList.add('pressed');
-    action();
-  });
-  for (const type of ['pointerup','pointercancel','lostpointercapture'])
-    button.addEventListener(type, e => release(e.pointerId));
-  button.addEventListener('click', e => { if (!e.detail && phase === 'play') action(); });
-}
+$('hold').onclick = () => { if (!panel.open) keep(); };
+$('song').onclick = () => { if (!panel.open) sing(); };
 canvas.addEventListener('pointerdown', e => {
-  if (panel.open || phase !== 'play' || drag || e.button !== 0) return;
+  if (panel.open || phase !== 'play' || drag || e.button !== 0 || !S.piece) return;
   usesKeys(false);
-  drag = {id:e.pointerId, x:e.clientX, y:e.clientY, piece:S.piece, axis:null};
+  sound.start();
+  const dir = B.land && e.clientX < W * .3 ? -1 : 1;
+  drag = {
+    id: e.pointerId, piece: S.piece,
+    sample: gesture(e, B.cs, {shift, sink, drop, keep, turn: () => turn(dir)}),
+  };
   canvas.setPointerCapture(e.pointerId);
   e.preventDefault();
 });
-canvas.addEventListener('pointermove', e => {
-  if (!drag || e.pointerId !== drag.id || phase !== 'play' || drag.piece !== S.piece) return;
-  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-  if (!drag.axis && Math.hypot(dx,dy) >= 9) drag.axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
-  const step = clamp(B.cs * .85, 18, 34);
-  if (drag.axis === 'x') {
-    const count = Math.round(dx / step);
-    for (let i = 0; i < Math.abs(count); i++) {
-      if (!shift(Math.sign(count))) { drag.x = e.clientX; break; }
-      drag.x += Math.sign(count) * step;
-    }
-  } else if (drag.axis === 'y') {
-    for (let i = 0; i < Math.floor(dy / step); i++) {
-      if (!sink()) break;
-      drag.y += step;
-    }
+function track(e) {
+  if (drag?.id !== e.pointerId) return;
+  const {piece, sample} = drag;
+  const end = e.type === 'pointerup';
+  if (end) drag = null;
+  if (phase !== 'play' || panel.open || piece !== S.piece) {
+    drag = null;
+    return;
   }
-});
-canvas.addEventListener('lostpointercapture', e => { if (drag?.id === e.pointerId) drag = null; });
+  sample(e, end);
+}
+canvas.addEventListener('pointermove', track);
+canvas.addEventListener('pointerup', track);
+for (const type of ['pointercancel', 'lostpointercapture']) {
+  canvas.addEventListener(type, e => { if (drag?.id === e.pointerId) drag = null; });
+}
 document.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('pointerdown', e => {
   if (e.target.closest('button')) document.activeElement?.blur();
@@ -775,7 +745,13 @@ addEventListener('pagehide', () => {
 });
 
 let resizeTimer = 0;
-addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(layout, 80); });
+const requestRestore = onGraphicsRestore(() => {
+  clearTimeout(resizeTimer);
+  releaseAll();
+  last = performance.now();
+  layout();
+});
+addEventListener('resize', () => { drag = null; clearTimeout(resizeTimer); resizeTimer = setTimeout(layout, 80); });
 
 // ------------------------------------------------------------- start
 const snapshot = store.get('save', null);

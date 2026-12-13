@@ -5,7 +5,7 @@
 // The two go through separate gains: `bg` for the drone and the sea, `fx` for
 // everything the game plays. setLevels() sets both; see shared/sound-panel.js.
 
-import { counterpoint } from '../../../shared/music.js?v=b8463963';
+import { counterpoint } from '../../../shared/music.js?v=6323fd27';
 
 const SCALE = [0, 2, 4, 7, 9]; // D major pentatonic
 const ROOT = 146.83;           // D3

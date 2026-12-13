@@ -6,7 +6,7 @@
 // Shapes are given as functions that trace a path. Sprites are painted once
 // into small canvases, in paces, with the origin at the foot of the thing.
 
-import { makeRng } from './rules.js?v=7cac4873';
+import { makeRng } from './rules.js?v=cc392606';
 
 export const TAU = Math.PI * 2;
 export const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
@@ -631,8 +631,9 @@ export function makeSprites(tex, seed = 1) {
 // --------------------------------------------------------------- far country
 // One band of distant hills, as wide as it is asked to be, that repeats. Hills
 // are arcs of big circles; near bands carry trees, a cottage, a tower.
-export function makeHills(tex, seed, W, H, layer) {
-  const cv = canvas(W, H), g = cv.getContext('2d'), rnd = makeRng(seed), P = new Painter(g, tex, rnd, W, H);
+export function makeHills(tex, seed, W, H, layer, cv = document.createElement('canvas')) {
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'), rnd = makeRng(seed), P = new Painter(g, tex, rnd, W, H);
   const base = [[93, 137, 167], [70, 137, 137], [86, 145, 112]][layer];
   const hills = [], n = 5 + layer * 2;
   for (let i = 0; i < n; i++) {

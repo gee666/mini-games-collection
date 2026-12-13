@@ -23,12 +23,13 @@
 //
 // Add ?debug to the URL for helpers on window.__dbg.
 
-import { gameStorage } from '../../../shared/storage.js?v=7cac4873';
-import { soundPanel } from '../../../shared/sound-panel.js?v=7cac4873';
-import { Game, autopilot, LW } from './rules.js?v=7cac4873';
-import { makeScene, hourAt } from './scene.js?v=7cac4873';
-import { Sound } from './audio.js?v=7cac4873';
-import { paintLocket } from './characters.js?v=7cac4873';
+import { onGraphicsRestore } from '../../../shared/recovery.js?v=cc392606';
+import { gameStorage } from '../../../shared/storage.js?v=cc392606';
+import { soundPanel } from '../../../shared/sound-panel.js?v=cc392606';
+import { Game, autopilot, LW } from './rules.js?v=cc392606';
+import { makeScene, hourAt } from './scene.js?v=cc392606';
+import { Sound } from './audio.js?v=cc392606';
+import { paintLocket } from './characters.js?v=cc392606';
 
 const $ = (id) => document.getElementById(id);
 const DAY = 140;    // seconds of running from one morning to the next
@@ -149,10 +150,11 @@ function lesson(dt) {
 
 // -------------------------------------------------------------------- frame
 function frame(now) {
+  // Queue first: a failed draw during context loss must not stop the loop.
   requestAnimationFrame(frame);
   const raw = (now - last) / 1000 || 0, dt = Math.max(0,Math.min(0.05, raw)); last = now;
   if (paused && !redraw) return;
-  redraw = false;
+  if (scene.contextLost()) return;
   if (!paused) lesson(dt);
   const step = paused ? 0 : dt*pace;
   time += step;
@@ -174,6 +176,7 @@ function frame(now) {
   if ((nightIn -= dt) <= 0) { nightIn = 0.5; sound.setNight(hour.night); }
 
   scene.draw(game, tod, time, step);
+  redraw = false; // A paused frame still needs repainting if draw threw.
   if (mode === 'play') showLuck();
 
   const sc = mode === 'title' ? 0 : mode === 'over' ? shownScore : game.score;
@@ -275,8 +278,15 @@ function setRunner(r, keep = true) {
   }
   for (const b of document.querySelectorAll('.who button')) { b.classList.toggle('sel', b.dataset.r === scene.runner); b.setAttribute('aria-pressed', b.dataset.r === scene.runner); }
 }
+function paintLockets() {
+  for (const b of document.querySelectorAll('.who button')) {
+    const portrait = b.firstChild;
+    portrait.width = portrait.width;
+    paintLocket(portrait, b.dataset.r === 'girl', scene.tex);
+  }
+}
+paintLockets();
 for (const b of document.querySelectorAll('.who button')) {
-  paintLocket(b.firstChild,b.dataset.r==='girl',scene.tex);
   b.addEventListener('click', (e) => { e.stopPropagation(); setRunner(b.dataset.r); });
 }
 setRunner(store.get('who', 'hare'), false);
@@ -324,6 +334,12 @@ addEventListener('resize', resize);
 addEventListener('orientationchange', () => setTimeout(resize, 200));
 
 resize();
+onGraphicsRestore(() => {
+  scene.rebuild(time);
+  paintLockets();
+  resize();
+  last = performance.now();
+}, scene.surfaces);
 game.reset(7, { calm: true });
 if (document.fonts && document.fonts.load) document.fonts.load('italic 600 40px "Cormorant Garamond"').catch(() => {});
 requestAnimationFrame((now) => { last = now; frame(now); });

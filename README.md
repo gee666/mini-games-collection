@@ -20,7 +20,9 @@ On touchscreens, drag to aim and release to shoot. The camera moves between eigh
 
 ### Color Lines
 
-Cleared lines leave a record in the forest. Look for the stag and the moths between its antlers.
+Cleared lines leave a record in the forest. Look for the stag and the moths between its antlers. When the board fills, the last pieces become lights around the stag. Watch the ending again or skip it to start a new board.
+
+On phones Undo sits near your right thumb. Open the palette to move it to the left.
 
 Lines, the old game of five in a row, played with wisps in a night forest. Tap a wisp, then an empty cell it can reach. Five or more of a kind in a row, column or diagonal leave the board. Each move that clears nothing grows three new wisps, and small buds show where they will come up and in which colour. The pale moon wisp fits any colour. The game ends when the board is full.
 
@@ -50,13 +52,11 @@ The old falling-block game on the floor of a night sea. Carved stones sink into 
 
 The whale is the part that is not in the old game. Cleared rows fill a shell of ten chambers, and four rows at once fill six of them. When the shell is full you can call the whale. It swims past behind the well, and its song shakes every stone straight down into the holes under it. Any rows that fill up that way are cleared too.
 
-Drag the board to move a stone, or tap Left and Right to move one column. Only the Turn button rotates it. Hold swaps the stone, Sink lowers it and Drop sends it to the bottom. On a keyboard the arrows move and turn, Space drops, C keeps, Z turns the other way, S calls the whale and P pauses. The well is saved after every stone.
+Tap to turn. Nudge sideways to move one column or keep dragging to move farther. Drag down to lower the stone, flick down to drop it or flick up to hold it. You can also tap the hold bubble or a full shell. On a keyboard the arrows move and turn, Space drops, C keeps, Z turns the other way, S calls the whale and P pauses. The well is saved after every stone.
 
 The water and sky are a fragment shader, and the colour of the water changes with each level. The rocks, standing stones and the island with its lighthouse are painted once per screen size. The kelp, jellyfish, fish, bubbles and the whale are drawn every frame. The cells of one piece are drawn joined as a single stone, and stay joined until a cleared row or the song parts them. The rules are in `games/whalesong/src/rules.js`, apart from all drawing. Add `?debug` to the URL for helpers on `window.__dbg`.
 
 ### Crocodile Run
-
-A procession draws itself in the sky. As you dive, the rowers dip their oars. The ibis gives way to a jackal on the next crossing.
 
 A runner like the little dinosaur Chrome shows when the internet is down, except it is a crocodile on the Nile and it has three floors to use. Tap the right half of the screen to jump, and hold it to jump higher. Hold the left half to dive into a pool, drop off a stone ledge or lie flat under a low ibis. On a keyboard it is Space or Up, and Down.
 
@@ -68,7 +68,7 @@ The Nile, the crocodile and its plover are drawn in black ink on white paper. Th
 
 ### Basketball
 
-An evening train carries a jazz trio through the skyline. A clean basket sends starlings across the sun.
+A clean basket sends starlings across the sun.
 
 One-button basketball on a rooftop. A tap throws the ball up and a little towards the open hoop. There is a hoop on each pole and they take turns. A ball that leaves the court on one side comes back in on the other, so a ball stuck under the hoop can go round for another try. A shot that touches neither rim nor board is worth 2, and each clean shot in a row is worth one more.
 
@@ -94,7 +94,7 @@ A runner with three lanes, after Subway Surfers. A hare runs three paths over a 
 
 Standing stones have to be gone round. Low walls and fallen trunks are jumped, dolmens are ducked under, and a brook crosses all three paths at once. A barrow is a long green mound that fills its path. One with a carved stone at the front has to be passed, and one that starts as a slope can be run up and along its back, where the bells are. Barrows also come in chains. The first has a slope, and from its back the next is a jump over a gap or a step across to the one alongside. Now and then every path is shut by a gate of dolmens, or of walls, and the only way on is under or over. Bumping into the side of a barrow costs nothing. Each golden bell is worth 10 points and each pace run is worth one.
 
-Four gifts lie on the paths. A four-leaf clover takes one knock for you. A wisp calls in the bells from all three paths for nine seconds. A dandelion seed carries the runner over everything for five seconds, along a ribbon of bells hung up there, and sets it down unharmed. A toadstool makes every jump higher for ten seconds, high enough to land on a barrow that has no slope.
+Four gifts lie on the paths. Look beneath dolmens, along the arc of a jump and at forks where you have to choose between two gifts. A four-leaf clover takes one knock for you. A wisp calls in the bells from all three paths for nine seconds. A dandelion seed carries the runner over everything for five seconds, along a ribbon of bells hung up there, and sets it down unharmed. A toadstool makes every jump higher for ten seconds, high enough to land on a barrow that has no slope.
 
 Nothing in the country is fixed. Every run gets a new seed, and from it come the course, the far hills and the land beside the paths, which is meadow, wood, moor or village in no set order. The first run puts one stone, one wall and one dolmen ahead. Watch for cranes in the brooks and fly with them when you catch a seed. Later runs start anywhere, with barrows and brooks from the first paces on. The day goes round while you run, from morning through dusk and night to dawn in 140 seconds. The hour is saved, so the next run starts where the last one ended. At night the cottage windows and the lanterns light up, the carvings on the stones glow and fireflies come out.
 
@@ -109,6 +109,7 @@ The hill is one formula. A point d paces ahead, x to the side and y above the gr
     shared/storage.js       saved data, kept apart for each game
     shared/sound-panel.js   the sound settings panel every game uses
     shared/music.js         counterpoint and audio visibility helpers
+    shared/recovery.js      repaint canvas and WebGL resources after app switching
     games/<id>/src/audio.js instruments, sequencing and game sounds
     games/<id>/index.html   one game, loads games/<id>/src/main.js
     manifest.webmanifest    makes the site installable

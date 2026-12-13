@@ -30,6 +30,8 @@ button:focus-visible {outline:3px solid #ffe08d;outline-offset:3px}
 #hud button {width:44px;height:44px;padding:0;display:grid;place-items:center;background:#122438e8;border:1px solid #edcd8f99;border-radius:50%;box-shadow:0 2px 6px #08152c55}
 #hud button:hover {background-color:#294457}
 #hud button:disabled {opacity:.55;cursor:default}
+#hud.thumb #undo {position:fixed;width:60px;height:60px;border-color:#ffda93;background:#142e42;box-shadow:inset 0 0 0 4px #142e42,inset 0 0 0 5px #ac95766b,0 3px 9px #08152c66}
+#hud.thumb #undo svg {width:30px;height:30px}
 #snd.off svg path {d:path("M11 4 5 9H2v6h3l6 5ZM16 9l6 6M16 15l6-6")}
 #hud:not(.on) #moves,#hud:not(.on) #stats {display:none}
 #stats {text-align:center;justify-content:space-evenly;border-radius:25px;background:#112337ed;border:1px solid #d3ae75b5;box-shadow:inset 0 0 0 3px #142738,inset 0 0 0 4px #93b7aa30,0 4px 14px #101a2b40}
@@ -66,9 +68,29 @@ button:focus-visible {outline:3px solid #ffe08d;outline-offset:3px}
 #crest {width:70em;overflow:visible}
 #breath {transform-origin:138px 141px;animation:breathe 4s ease-in-out infinite alternate}
 @keyframes breathe {to {transform:scaleY(1.055)}}
-#end {background:#091529ce;padding:0;z-index:4}
-#endText {font:normal clamp(40px,10em,74px)/1 Georgia,serif;margin:.4em 0}
-#endBest:empty {display:none}
+#end {inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);width:auto;height:auto;padding:0;z-index:4;--unit:min(1vw,.68dvh,7px)}
+#endArt {flex:1;width:100%;min-height:0}
+@media(max-aspect-ratio: 3/4) {
+  #end {padding:6dvh 0 8dvh}
+  #end #result {height:43%}
+}
+#result {width:100%;height:46%;min-height:218px;display:flex;align-items:center;justify-content:center;flex-direction:column;visibility:hidden}
+#result h2 {font-size:clamp(32px,11em,75px)}
+#endText {font:normal clamp(36px,10em,74px)/1 Georgia,serif;margin:.22em 0 .1em}
+#endBest {margin:0 0 .7em;color:#ffe3a4}
+#end .quiet {margin:6px 0 0}
+#end #skip {position:absolute;bottom:12px;right:12px}
+#end.done #result {visibility:visible;animation:dawn .65s both}
+#end.done #skip {display:none}
+@keyframes dawn {from {opacity:0}}
+@media(min-aspect-ratio: 11/10) {
+  #end {flex-direction:row;--unit:min(.64vw,1dvh,7px)}
+  #endArt {height:100%}
+  #result {width:46%;height:100%;padding-right:5%}
+}
+@media(max-height:550px) {#end {padding:0;--unit:min(.6vw,.85dvh)}}
+@media(max-height:360px) {#end #endBest {margin-bottom:.3em}}
+@media(prefers-reduced-motion:reduce) {#end.done #result {animation:none} #watch {display:none}}
 .float {position:fixed;pointer-events:none;transform:translate(-50%,-50%);animation:up 1.3s ease-out forwards;z-index:2}
 @keyframes up {15% {opacity:1} 100% {opacity:0;margin-top:-36px}}
 @media(max-height:530px){.panel {padding-bottom:4dvh;--unit:min(.8vw,.75dvh)}#crest{width:50em}.panel p{margin:.2em 0 .55em}.panel button.quiet{margin-top:7px}}
@@ -117,13 +139,18 @@ button:focus-visible {outline:3px solid #ffe08d;outline-offset:3px}
   <button id="fresh" class="quiet" hidden>New game</button>
 </div>
 <div id="end" class="panel">
-  <h2 id="endTitle">No room left</h2>
-  <p id="endText"></p><p id="endBest"></p>
-  <button id="replay">Play again</button>
+  <div id="endArt"></div>
+  <button class="quiet" id="skip">Skip</button>
+  <section id="result" aria-live="polite">
+    <h2 id="endTitle">Night falls</h2>
+    <p id="endText"></p><p id="endBest"></p>
+    <button id="replay">Play again</button>
+    <button class="quiet" id="watch">Watch again</button>
+  </section>
 </div>
 <div id="upd">New version, tap to load</div>
 
-<script type="module" src="src/main.js?v=9236f985"></script>
+<script type="module" src="src/main.js?v=284237ff"></script>
 <script>
 // Loads the new game after a deployment. tools/stamp.mjs writes the same hash
 // into the module URL above and into version.json. The page asks for

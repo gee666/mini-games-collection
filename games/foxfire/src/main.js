@@ -15,15 +15,18 @@
 // Everything is drawn on one 2D canvas, back to front: forest, the foxes
 // behind the board, the board, wisps, the foxes in front, leaves and lights.
 // Add ?debug to the URL for a few helpers on window.__dbg.
-import { N, KINDS, WILD, idx, col, row, findPath, reachable, findLines, lineKind, points, emptyCells } from './rules.js?v=9236f985';
-import { createForest } from './forest.js?v=9236f985';
-import { createFoxes, sheet } from './fox.js?v=9236f985';
-import { createWisps, smoothPath, PAL } from './wisps.js?v=9236f985';
-import { DEFAULT_SKIN, skinById } from './skins.js?v=9236f985';
-import { createChooser } from './chooser.js?v=9236f985';
-import { createSound } from './audio.js?v=9236f985';
-import { gameStorage } from '../../../shared/storage.js?v=9236f985';
-import { soundPanel } from '../../../shared/sound-panel.js?v=9236f985';
+import { artwork, watchArtwork } from './artwork.js?v=284237ff';
+import { onGraphicsRestore } from '../../../shared/recovery.js?v=284237ff';
+import { N, KINDS, WILD, idx, col, row, findPath, reachable, findLines, lineKind, points, emptyCells } from './rules.js?v=284237ff';
+import { createForest } from './forest.js?v=284237ff';
+import { nightfall } from './nightfall.js?v=284237ff';
+import { createFoxes, sheet } from './fox.js?v=284237ff';
+import { createWisps, smoothPath, PAL } from './wisps.js?v=284237ff';
+import { DEFAULT_SKIN, skinById } from './skins.js?v=284237ff';
+import { createChooser } from './chooser.js?v=284237ff';
+import { createSound } from './audio.js?v=284237ff';
+import { gameStorage } from '../../../shared/storage.js?v=284237ff';
+import { soundPanel } from '../../../shared/sound-panel.js?v=284237ff';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -49,7 +52,10 @@ let phase = 'title', sel = -1, selAt = 0, reach = null, hover = -1, hoverPath = 
 let now = 0, last = 0, movers = [], clearing = [], parts = [], rings = [], flashes = [], timers = [], links = [];
 // the score and the count of freed wisps as the picture has got to them
 let shownScore = 0, shownFreed = 0;
-let drag = null, record = false;
+let drag = null, record = false, ending = null;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const thumbMode = matchMedia('(any-pointer: coarse), (max-width: 650px), (max-height: 500px)');
+let undoLeft = store.get('undoLeft', false);
 const MELT = 0.8;
 const pointer = { x: 0, y: 0, on: false };
 const vis = Array.from({ length: N * N }, () => ({ ph: Math.random() * TAU, spin: Math.random(), blink: 0, blinkIn: 1 + Math.random() * 5, born: -9, jel: -9, amp: 0, shake: -9 }));
@@ -65,7 +71,8 @@ function place(id, left, top, width, height) {
   Object.assign($(id).style, {left:left+'px',top:top+'px',right:'auto',width:width+'px',height:typeof height==="number"?height+"px":height});
 }
 
-function layout() {
+function layout(restoring = false) {
+  const previous = B, sameScreen = W === innerWidth && H === innerHeight;
   W = innerWidth; H = innerHeight;
   dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(3.4e6 / (W * H)));
   canvas.width = Math.round(W*dpr); canvas.height = Math.round(H*dpr);
@@ -86,18 +93,32 @@ function layout() {
   const statsY=wide?top+Math.max(7,h*.32-statsH/2):y-statsH-10;
   place('stats',left+(wide?side:w)/2-statsW/2,statsY,statsW,statsH);
   const movesY=top+9+(stack?99:0);
-  place('moves',left+(wide?w-side/2-48:12),wide&&!stack?top+68:movesY,96,44);
+  const thumb = thumbMode.matches;
+  $('hud').classList.toggle('thumb',thumb);
+  const movesW = thumb ? 44 : 96;
+  place('moves',left+(wide?w-side/2-movesW/2:12),wide&&!stack?top+68:movesY,movesW,44);
+  if (thumb) place('undo',undoLeft ? left+16 : safe.right-76,safe.bottom-72,60,60);
+  else $('undo').removeAttribute('style');
   place('tools',safe.right-(wide&&!title?side/2+(stack?46.5:74):160),top+9,stack?93:148,stack?93:44);
-  const noteW=wide?Math.min(side-6,240):Math.min(330,w-12);
-  place('note',left+((wide?side:w)-noteW)/2,wide?statsY+statsH+5:y+s+7,noteW,"auto");
+  const reserve=thumb&&!wide ? 80 : 0;
+  const noteW=wide?Math.min(side-6,240):Math.min(330,w-12-reserve);
+  const noteX=wide ? (thumb&&undoLeft ? w-side/2 : side/2) : (w+(undoLeft?reserve:-reserve))/2;
+  place('note',left+noteX-noteW/2,wide?statsY+statsH+5:y+s+7,noteW,"auto");
   $('note').style.fontSize=wide&&side<150?'15px':'19px';
   const hz = title ? H*.78 : wide ? H*.735 : y+s+(H-y-s)*.34;
   const u = title ? Math.min(W*.21,H*.143) : wide ? Math.min(side*.44,H*.21) : Math.min((H-y-s)*.44,W*.23,148);
   const env = {w:W,h:H,dpr,hz,u,statsBottom:statsY+statsH,board:title?{x:0,y:0,s:hz}:B,wide:wide&&!title,title,stack};
-  forest.layout(env);
-  foxes.layout({...env,board:wide || title ? env.board : {...B,y:y+(H-y-s)*.25}});
-  wisps.layout(R,dpr);
+  forest.layout(env, restoring);
+  // Repositioning the foxes interrupts their walks. Leave them alone on resume.
+  if (!restoring || !sameScreen || previous.x !== x || previous.y !== y || previous.s !== s) {
+    foxes.layout({...env,board:wide || title ? env.board : {...B,y:y+(H-y-s)*.25}});
+  }
+  wisps.layout(R,dpr,restoring);
   paintBoard();
+  if (ending) {
+    ending.rect = $('endArt').getBoundingClientRect();
+    ending.still = false;
+  }
   hud();
 }
 
@@ -105,7 +126,7 @@ function layout() {
 function paintBoard() {
   const {s,cs,pad}=B;
   boardPad=s*.06;
-  boardSprite=document.createElement('canvas');
+  boardSprite=artwork();
   boardSprite.width=boardSprite.height=Math.ceil((s+boardPad*2)*dpr);
   const c=boardSprite.getContext('2d');
   c.scale(dpr,dpr); c.translate(boardPad,boardPad);
@@ -316,8 +337,7 @@ function land(m) {
   if (P.growClear) { startClear(P.growClear, t, null, 1); t += 0.32; }
   P.buds.forEach((b, i) => { b.born = now + t + i * 0.06; });
   if (P.over) {
-    after(t + 0.2, () => sound.over());
-    after(t + 1.5, () => $('end').classList.add('on'));
+    after(t + 0.2, () => startEnding(to));
     return;
   }
   after(t + 0.15, () => {
@@ -349,6 +369,31 @@ function celebrate(S, streak) {
   const color = S.L > 1 || str > 0.45 ? '#ffe9b0' : PAL[S.kinds[0]].light;
   floater(S.pts, S.L, mx, my - R, color, str);
   flashes.push({ x: mx, y: my, t: 0, dur: 1.1 + 1.1 * str, str, kinds: S.kinds, beams: S.beams, rot: Math.random() * TAU, spiral: S.L > 1 || S.n > 5 });
+}
+
+function startEnding(last) {
+  sound.over();
+  panel.close(); chooser.close();
+  $('hud').inert = true;
+  $('hud').style.visibility = 'hidden';
+  $('end').classList.remove('done');
+  $('end').classList.add('on');
+  ending = { last, history: forest.saveCrown().slice(-4), at: now, rect: $('endArt').getBoundingClientRect() };
+  if (reduced.matches) finishEnding();
+  else {
+    $('skip').focus({preventScroll:true});
+    const run = ending;
+    for (const [delay,kind] of [[2.65,run.history.at(-1)?.[0].kind ?? board[last]], [4.18,board[last]]]) {
+      after(delay, () => { if (ending === run && !run.done) sound.echo(kind); });
+    }
+  }
+}
+
+function finishEnding() {
+  ending.done = true;
+  ending.at = Math.min(ending.at, now - 5.2);
+  $('end').classList.add('done');
+  $('replay').focus({preventScroll:true});
 }
 
 function over() {
@@ -539,8 +584,18 @@ function draw() {
   const t = now, dt = Math.min(0.05, now - draw.prev || 0.016);
   draw.prev = now;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  forest.drawBack(g, t, PAL);
+  if (ending?.still && reduced.matches) return;
+  forest.drawBack(g, t, PAL, !ending);
   foxes.draw(g, t, true);
+  if (ending) {
+    ending.still = reduced.matches;
+    if (!ending.done && (ending.still || now-ending.at >= 5.2)) finishEnding();
+    foxes.draw(g,t,false); forest.drawFront(g,t,dt);
+    nightfall(g, reduced.matches ? 5.2 : now-ending.at, ending.rect, {
+      board, last:ending.last, history:ending.history, B, R, wisps, vis, slate:boardSprite, pad:boardPad, w:W, h:H
+    });
+    return;
+  }
 
   if (phase === 'title') {
     foxes.draw(g,t,false); forest.drawFront(g,t,dt); return;
@@ -703,10 +758,11 @@ function draw() {
 }
 
 function frame(ms) {
+  // A draw can throw while the browser is restoring a backing store.
+  requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0, (ms - last) / 1000));
   last = ms; now += dt;
   if (!frame.held) { update(dt); draw(); }
-  requestAnimationFrame(frame);
 }
 
 // ------------------------------------------------------------- input
@@ -755,6 +811,7 @@ function begin(fresh) {
   sound.start(); panel.close(); chooser.close();
   clearTimeout(noteTimer); $('note').classList.remove('on');
   $('title').classList.remove('on'); $('end').classList.remove('on'); $('hud').classList.add('on');
+  ending = null; $('hud').inert = false; $('hud').style.visibility = '';
   phase = 'idle'; armed=null;
   layout();
   if (fresh || !hasSave) newGame();
@@ -769,6 +826,8 @@ function begin(fresh) {
 $('begin').onclick = () => begin(false);
 $('fresh').onclick = () => begin(true);
 $('replay').onclick = () => begin(true);
+$('skip').onclick = finishEnding;
+$('watch').onclick = () => startEnding(ending.last);
 // starting over throws the board away, so it takes two taps
 let armed = null;
 $('again').onclick = () => {
@@ -791,7 +850,12 @@ const panel = soundPanel({
 
 // the balls: a few sets to choose from, kept for the next visit
 const chooser = createChooser({
-  button: $('look'), current: wisps.skin,
+  button: $('look'), current: wisps.skin, undoLeft,
+  onHand(left) {
+    undoLeft = left;
+    store.set('undoLeft', left);
+    layout();
+  },
   onPick(id) {
     store.set('skin', id);
     wisps.setSkin(id);
@@ -804,6 +868,11 @@ let resizeTimer = 0;
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(layout, 120); });
 
 // ------------------------------------------------------------- start
+watchArtwork(onGraphicsRestore(() => {
+  clearTimeout(resizeTimer);
+  chooser.invalidate();
+  layout(true);
+}));
 layout();
 const hasSave = load();
 if (hasSave) {

@@ -1,8 +1,8 @@
 // A quiet clearing before the run. Cache the painted hill, but keep
 // the grasses, butterfly and runner independent of the paper.
-import { Painter, TAU, paperOver, rgb, spiral } from './paint.js?v=7cac4873';
-import { makeRng } from './rules.js?v=7cac4873';
-import { portrait, butterfly, brushes } from './characters.js?v=7cac4873';
+import { Painter, TAU, paperOver, rgb, spiral } from './paint.js?v=cc392606';
+import { makeRng } from './rules.js?v=cc392606';
+import { portrait, butterfly, brushes } from './characters.js?v=cc392606';
 
 export function clearing(tex, sp) {
   const field=document.createElement('canvas'), hero=document.createElement('canvas');
@@ -157,10 +157,7 @@ export function clearing(tex, sp) {
     }
     ctx.restore();
     ctx.fillStyle='#29344f49';ctx.beginPath();ctx.ellipse(0,0,48,7,0,0,TAU);ctx.fill();
-    const n=hero.width;
-    h.setTransform(1,0,0,1,0,0);h.clearRect(0,0,n,n);
-    h.setTransform(n/210,0,0,n/210,n/2,n*.91);
-    portrait(h,girl,time);paperOver(h,tex,n,n,0,0,.7);
+    paintHero(time, girl);
     ctx.drawImage(hero,-105,-191.1-hop*20,210,210);
     if(age<2) for(let i=0;i<7;i++){
       ctx.save();
@@ -180,6 +177,14 @@ export function clearing(tex, sp) {
     }
     ctx.globalAlpha=1;
   }
+  function paintHero(time, girl) {
+    const n=hero.width;
+    h.setTransform(1,0,0,1,0,0);h.clearRect(0,0,n,n);
+    h.setTransform(n/210,0,0,n/210,n/2,n*.91);
+    portrait(h,girl,time);paperOver(h,tex,n,n,0,0,.7);
+  }
+  draw.surfaces = [field, hero];
+  draw.rebuild = (v, time, girl) => { prepare(v); paintHero(time, girl); };
   draw.hop = time => { hopAt=time; };
   return draw;
 }

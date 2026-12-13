@@ -2,12 +2,13 @@
 // Every basket buys a little more daylight.
 // Add ?debug to the URL for helpers on window.__dbg.
 
-import { gameStorage } from '../../../shared/storage.js?v=64cd249a';
-import { soundPanel } from '../../../shared/sound-panel.js?v=64cd249a';
-import { Game, R } from './game.js?v=64cd249a';
-import { makeSky, drawFallback } from './sky.js?v=64cd249a';
-import { drawScene, palette, wirePoint } from './scene.js?v=64cd249a';
-import { Sound } from './audio.js?v=64cd249a';
+import { onGraphicsRestore } from '../../../shared/recovery.js?v=37acf4b7';
+import { gameStorage } from '../../../shared/storage.js?v=37acf4b7';
+import { soundPanel } from '../../../shared/sound-panel.js?v=37acf4b7';
+import { Game, R } from './game.js?v=37acf4b7';
+import { makeSky, drawFallback } from './sky.js?v=37acf4b7';
+import { drawScene, palette, wirePoint } from './scene.js?v=37acf4b7';
+import { Sound } from './audio.js?v=37acf4b7';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -17,7 +18,8 @@ const store = gameStorage('sundunk');
 const game = new Game();
 game.best = store.get('best', 0);
 const sound = new Sound();
-const sky = makeSky($('sky'));
+const skyCanvas = $('sky');
+let sky = makeSky(skyCanvas);
 const cv = $('fx'), ctx = cv.getContext('2d');
 let titleFraming = 1;
 let paused = false, needsDraw = true;
@@ -35,7 +37,7 @@ const panel = soundPanel({
 const v = { W: 0, H: 0, S: 1, x0: 0, VW: 10, VH: 20, gy: 18, left: 0, right: 10, wireY: 2, sag: 0.9, dpr: 1 };
 const fx = { trail: [], parts: [], pops: [], birds: [], far: [], flash: 0, hot: 0, wave: { t: -9, side: 1 }, sun: { x: 5, y: 5, r: 1.3 } };
 function city() {
-  return { departure: -10, direction: -1, hop: -10, x: 0, basket: -10, side: 1, flocks: [] };
+  return { hop: -10, x: 0, basket: -10, side: 1, flocks: [] };
 }
 fx.city = city();
 let day = 0.41, time = 0, last = 0, shownScore = -1, tickIn = 0, dayIn = 0, overAt = 0;
@@ -55,7 +57,7 @@ function resize() {
   fx.trail.length = 0;
   cv.width = Math.round(W * v.dpr); cv.height = Math.round(H * v.dpr);
   cv.style.width = W + 'px'; cv.style.height = H + 'px';
-  sky.resize(W, H, devicePixelRatio || 1);
+  sky?.resize(W, H, devicePixelRatio || 1);
   const top = parseFloat(getComputedStyle($('hud')).top) || 0;
   game.top = (top + clamp(H * .08, 44, 68) + 3) / S;
   game.layout(v.VW, v.gy);
@@ -88,10 +90,6 @@ function handle(e) {
     case 'tap':
       district.hop = time;
       district.x = e.x / v.VW;
-      if (time - district.departure > 8) {
-        district.departure = time;
-        district.direction *= -1;
-      }
       sound.tap();
       for (let i = 0; i < 4; i++) spark(e.x + rnd(-0.3, 0.3), e.y + R * 0.8, rnd(-1.2, 1.2), rnd(1, 3), 0.35, 0.09, [255, 255, 255], 'dust');
       break;
@@ -241,13 +239,12 @@ function frame(now) {
   $('remaining').style.transform = 'scaleX(' + game.sun + ')';
   $('remaining').style.background = game.sun < .2 ? '#ff785a' : '#ffcf72';
 
-  fx.city.beat = sound.pulse ?? time * 2.5;
-  sky.draw(v, fx.sun, day, fx.flash, time, fx.city);
+  sky?.draw(v, fx.sun, day, fx.flash, time, fx.city);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, cv.width, cv.height);
   const k = v.S * v.dpr;
   ctx.setTransform(k, 0, 0, k, v.x0 * v.dpr, 0);
-  if (!sky.ok) drawFallback(ctx, v, fx.sun, P);
+  if (!sky?.ok) drawFallback(ctx, v, fx.sun, P);
   drawScene(ctx, v, game, fx, P, time);
 }
 
@@ -307,6 +304,24 @@ addEventListener('keydown', (e) => {
   if ($('title').classList.contains('on') || $('over').classList.contains('on')) begin(); else tap();
 });
 addEventListener('contextmenu', (e) => e.preventDefault());
+// A restored WebGL context no longer owns the old program or buffers.
+skyCanvas.addEventListener('webglcontextlost', () => {
+  sky = null;
+  needsDraw = true; // use the 2D sky, even behind the pause screen
+});
+onGraphicsRestore(() => {
+  last = performance.now();
+  if (!sky?.valid?.()) sky = makeSky(skyCanvas);
+  if (v.W !== innerWidth || v.H !== innerHeight || v.dpr !== Math.min(devicePixelRatio || 1, 2)) {
+    resize();
+  } else {
+    // Don't reset hoop geometry, net tension or ball position on resume.
+    cv.width = Math.round(v.W * v.dpr);
+    cv.height = Math.round(v.H * v.dpr);
+    sky.resize(v.W, v.H, devicePixelRatio || 1);
+    needsDraw = true;
+  }
+});
 addEventListener('resize', resize);
 addEventListener('orientationchange', () => setTimeout(resize, 200));
 

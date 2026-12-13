@@ -6,9 +6,8 @@
 // every shape is mixed from it, so the roof goes from afternoon to night with
 // the sky behind it.
 
-import { R, WALL, BOARD, RIM, NC, NR } from './game.js?v=64cd249a';
+import { R, WALL, BOARD, RIM, NC, NR } from './game.js?v=37acf4b7';
 
-import { express, reflectedLight } from './express.js?v=64cd249a';
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -51,11 +50,8 @@ export function drawScene(c, v, g, fx, P, t) {
   c.lineCap = 'round'; c.lineJoin = 'round';
   farLanterns(c, fx, P);
   for (const flock of fx.city.flocks) murmuration(c, v, P, fx.sun, flock, t - flock.t);
-  express(c, v, fx.city, t, css(mix(P.sil, P.roof, .15)), css(mix(P.sil, P.roof, .42)),
-    css(mix(P.roof, P.sun, .47)), css(mix([255, 204, 123], P.amb, .49)));
   props(c, v, P, t);
   roof(c, v, fx, P);
-  reflectedLight(c, v, fx.city, t);
   wire(c, v, fx, P, t);
   for (const h of g.hoops) hoopBack(c, g, h, P);
   if (g.lantern) lantern(c, g.lantern, P);

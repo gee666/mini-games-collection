@@ -4,7 +4,7 @@
 // The night goes through one gain (`bg`) and the game's own sounds through
 // another (`out`). setLevels() sets both; see shared/sound-panel.js.
 
-import { counterpoint, quietWhenHidden } from '../../../shared/music.js?v=9236f985';
+import { counterpoint, quietWhenHidden } from '../../../shared/music.js?v=284237ff';
 
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 const note = (i, base = 392) => base * Math.pow(2, SCALE[Math.max(0, Math.min(SCALE.length - 1, i))] / 12);
@@ -137,6 +137,8 @@ export function createSound() {
     },
     fox() { blip(330, 495, 0.18, 0.07); bell(note(4, 196), 0.15, 0.08, 1.2, 'triangle'); },
     undo() { blip(600, 330, 0.14, 0.09); },
+    // Answer the falling bells with the colours of the flower and the moth.
+    echo(kind) { bell(note(kind % 8), 0, .065, 2.2); bell(196, .08, .05, 1.9); },
     over() { score?.rest(); [7, 5, 4, 2, 0].forEach((n, i) => bell(note(n, 196), i * 0.2, 0.13, 1.6)); },
   };
 }

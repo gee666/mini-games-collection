@@ -11,7 +11,7 @@ self.addEventListener('install', event => event.waitUntil((async () => {
   const page = await (await cache.match('./')).text();
   const version = page.match(/src\/main\.js(\?v=[0-9a-f]+)/)?.[1] || '';
   const modules = ['src/main.js','src/art.js','src/night.js','src/tide.js','src/coast.js','src/lantern.js',
-    'src/games.js','shared/storage.js','shared/sound-panel.js','shared/music.js'];
+    'src/games.js','shared/storage.js','shared/sound-panel.js','shared/music.js','shared/recovery.js'];
   await cache.addAll(modules.map(file => file + version));
   await self.skipWaiting();
 })()));

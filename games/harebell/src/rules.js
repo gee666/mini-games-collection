@@ -41,6 +41,16 @@ export function makeRng(seed) {
   };
 }
 
+// Fisher-Yates keeps mirrored routes equally likely on every engine.
+function shuffled(values, rnd) {
+  const a = values.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
 export class Game {
   constructor() { this.best = 0; this.events = []; this.reset(1, { calm: true }); }
 
@@ -119,45 +129,145 @@ export class Game {
     if (z0 >= this.nextFair) {
       const first = this.nextFair < 200;
       const z = z0 + 10;
-      const kinds = first ? ['seed','seed','seed'] : ['wisp','seed','shroom'];
-      const offset = Math.floor(r()*3);
+      const kinds = first ? ['seed','seed','seed'] : shuffled(['wisp','seed','shroom'], r);
       for (const lane of [-1,0,1]) {
         this.line(lane,z-7,4);
-        this.gifts.push({kind:kinds[(lane+1+offset)%3],lane,z,y:.75,got:false,fair:true});
+        this.gifts.push({kind:kinds[lane+1],lane,z,y:.75,got:false,fair:true});
       }
       this.genZ = z + 18;
       this.nextFair = z + 390 + r()*125;
       this.sinceGift = 0;
       return;
     }
-    let pool = [['rows', 5], ['bells', 1]];
+    this.offers = [];
+    let pool = [['rows', 2.3], ['slalom', 1], ['fork', 1], ['echo', 1], ['bells', 1]];
     if (z0 > 140 * this.early) pool.push(['barrows', 2.2 + hard], ['chain', 2.4]);
     if (z0 > 320 * this.early) pool.push(['brook', 1]);
     pool = pool.filter(([k]) => k !== this.lastKind || k === 'rows');
     let pick = r() * pool.reduce((s, p) => s + p[1], 0), kind = pool[0][0];
     for (const [k, w] of pool) { if ((pick -= w) < 0) { kind = k; break; } }
     this.lastKind = kind;
-    if (kind === 'rows') {
+    if (kind === 'slalom' || kind === 'fork' || kind === 'echo') {
+      this.sequence(kind, hard);
+    } else if (kind === 'rows') {
       const n = 3 + ((r() * 4) | 0);
       for (let i = 0; i < n; i++) { this.row(this.genZ, hard, [-1, 0, 1], false); this.genZ += this.gap(this.genZ) * (1 - 0.12 * hard * r()); }
     } else if (kind === 'barrows') this.barrows(hard);
     else if (kind === 'chain') this.chain(hard);
     else if (kind === 'brook') {
-      this.put('brook', 0, z0, { len: BROOK });
-      this.arc(((r() * 3) | 0) - 1, z0 + BROOK / 2);
-      this.genZ += this.gap(z0) * 1.2;
-    } else { this.weave(z0, 10 + ((r() * 6) | 0)); this.genZ += 24; }
-    // now and then a gift, in the clear stretch after the segment
+      if (r() < .45) this.crossing();
+      else {
+        this.stream(z0, Math.floor(r() * 3) - 1);
+        this.genZ += this.gap(z0) * 1.2;
+      }
+    } else {
+      this.weave(z0, 10 + Math.floor(r() * 6));
+      this.genZ += 24;
+    }
     this.sinceGift += this.genZ - z0;
-    if (this.sinceGift > 205 && this.nextFair - this.genZ > 95 && r() < 0.65) {
+    if (this.sinceGift > 205 && this.nextFair - this.genZ > 95 && r() < .65) {
+      this.reward(z0);
       this.sinceGift = 0;
-      this.gifts.push({ kind: ['clover', 'wisp', 'seed', 'shroom'][(r() * 4) | 0], lane: ((r() * 3) | 0) - 1, z: this.genZ - 4, y: 0.75, got: false });
+    }
+  }
+
+  // Replace bells rather than hiding a gift behind them. A fork can offer
+  // two different gifts, but taking one closes the other path's offer.
+  reward(start) {
+    const r = this.rnd, kinds = shuffled(['clover', 'wisp', 'seed', 'shroom'], r);
+    const earliest = this.genZ - this.sinceGift + 165;
+    // Leave half a second to react to the next segment, even at top speed.
+    const latest = this.genZ - speedAt(this.genZ) * .5;
+    const options = this.offers.filter(([spot]) => spot.z >= earliest && spot.z <= latest);
+    const fork = options.find(group => group.length > 1);
+    let group = fork && r() < .6 ? fork : options[Math.floor(r() * options.length)];
+    if (!group || r() < .18) {
+      group = [{ lane: Math.floor(r() * 3) - 1, z: latest, y: .75 }];
+    }
+    for (const [i, spot] of group.entries()) {
+      this.gifts.push({ ...spot, kind: kinds[i], got: false, choice: group.length > 1 });
+      for (let j = this.coins.length - 1; j >= 0 && this.coins[j].z >= start - 6; j--) {
+        const c = this.coins[j];
+        if (c.lane === spot.lane && Math.abs(c.z - spot.z) < 1.35) this.coins.splice(j, 1);
+      }
+    }
+  }
+
+  trail(lane, z, type) {
+    if (type === 'wall') {
+      this.arc(lane, z);
+      return { lane, z, y: 1.95 };
+    }
+    const low = type === 'dolmen';
+    this.line(lane, z - 3, 5, 1.5, low ? .35 : .5);
+    // Keep the glow clear of the lintel.
+    return { lane, z: z + (low ? 1.5 : 0), y: low ? .48 : .75 };
+  }
+
+  stream(z, lane) {
+    this.put('brook', 0, z, { len: BROOK });
+    const offer = [this.trail(lane, z + BROOK / 2, 'wall')];
+    this.offers.push(offer);
+    return offer;
+  }
+
+  // A dry high road across the water, or a jump for the lower ribbon.
+  crossing() {
+    const [high, low] = shuffled([-1, 0, 1], this.rnd);
+    const z = this.genZ, mid = z + this.gap(z) * .8, end = mid + 6;
+    this.put('barrow', high, z, { ramp: true, len: end - z, v: 1 });
+    this.line(high, z + RAMP + 1, Math.floor((end - z - RAMP - 2) / 1.5), 1.5, BH + .5);
+    const offer = this.stream(mid - BROOK / 2, low);
+    offer.push({ lane: high, z: mid, y: BH + .75 });
+    this.genZ = end + this.gap(end) * .9;
+  }
+
+  // Compose a short phrase around a moving path. Slaloms leave it open;
+  // forks trade jump and duck between two lanes; echoes repeat a gate
+  // before reversing it. A brook can take the place of an interior beat.
+  sequence(kind, hard) {
+    const r = this.rnd, lanes = shuffled([-1, 0, 1], r);
+    const n = 3 + Math.floor(r() * 4);
+    const water = this.genZ > 320 * this.early && r() < .23 ? 1 + Math.floor(r() * (n - 2)) : -1;
+    let lane = lanes[0], dir = r() < .5 ? -1 : 1;
+    let action = r() < .5 ? 'wall' : 'dolmen';
+    for (let i = 0; i < n; i++) {
+      const z = this.genZ, opposite = action === 'wall' ? 'dolmen' : 'wall';
+      const others = lanes.filter(l => l !== lane);
+      if (i === water) {
+        this.stream(z, lane);
+      } else {
+        const types = [kind === 'slalom' ? null : action, kind === 'fork' ? opposite : action,
+          r() < .55 + .2 * hard ? 'stone' : null];
+        if (kind === 'slalom' && r() < .4) types[1] = 'stone';
+        if (kind === 'echo' && i % 2) types[1] = types[2] ? null : opposite;
+        // Shallow diagonals, with the marked path always on the beat.
+        const spread = kind === 'fork' && !i ? 0 : r() * .14 * speedAt(z);
+        const paths = [lane, ...others];
+        for (let j = 0; j < 3; j++) {
+          if (types[j]) this.put(types[j], paths[j], z + spread * j / 2, { v: Math.floor(r() * 3) });
+        }
+        if (r() < .58 || i === 0) {
+          const offer = [this.trail(lane, z, types[0])];
+          if (kind === 'fork' && i === 0) {
+            offer.push(this.trail(others[0], z, opposite));
+            for (const spot of offer) spot.z = z + 1.5;
+          }
+          this.offers.push(offer);
+        }
+      }
+      if (kind !== 'echo' || i % 2) action = opposite;
+      if (kind !== 'fork' || r() < .35) {
+        if (Math.abs(lane + dir) > 1) dir *= -1;
+        lane += dir;
+      }
+      this.genZ += this.gap(z) * (1 - .05 * hard * r());
     }
   }
 
   // one row across the given paths. With `soft`, nothing that has to be gone round.
   row(z, hard, lanes, soft) {
-    const r = this.rnd, order = lanes.slice().sort(() => r() - 0.5);
+    const r = this.rnd, order = shuffled(lanes, r);
     // a gate: every path is shut, and the only way through is under (or over)
     if (r() < 0.24) {
       const type = r() < 0.62 ? 'dolmen' : 'wall';
@@ -167,7 +277,7 @@ export class Game {
         this.put(stone ? 'stone' : type, lane, z, { v: (r() * 3) | 0 });
         if (!stone && through === null) through = lane;
       });
-      if (type === 'wall') this.arc(through, z); else this.line(through, z - 3, 5, 1.5, 0.35);
+      this.offers.push([this.trail(through, z, type)]);
       return;
     }
     const p = r(), want = p < 0.38 - 0.2 * hard ? 1 : p < 0.86 - 0.12 * hard ? 2 : 3;
@@ -185,28 +295,34 @@ export class Game {
       if (type !== 'stone' && open === null && r() < 0.5) open = { lane, type };
     }
     if (r() < 0.62 && open !== null) {
-      if (typeof open === 'number') this.line(open, z - 3, 5);
-      else if (open.type === 'wall') this.arc(open.lane, z);
-      else this.line(open.lane, z - 3, 5, 1.5, 0.35);
+      this.offers.push([this.trail(open.lane ?? open, z, open.type)]);
     }
   }
 
   barrows(hard) {
     const r = this.rnd, z0 = this.genZ, len = 13 + ((r() * 10) | 0);
-    const lanes = [-1, 0, 1].sort(() => r() - 0.5);
+    const lanes = shuffled([-1, 0, 1], r);
     const p = r(), n = p < 0.4 ? 1 : p < 0.82 - 0.1 * hard ? 2 : 3;
     // three abreast always has a ramp; otherwise a ramp is a present
     const ramps = n === 3 ? 1 + (r() < 0.3 ? 1 : 0) : r() < 0.6 ? 1 : 0;
     for (let i = 0; i < n; i++) {
       const ramp = i < ramps, off = n < 3 && i > 0 && r() < 0.4 ? 4 + ((r() * 4) | 0) : 0;
       this.put('barrow', lanes[i], z0 + off, { len: len - off, ramp, v: (r() * 3) | 0 });
-      if (ramp) this.line(lanes[i], z0 + RAMP + 1.5, Math.floor((len - RAMP - 3) / 1.5), 1.5, BH + 0.5);
+      if (ramp) {
+        this.line(lanes[i], z0 + RAMP + 1.5, Math.floor((len - RAMP - 3) / 1.5), 1.5, BH + 0.5);
+        this.offers.push([{ lane: lanes[i], z: z0 + len * .6, y: BH + .75 }]);
+      }
     }
     // the paths left open get low things only
     const free = lanes.slice(n);
     if (free.length) {
       for (let z = z0 + this.gap(z0) * 0.7; z < z0 + len - 3; z += this.gap(z)) this.row(z, hard, free, true);
       if (r() < 0.5) this.line(free[0], z0 + 1, 4);
+      // A choice between the ridge and the route beside it.
+      if (ramps) {
+        const ground = this.offers.find(group => free.includes(group[0].lane));
+        if (ground) ground.push({ lane: lanes[0], z: ground[0].z, y: BH + .75 });
+      }
     }
     this.genZ = z0 + len + this.gap(z0) * 0.9;
   }
@@ -215,11 +331,14 @@ export class Game {
   // back the next is reached by a jump over the gap or a step across to the side
   chain(hard) {
     const r = this.rnd, z0 = this.genZ, n = 2 + ((r() * 3) | 0);
-    let z = z0, lane = ((r() * 3) | 0) - 1;
+    // Keep one outside path clear of mounds for the whole chain.
+    const side = r() < .5 ? -1 : 1;
+    let z = z0, lane = r() < .5 ? 0 : side;
     for (let i = 0; i < n; i++) {
       const len = 9 + ((r() * 6) | 0), from = z + (i === 0 ? RAMP + 1 : 1);
       this.put('barrow', lane, z, { len, ramp: i === 0, v: (r() * 3) | 0 });
       this.line(lane, from, Math.max(1, Math.floor((z + len - from - 0.5) / 1.5)), 1.5, BH + 0.5);
+      if (!i) this.offers.push([{ lane, z: z + RAMP + 2, y: BH + .75 }]);
       if (i === n - 1) { z += len; break; }
       if (r() < 0.55) {
         const gap = Math.min(5, speedAt(z) * 0.3);
@@ -227,7 +346,7 @@ export class Game {
         z += len + gap;
       } else {
         z += len - 4;
-        lane = lane === 0 ? (r() < 0.5 ? -1 : 1) : 0;
+        lane = lane === 0 ? side : 0;
       }
     }
     // on the grass beside them, low things only
@@ -235,6 +354,8 @@ export class Game {
       const free = [-1, 0, 1].filter((l) => !this.barrowAt(l, q));
       if (free.length) this.row(q, hard, free, true);
     }
+    // A ground gift must not lead into a mound just past the row.
+    this.offers = this.offers.filter(([spot]) => spot.lane === -side || spot.y > BH + .5);
     this.genZ = z + this.gap(z) * 0.9;
   }
 
@@ -245,6 +366,7 @@ export class Game {
     for (let i = 0; i < n; i++) {
       if (i && i % 4 === 0) lane = Math.max(-1, Math.min(1, lane + (r() < 0.5 ? -1 : 1)));
       this.coin(lane, z0 + i * 1.6);
+      if (!this.calm && i % 4 === 2) this.offers.push([{ lane, z: z0 + i * 1.6, y: .75 }]);
     }
   }
 
@@ -421,7 +543,7 @@ export class Game {
     for (const g of this.gifts) {
       if (g.got || Math.abs(g.z - this.z) > 0.8 + this.speed * dt * 0.5 || Math.abs(g.lane * LW - this.x) > 0.7 || Math.abs(g.y - cy) > 1) continue;
       g.got = true;
-      if (g.fair) for (const other of this.gifts) {
+      if (g.fair || g.choice) for (const other of this.gifts) {
         if (other.z === g.z) other.got = true;
       }
       // A spare clover calls in the surrounding bells.

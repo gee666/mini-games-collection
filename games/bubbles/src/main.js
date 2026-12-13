@@ -1,12 +1,13 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { Painter, mk, PALETTE, paintClump, paintVine, paintBark, paintFloor, paintGrass, paintCradle, paintDash, paintSplat, paintGlow } from './paint.js?v=0c5db885';
-import { SKY_VS, SKY_FS, FLAT_VS, FLAT_FS, ORB_VS, ORB_FS, KNIT } from './shaders.js?v=0c5db885';
-import { makeYarn } from './yarn.js?v=0c5db885';
-import { makeFinale } from './finale.js?v=0c5db885';
-import { WORLDS } from './worlds.js?v=0c5db885';
-import { Sound } from './audio.js?v=0c5db885';
-import { gameStorage } from '../../../shared/storage.js?v=0c5db885';
-import { soundPanel } from '../../../shared/sound-panel.js?v=0c5db885';
+import { onGraphicsRestore } from '../../../shared/recovery.js?v=cffa62c2';
+import { Painter, getGrain, mk, PALETTE, paintClump, paintVine, paintBark, paintFloor, paintGrass, paintCradle, paintDash, paintSplat, paintGlow } from './paint.js?v=cffa62c2';
+import { SKY_VS, SKY_FS, FLAT_VS, FLAT_FS, ORB_VS, ORB_FS, KNIT } from './shaders.js?v=cffa62c2';
+import { makeYarn } from './yarn.js?v=cffa62c2';
+import { makeFinale } from './finale.js?v=cffa62c2';
+import { WORLDS } from './worlds.js?v=cffa62c2';
+import { Sound } from './audio.js?v=cffa62c2';
+import { gameStorage } from '../../../shared/storage.js?v=cffa62c2';
+import { soundPanel } from '../../../shared/sound-panel.js?v=cffa62c2';
 
 THREE.ColorManagement.enabled = false;
 
@@ -52,18 +53,40 @@ const backOut = (t) => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
 const $ = (id) => document.getElementById(id);
 
 // ------------------------------------------------------------- renderer
-const canvas = $('gl');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-renderer.setClearColor(0x0d0e14);
+function makeRenderer(canvas) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  renderer.setClearColor(0x0d0e14);
+  return renderer;
+}
+let canvas = $('gl'), renderer = makeRenderer(canvas);
+
+// Keep recipes, not a second bitmap copy. A stage can be half built or mid-turn.
+const paintings = new Map();
+let requestRestore;
+function paintedTexture(paint) {
+  const tex = new THREE.CanvasTexture(paint());
+  paintings.set(tex, paint);
+  // Layers built after registration aren't in the hook's initial watch list.
+  if (requestRestore) tex.image.addEventListener('contextrestored', requestRestore);
+  return tex;
+}
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(30, 1, 0.5, 600);
 let aspect = 1, DREF = 60, kx = 1;
 const viewShift = 0;
 
-const maskCv = mk(256, 256), maskCtx = maskCv.getContext('2d');
-maskCtx.fillStyle = '#000'; maskCtx.fillRect(0, 0, 256, 256);
-const maskTex = new THREE.CanvasTexture(maskCv);
+const maskTex = paintedTexture(() => {
+  const cv = mk(256, 256);
+  cv.getContext('2d').fillRect(0, 0, 256, 256);
+  return cv;
+});
+function darkenMask(color) {
+  const c = maskTex.image.getContext('2d');
+  c.fillStyle = color;
+  c.fillRect(0, 0, 256, 256);
+  maskTex.needsUpdate = true;
+}
 const U = {
   uTime: { value: 0 }, uMask: { value: maskTex }, uRes: { value: new THREE.Vector2(1, 1) }, uReveal: { value: 0 },
 };
@@ -73,10 +96,10 @@ function fitDist(fov) {
   return Math.max(NEED_H / 2 / t, NEED_W / 2 / (t * aspect));
 }
 
-const glowTex = new THREE.CanvasTexture(paintGlow(64));
+const glowTex = paintedTexture(() => paintGlow(64));
 // the aim dots get a wider bright core, so they stay clear when the picture is drawn at a low pixel ratio
-const dotTex = new THREE.CanvasTexture(paintGlow(64, 0.3));
-const splatTex = [1, 2, 3, 4].map((s) => new THREE.CanvasTexture(paintSplat(s)));
+const dotTex = paintedTexture(() => paintGlow(64, 0.3));
+const splatTex = [1, 2, 3, 4].map((s) => paintedTexture(() => paintSplat(s)));
 
 function geo(dx, dy, sx = 12, sy = 6) { const g = new THREE.PlaneGeometry(1, 1, sx, sy); g.translate(dx, dy, 0); return g; }
 const tiledGeos = {};
@@ -133,19 +156,22 @@ function mixSky(a, b, k) {
 
 // ---------------------------------------------------------------- stage
 // A Stage holds one world's scenery: painted layers, lights, little loops.
-const ringTex = (() => {
+const ringTex = paintedTexture(() => {
   const cv = mk(128, 128), c = cv.getContext('2d'), P = new Painter(c, 5);
   P.stroke(P.arc(64, 64, 52, 0, TAU, 40), 7, 'rgb(220,230,225)', { alpha: 0.7, dry: 0.6 });
-  return new THREE.CanvasTexture(cv);
-})();
+  return cv;
+});
 
 class Stage {
   constructor() { this.group = new THREE.Group(); this.layers = []; this.anims = []; this.fade = 1; this.group.visible = false; scene.add(this.group); }
 
   layer(o, paint) {
-    const cv = mk(o.cw, o.ch), c = cv.getContext('2d');
-    paint(new Painter(c, o.seed || 1), c, o.cw, o.ch);
-    const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
+    const tex = paintedTexture(() => {
+      const cv = mk(o.cw, o.ch), c = cv.getContext('2d');
+      paint(new Painter(c, o.seed || 1), c, o.cw, o.ch);
+      return cv;
+    });
+    tex.anisotropy = 4;
     if (o.tiles) tex.wrapS = THREE.MirroredRepeatWrapping;
     const m = new THREE.Mesh(o.tiles ? tiledGeo(o.anchor || 'bottom', o.tiles) : GEO[o.anchor || 'bottom'], flatMat(tex, o));
     m.userData.spec = o;
@@ -249,7 +275,10 @@ class Stage {
     this.group.traverse((m) => {
       if (!m.material) return;
       const t = m.material.map || (m.material.uniforms && m.material.uniforms.map.value);
-      if (t && t !== glowTex && t !== ringTex && !splatTex.includes(t)) t.dispose();
+      if (t && t !== glowTex && t !== ringTex && !splatTex.includes(t)) {
+        paintings.delete(t);
+        t.dispose();
+      }
       m.material.dispose();
     });
   }
@@ -303,8 +332,8 @@ function newOrb(color) {
 // ---------------------------------------------------------- board frame
 const frame = new THREE.Group(); scene.add(frame);
 const frameTinted = [];
-function frameMesh(cv, anchor, o, tiles = 1) {
-  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
+function frameMesh(paint, anchor, o, tiles = 1) {
+  const tex = paintedTexture(paint); tex.anisotropy = 4;
   let g = GEO[anchor];
   if (tiles > 1) {
     tex.wrapS = THREE.RepeatWrapping;
@@ -319,8 +348,8 @@ function frameMesh(cv, anchor, o, tiles = 1) {
 // each turned to face the camera, on two boughs that are proper 3D tubes.
 const clumps = [];
 {
-  const leafTex = [1, 2, 3, 4, 5, 6].map((s) => { const t = new THREE.CanvasTexture(paintClump(s)); t.anisotropy = 4; return t; });
-  const vineTex = [1, 2, 3, 4].map((s) => new THREE.CanvasTexture(paintVine(s)));
+  const leafTex = [1, 2, 3, 4, 5, 6].map((s) => { const t = paintedTexture(() => paintClump(s)); t.anisotropy = 4; return t; });
+  const vineTex = [1, 2, 3, 4].map((s) => paintedTexture(() => paintVine(s)));
   const rnd = (a, b) => a + Math.random() * (b - a);
   for (let i = 0; i < 170; i++) {
     const z = rnd(-3.4, 2.6), front = z > 0.35, size = rnd(1.9, 3.4);
@@ -339,7 +368,7 @@ const clumps = [];
 }
 const barkMats = [];
 function barkMat(along, rx, ry) {
-  const t = new THREE.CanvasTexture(paintBark(along)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
+  const t = paintedTexture(() => paintBark(along)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
   const mat = new THREE.MeshBasicMaterial({ map: t, depthTest: false, depthWrite: false });
   barkMats.push(mat); return mat;
 }
@@ -349,10 +378,10 @@ for (const [y, z, r, order] of [[2.5, -0.5, 0.22, 199.6], [3.1, -2.3, 0.17, 193.
   const bough = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, r, 8), barkMat(true, 14, 1));
   bough.renderOrder = order; frame.add(bough);
 }
-const grassF = frameMesh(paintGrass(), 'bottom', { sway: 0.22, speed: 1.2 }, 8);
+const grassF = frameMesh(paintGrass, 'bottom', { sway: 0.22, speed: 1.2 }, 8);
 grassF.scale.set(200, 4.7, 1); grassF.position.set(CX, GROUND - 3.3, 2.5); grassF.renderOrder = 400;
 const plain = (rgb) => { const cv = mk(4, 4), c = cv.getContext('2d'); c.fillStyle = rgb; c.fillRect(0, 0, 4, 4); return cv; };
-const earth = frameMesh(plain('rgb(8,14,13)'), 'top', {}); earth.scale.set(400, 60, 1); earth.position.set(CX, GROUND - 3.25, 2.5); earth.renderOrder = 400;
+const earth = frameMesh(() => plain('rgb(8,14,13)'), 'top', {}); earth.scale.set(400, 60, 1); earth.position.set(CX, GROUND - 3.25, 2.5); earth.renderOrder = 400;
 frameTinted.push(grassF, earth);
 for (const x of [-0.26, W + 0.26]) {
   const p = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.19, 20.5, 10), barkMat(false, 1, 7));
@@ -362,7 +391,7 @@ for (const x of [-0.26, W + 0.26]) {
 // thin strips so each one can be drawn between the scenery layers it sits among.
 const groundMats = [];
 {
-  const ft = new THREE.CanvasTexture(paintFloor()); ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.anisotropy = 8;
+  const ft = paintedTexture(paintFloor); ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.anisotropy = 8;
   for (let z = -18; z < 3; z++) {
     const g = new THREE.PlaneGeometry(400, 1); g.rotateX(-Math.PI / 2);
     const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { uv.setX(i, uv.getX(i) * 110); uv.setY(i, (z + 1 - uv.getY(i)) * 0.28); }
@@ -371,9 +400,9 @@ const groundMats = [];
     scene.add(s); groundMats.push(mat);
   }
 }
-const dash = frameMesh(paintDash(), 'center', { paint: 0 }); dash.scale.set(W, 0.5, 1); dash.position.set(CX, -(R + LOSE * RH) + 0.02, -0.05); dash.renderOrder = 202;
+const dash = frameMesh(paintDash, 'center', { paint: 0 }); dash.scale.set(W, 0.5, 1); dash.position.set(CX, -(R + LOSE * RH) + 0.02, -0.05); dash.renderOrder = 202;
 dash.material.uniforms.uOpacity.value = 0.45;
-const nest = frameMesh(paintCradle(), 'center', { paint: 0 }); nest.scale.set(2.7, 1.7, 1); nest.position.set(LAUNCH.x, LAUNCH.y - 0.62, 0.05); nest.renderOrder = 290;
+const nest = frameMesh(paintCradle, 'center', { paint: 0 }); nest.scale.set(2.7, 1.7, 1); nest.position.set(LAUNCH.x, LAUNCH.y - 0.62, 0.05); nest.renderOrder = 290;
 
 // aim dots, miss fireflies, paint particles
 function glowMesh(color, order) {
@@ -571,16 +600,20 @@ function updateAim() {
   aim.dx = Math.cos(a); aim.dy = Math.sin(a);
   aim.sim = G.state === 'play' ? simulate(aim.dx, aim.dy) : null;
 }
-canvas.addEventListener('pointermove', setPointer);
 let swallowTap = false;
-canvas.addEventListener('pointerdown', (e) => {
-  // a tap on the board while the sound panel is open only closes it
-  if (panel.open) { panel.close(); swallowTap = true; return; }
-  swallowTap = false;
-  setPointer(e); sound.start(); if (e.pointerType === 'mouse') { updateAim(); fire(); }
-});
-canvas.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse' && !swallowTap) { setPointer(e); updateAim(); fire(); } });
-canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+function bindCanvas() {
+  canvas.addEventListener('pointermove', setPointer);
+  canvas.addEventListener('pointerdown', (e) => {
+    // a tap on the board while the sound panel is open only closes it
+    if (panel.open) { panel.close(); swallowTap = true; return; }
+    swallowTap = false;
+    setPointer(e); sound.start(); if (e.pointerType === 'mouse') { updateAim(); fire(); }
+  });
+  canvas.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse' && !swallowTap) { setPointer(e); updateAim(); fire(); } });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('pointerdown', () => $('worlds').classList.remove('open'));
+  canvas.addEventListener('webglcontextlost', contextLost);
+}
 addEventListener('orientationchange', () => setTimeout(resize, 200));
 addEventListener('keydown', (e) => { if (e.key === 'm') panel.toggleAll(); });
 
@@ -629,7 +662,6 @@ function markWorld(i) {
   $('wbtn').style.background = worldBtns[i].style.background;
 }
 $('wbtn').onclick = () => $('worlds').classList.toggle('open');
-canvas.addEventListener('pointerdown', () => $('worlds').classList.remove('open'));
 async function pickWorld(i) {
   $('worlds').classList.remove('open');
   if (G.state === 'play') {
@@ -814,11 +846,11 @@ async function changeWorld(toI) {
     from.stage.setOff(clamp(k * 1.8, 0, 1), 1);
     const kin = clamp((k - 0.35) / 0.65, 0, 1);
     to.stage.setOff(1 - kin, -1); to.stage.fade = kin;
-    maskCtx.fillStyle = 'rgba(0,0,0,.06)'; maskCtx.fillRect(0, 0, 256, 256); maskTex.needsUpdate = true;
+    darkenMask('rgba(0,0,0,.06)');
     U.uReveal.value *= 0.95;
   }, true);
   skyU.uWarp.value = 0; mixSky(to.def, to.def, 0);
-  maskCtx.fillStyle = '#000'; maskCtx.fillRect(0, 0, 256, 256); maskTex.needsUpdate = true;
+  darkenMask('#000');
   from.stage.dispose();
   G.world = to; sound.setRoot(to.def.root);
   cam({ dolly: 1.1 }, 0.9);
@@ -1069,22 +1101,33 @@ function draw(t, rdt) {
   });
   yarn.build(); finale.build();
   for (const m of clumps) { m.quaternion.copy(camera.quaternion); if (m.userData.rot) m.rotateZ(m.userData.rot); }
-  renderer.render(scene, camera);
+  try {
+    renderer.render(scene, camera);
+  } catch (error) {
+    if (!renderer.getContext().isContextLost()) console.warn('Bubbles: retrying WebGL render', error);
+    cancelAnimationFrame(frameId);
+    retryRenderer();
+  }
 }
 
 // Phones get a lower pixel ratio, and anything that still runs slowly drops further.
 const PR_CAP = matchMedia("(pointer: coarse)").matches ? 1.5 : 2;
 let maxPR = PR_CAP, topPR = PR_CAP, slow = 0, fast = 0;
 const prDrops = {};
-function resize() {
-  const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, maxPR);
+function sizeRenderer(w, h) {
+  const pr = Math.min(devicePixelRatio || 1, maxPR);
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
+  U.uRes.value.set(w * pr, h * pr);
+}
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  sizeRenderer(w, h);
   aspect = w / h; DREF = fitDist(30);
   const hv = Math.max(NEED_H / 2, NEED_W / 2 / aspect);
   skyU.uZoom.value = hv / 9.65; kx = clamp(((hv * aspect) / HW) * 1.1, 0.5, 1);
   if (isPortrait() !== PORTRAIT && (G.state === 'title' || G.state === 'over')) { location.reload(); return; }
   if (G.world && G.state !== 'busy') mixSky(G.world.def, G.world.def, 0);
-  U.uRes.value.set(w * pr, h * pr); skyU.uAspect.value = aspect;
+  skyU.uAspect.value = aspect;
   if (G.world) G.world.stage.replace();
   if (G.pending) G.pending.stage.replace();
 }
@@ -1099,9 +1142,91 @@ addEventListener('resize', resize);
   setInterval(() => { $('grain').style.backgroundPosition = `${(Math.random() * 220) | 0}px ${(Math.random() * 220) | 0}px`; }, 125);
 }
 
+// Dispose only GPU allocations. Three re-creates programs, buffers and VAOs
+// from the same materials, uniforms and arrays, including yarn and the finale.
+function releaseGraphics() {
+  const geometries = new Set(), materials = new Set();
+  scene.traverse(({ geometry, material }) => {
+    if (geometry) geometries.add(geometry);
+    if (material) materials.add(material);
+  });
+  for (const geometry of geometries) geometry.dispose();
+  for (const material of materials) material.dispose();
+  for (const texture of paintings.keys()) texture.dispose();
+}
+
+let frameId = 0, retry = 0;
+function contextLost() {
+  cancelAnimationFrame(frameId);
+  retryRenderer();
+  // Detach the old renderer's resource listeners before Three resets its caches.
+  releaseGraphics();
+}
+
+function retryRenderer() {
+  if (retry) return;
+  // Prefer native restoration. If it never arrives, try a fresh surface
+  // without abandoning this one until a new context is available.
+  retry = setTimeout(() => {
+    retry = 0;
+    if (document.hidden) return;
+    const next = canvas.cloneNode(false);
+    let replacement;
+    try {
+      replacement = makeRenderer(next);
+    } catch {
+      retryRenderer();
+      return;
+    }
+    releaseGraphics();
+    renderer.dispose();
+    canvas.removeEventListener('webglcontextlost', contextLost);
+    canvas.replaceWith(next);
+    canvas = next;
+    renderer = replacement;
+    bindCanvas();
+    requestRestore();
+  }, 3000);
+}
+
+function restoreGraphics() {
+  cancelAnimationFrame(frameId);
+  if (renderer.getContext().isContextLost()) {
+    retryRenderer();
+    return;
+  }
+  clearTimeout(retry);
+  retry = 0;
+  try {
+    getGrain(true);
+    for (const [texture, paint] of paintings) {
+      texture.image = paint();
+      texture.needsUpdate = true;
+    }
+    // Also handle a silent wipe, where Three saw no context event.
+    releaseGraphics();
+    renderer.resetState();
+    renderer.setClearColor(0x0d0e14);
+    sizeRenderer(innerWidth, innerHeight);
+    // Present the last pose now, without stepping the simulation twice.
+    renderer.render(scene, camera);
+  } catch (error) {
+    console.warn('Bubbles: graphics restore failed', error);
+    retryRenderer();
+  } finally {
+    lastT = performance.now();
+    frameId = requestAnimationFrame(tick);
+  }
+}
+
 let lastT = performance.now(), time = 0;
 function tick(now) {
-  const rdt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  if (renderer.getContext().isContextLost()) {
+    retryRenderer();
+    return;
+  }
+  frameId = requestAnimationFrame(tick);
+  const rdt = clamp((now - lastT) / 1000, 0, 0.05); lastT = now;
   const dt = rdt * G.timeScale; time += rdt;
   U.uTime.value = time;
   // A phone left untouched may hold the page to 30 frames a second or fewer by
@@ -1123,7 +1248,6 @@ function tick(now) {
   updateAim();
   if (G.world) G.world.stage.update(time, rdt);
   draw(time, rdt);
-  requestAnimationFrame(tick);
 }
 
 // ----------------------------------------------------------------- boot
@@ -1139,13 +1263,17 @@ Object.assign(rig, homeView(), { dolly: 1.5, yaw: 0.9, pitch: -0.25, fov: 44 });
 cam({ dolly: 1.25, yaw: 0.35, pitch: -0.12, fov: 40, ty: CY + viewShift - 5 }, 0.5);
 setScore(0);
 G.pending = makeWorld(1);
-requestAnimationFrame(tick);
+bindCanvas();
+requestRestore = onGraphicsRestore(restoreGraphics, () => [
+  getGrain(), ...Array.from(paintings.keys(), (texture) => texture.image),
+]);
+frameId = requestAnimationFrame(tick);
 if (location.search.includes('debug')) {
   window.__G = G;
   window.__dbg = {
     fire(a) { aim.dx = Math.cos(a); aim.dy = Math.sin(a); aim.sim = simulate(aim.dx, aim.dy); return fire(); },
     async turn() { G.state = 'busy'; await changeWorld((G.world.i + 1) % WORLDS.length); cam(null, 2); G.state = 'play'; },
     analyze, simulate, cam, rig, goal, aim, dots, pointer, finish, descend, newSeat, yarn, finale,
-    jump(i) { G.world.stage.dispose(); const w = makeWorld(i); while (!w.done) stepWorld(w, 50); w.stage.group.visible = true; G.world = w; mixSky(w.def, w.def, 0); cam(null, 5); G.pending = null; },
+    jump(i) { G.pending?.stage.dispose(); G.world.stage.dispose(); const w = makeWorld(i); while (!w.done) stepWorld(w, 50); w.stage.group.visible = true; G.world = w; mixSky(w.def, w.def, 0); cam(null, 5); G.pending = null; },
   };
 }

@@ -128,6 +128,7 @@ export function stoneSprite(rank, size, dpr) {
 
 // one soft round light per colour, drawn with 'lighter' wherever something glows
 const glows = new Map();
+export function clearGlows() { glows.clear(); }
 export function glowSprite(rgb) {
   const key = rgb.join(',');
   let cv = glows.get(key);
@@ -136,6 +137,7 @@ export function glowSprite(rgb) {
   const g = cv.getContext('2d'), gr = g.createRadialGradient(48, 48, 0, 48, 48, 48);
   gr.addColorStop(0, `rgba(${key},.9)`); gr.addColorStop(0.18, `rgba(${key},.5)`); gr.addColorStop(0.5, `rgba(${key},.13)`); gr.addColorStop(1, `rgba(${key},0)`);
   g.fillStyle = gr; g.fillRect(0, 0, 96, 96);
+  cv.addEventListener('contextrestored', () => glows.delete(key));
   glows.set(key, cv);
   return cv;
 }

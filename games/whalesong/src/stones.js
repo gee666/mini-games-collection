@@ -3,7 +3,7 @@
 // as one stone carrying one knot. A cell is painted once for every way it can
 // be joined to its neighbours and kept as a small picture, so a full well
 // costs a couple of hundred drawImage calls a frame.
-import { SHAPES, BOX } from './rules.js?v=3369926f';
+import { SHAPES, BOX } from './rules.js?v=a6b38d27';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -92,6 +92,17 @@ export function createStones() {
   let cs = 0, dpr = 1, dev = 0, cache = new Map(), glows = new Map();
   const BLEED = 1;
 
+  function sprite(map, paint, k, mask) {
+    const key = k * 16 + mask;
+    let cv = map.get(key);
+    if (!cv) {
+      cv = paint(k, mask);
+      map.set(key, cv);
+      cv.addEventListener('contextrestored', () => map.delete(key));
+    }
+    return cv;
+  }
+
   function body(k, mask) {
     const c = PAL[k], size = dev + BLEED * 2, cv = document.createElement('canvas');
     cv.width = cv.height = size;
@@ -145,14 +156,12 @@ export function createStones() {
       return cs;
     },
     draw(g, k, mask, x, y, scale = 1) {
-      let s = cache.get(k * 16 + mask);
-      if (!s) cache.set(k * 16 + mask, (s = body(k, mask)));
+      const s = sprite(cache, body, k, mask);
       const b = BLEED / dpr * scale, w = (dev + BLEED * 2) / dpr * scale;
       g.drawImage(s, x - b, y - b, w, w);
     },
     glow(g, k, mask, x, y, scale = 1) {
-      let s = glows.get(k * 16 + mask);
-      if (!s) glows.set(k * 16 + mask, (s = glow(k, mask)));
+      const s = sprite(glows, glow, k, mask);
       const w = s.width / dpr * scale;
       g.drawImage(s, x + cs * scale / 2 - w / 2, y + cs * scale / 2 - w / 2, w, w);
     },

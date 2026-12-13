@@ -4,7 +4,7 @@
 // The drone and wind go through one gain (`bg`), the game's own sounds through
 // another (`fx`). setLevels() sets both; see shared/sound-panel.js.
 
-import { counterpoint, quietWhenHidden } from '../../../shared/music.js?v=0c5db885';
+import { counterpoint, quietWhenHidden } from '../../../shared/music.js?v=cffa62c2';
 
 const SCALE = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24, 27, 29, 31];
 

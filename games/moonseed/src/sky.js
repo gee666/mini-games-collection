@@ -75,22 +75,27 @@ void main(){
   gl_FragColor = vec4(col, 1.);
 }`;
 
-export function makeSky(canvas) {
+export function skyContext(canvas) {
   let gl = null;
   try { gl = canvas.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power' }); } catch (e) { /* no WebGL */ }
-  if (!gl) return null;
-  const sh = (type, src) => {
+  return gl;
+}
+
+export function makeSky(gl) {
+  if (!gl || gl.isContextLost()) return null;
+  const canvas = gl.canvas;
+  const prog = gl.createProgram();
+  const attach = (type, src) => {
     const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    gl.attachShader(prog, s);
+    gl.deleteShader(s); // released with the program
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-    return s;
   };
-  let prog;
   try {
-    prog = gl.createProgram();
-    gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG));
+    attach(gl.VERTEX_SHADER, VERT); attach(gl.FRAGMENT_SHADER, FRAG);
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-  } catch (e) { console.warn('sky shader', e); return null; }
+  } catch (e) { gl.deleteProgram(prog); console.warn('sky shader', e); return null; }
   gl.useProgram(prog);
   const buf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -101,6 +106,11 @@ export function makeSky(canvas) {
   for (const n of ['uRes', 'uT', 'uHor', 'uShore', 'uMoon', 'uAur', 'uLit', 'uFlash']) U[n] = gl.getUniformLocation(prog, n);
 
   return {
+    dispose() {
+      gl.useProgram(null);
+      gl.deleteProgram(prog);
+      gl.deleteBuffer(buf);
+    },
     // w and h in CSS pixels; the picture is soft, so it is drawn at a reduced size on big screens
     resize(w, h) {
       const k = Math.min(1, Math.sqrt(420000 / Math.max(1, w * h)));

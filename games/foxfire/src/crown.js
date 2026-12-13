@@ -1,6 +1,6 @@
 // The hart carries four seasons of moths. Keep the lines, not screen positions:
 // even a flight in progress can turn with the phone.
-import { col, row, N, WILD } from './rules.js?v=9236f985';
+import { col, row, N, WILD } from './rules.js?v=284237ff';
 
 const { sin, cos, PI } = Math, tau = 2 * PI;
 const mix = (a,b,u) => a+(b-a)*u;
@@ -24,7 +24,7 @@ const ivory='#fff8d4', amber='#fed688', jade='#499793', blue='#123549';
 // Points in the coordinate system of the skull, from old wood to new.
 const tines=[[-100,-52],[-58,-57],[-25,-66],[11,-54]];
 
-function hart(g,t,bow,flowers,pal,breath) {
+export function hart(g,t,bow,flowers,pal,breath) {
   const milk='#ddf6df', shade='#80cabb';
   g.lineJoin='round'; g.lineCap='round';
   // The far legs disappear into the blue of the hill.
@@ -77,7 +77,7 @@ function hart(g,t,bow,flowers,pal,breath) {
   g.restore();
 }
 
-function moth(g,x,y,s,t,p,tilt) {
+export function moth(g,x,y,s,t,p,tilt) {
   g.save(); g.translate(x,y);g.rotate(tilt);g.scale(s,s);
   ink(g,'M0 -5Q1 -13 6 -14M0 -5Q-1 -13 -6 -14',ivory,.8);
   for(const side of [-1,1]) {
@@ -93,7 +93,7 @@ function moth(g,x,y,s,t,p,tilt) {
 
 // The long axis of each loop is parallel to its line. Short and long clears
 // leave different numbers of seed pearls along the two strands of silk.
-function silk(g,point,u,p,size,count) {
+export function silk(g,point,u,p,size,count) {
   g.save();g.globalCompositeOperation='lighter';
   for(const side of [-1,1]) {
     g.beginPath();

@@ -1,0 +1,46 @@
+// node --test games/whalesong/test/gesture.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { gesture } from '../src/gesture.js';
+
+function play(points, cell = 24, blocked = false) {
+  const calls = [];
+  const sample = gesture({clientX:0, clientY:0, timeStamp:0}, cell, {
+    shift(dx) { calls.push(dx); return !blocked; },
+    sink() { calls.push('sink'); return true; },
+    turn() { calls.push('turn'); },
+    keep() { calls.push('hold'); },
+    drop() { calls.push('drop'); },
+  });
+  points.forEach(([clientX,clientY,timeStamp],i) => sample({clientX,clientY,timeStamp},i===points.length-1));
+  return calls;
+}
+
+test('only a short, still touch turns a piece', () => {
+  assert.deepEqual(play([[2,3,35],[0,1,140]]), ['turn']);
+  assert.deepEqual(play([[0,0,450]]), []);
+  assert.deepEqual(play([[6,2,25],[0,0,90]]), []);
+});
+
+test('a small swipe shifts exactly once, including down/up with no move event', () => {
+  for (const cell of [12,22,29,43]) for (const dir of [-1,1]) {
+    for (const distance of [7,9,14,21,31]) {
+      assert.deepEqual(play([[dir*distance,3,95]],cell), [dir]);
+    }
+    assert.deepEqual(play([[dir*8,1,60],[dir*11,3,76],[0,1,95]],cell), [dir]);
+    assert.deepEqual(play([[dir*10,1,40],[0,0,95]],cell,true), [dir]);
+  }
+});
+
+test('continuous slides tolerate jitter and allow reversing, including at walls', () => {
+  assert.deepEqual(play([[8,0,30],[35,1,85],[32,3,99],[37,2,120],[17,0,175]]), [1,1,-1]);
+  assert.deepEqual(play([[-120,0,80],[-97,1,150]],24,true), [-1,1]);
+  assert.deepEqual(play([[10,0,30],[15,90,90]]), [1]);
+});
+
+test('vertical flicks are distinct from slow sinking', () => {
+  assert.deepEqual(play([[3,-60,90]]), ['hold']);
+  assert.deepEqual(play([[1,23,37],[3,54,100]]), ['drop']);
+  assert.deepEqual(play([[1,25,300],[1,54,700]]), ['sink','sink']);
+  assert.deepEqual(play([[2,13,70],[0,1,110]]), []);
+});

@@ -10,12 +10,13 @@
 //
 // world.js has the rules and the layout, draw.js the picture, audio.js the
 // sound. Add ?debug to the URL for helpers on window.__dbg.
-import { createWorld, SURF } from './world.js?v=ade942c0';
-import { createPainter } from './draw.js?v=ade942c0';
-import { createSound } from './audio.js?v=ade942c0';
-import { DAY_SECONDS } from './palette.js?v=ade942c0';
-import { gameStorage } from '../../../shared/storage.js?v=ade942c0';
-import { soundPanel } from '../../../shared/sound-panel.js?v=ade942c0';
+import { onGraphicsRestore } from '../../../shared/recovery.js?v=0ab7915b';
+import { createWorld, SURF } from './world.js?v=0ab7915b';
+import { createPainter } from './draw.js?v=0ab7915b';
+import { createSound } from './audio.js?v=0ab7915b';
+import { DAY_SECONDS } from './palette.js?v=0ab7915b';
+import { gameStorage } from '../../../shared/storage.js?v=0ab7915b';
+import { soundPanel } from '../../../shared/sound-panel.js?v=0ab7915b';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -218,7 +219,7 @@ let bubT = 0, titleTime = 0;
 function frame(ms) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0, (ms - last) / 1000)); last = ms;
-  if (frame.held) return;
+  if (frame.held || document.hidden) return;
   if (phase !== 'paused' && phase !== 'title') clock += dt;
   if (phase === 'play' || phase === 'dying' || phase === 'over') {
     acc += dt;
@@ -242,6 +243,11 @@ function frame(ms) {
   painter.render(world, { t: clock + titleTime, dt: phase === 'paused' ? 0 : dt, p, hint: phase === 'play' && touchUsed ? { a: hintA, up: held.right.size > 0, down: held.left.size > 0 } : null });
 }
 
+onGraphicsRestore(() => {
+  last = performance.now();
+  clearHeld();
+  layout();
+});
 let resizeTimer = 0;
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(layout, 100); });
 

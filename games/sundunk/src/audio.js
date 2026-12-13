@@ -116,13 +116,6 @@ export class Sound {
     while (this.stepAt < c.currentTime + 0.25) { this.playStep(this.stepNo++, this.stepAt); this.stepAt += BEAT; }
   }
 
-  // Fractional eighth notes for the shadow players. stepAt is the next
-  // unscheduled note, not the one currently coming out of the speakers.
-  get pulse() {
-    if (this.music && this.timer && this.ctx.state === 'running')
-      return this.stepNo + (this.ctx.currentTime - this.stepAt) / BEAT;
-  }
-
   playStep(no, t) {
     if (!this.music) return;
     const s = no % 8, bar = Math.floor(no / 8) % 4, chord = CHORDS[bar];

@@ -1,7 +1,7 @@
-import { shore, water } from './coast.js?v=c042d142';
-import { lanternFish } from './lantern.js?v=c042d142';
-import { soundPanel } from '../shared/sound-panel.js?v=c042d142';
-import { counterpoint, quietWhenHidden } from '../shared/music.js?v=c042d142';
+import { shore, water } from './coast.js?v=87740646';
+import { lanternFish } from './lantern.js?v=87740646';
+import { soundPanel } from '../shared/sound-panel.js?v=87740646';
+import { counterpoint, quietWhenHidden } from '../shared/music.js?v=87740646';
 
 // A pentatonic glass harp. It belongs to the hidden scene only: arriving on
 // the shelf, scrolling, and launching games never start this context.
@@ -63,7 +63,7 @@ export function tide(store, motion) {
   const header=document.querySelector('header'), main=document.querySelector('main');
   const veil=document.getElementById('crossing'), close=document.getElementById('shore');
   const buttons=[...document.querySelectorAll('.explore')];
-  const fish=lanternFish();
+  let fish=lanternFish();
   let w,h,head,coast,open=false,viewer,depth=0,clock=0,previous;
   let target, x=.54,y=.4,heading=0;
   const sound=harp(store,()=>open), rings=[];
@@ -204,5 +204,5 @@ export function tide(store, motion) {
   veil.onlostpointercapture=e=>{
     if(e.target===veil && phrase.length)replayAt=clock+.6-phrase[0].at;
   };
-  return {size,draw,get covered(){return open && depth===1}};
+  return {size,draw,restore(){fish=lanternFish()},get covered(){return open && depth===1}};
 }

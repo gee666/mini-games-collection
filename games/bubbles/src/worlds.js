@@ -1,4 +1,4 @@
-import { whaleRoad } from './whale-road.js?v=0c5db885';
+import { whaleRoad } from './whale-road.js?v=cffa62c2';
 
 // Six worlds. Each one is a set of sky numbers (the sky itself is a shader),
 // a set of orb style numbers (the orbs are a shader too), and a build() that
@@ -7,7 +7,7 @@ import { whaleRoad } from './whale-road.js?v=0c5db885';
 // Positions are in view units: x and y run from -1 to 1 across a 3:2 frame
 // centred on the board, z is depth in world units (negative is further away).
 
-import { hsl } from './paint.js?v=0c5db885';
+import { hsl } from './paint.js?v=cffa62c2';
 
 const TAU = Math.PI * 2;
 
@@ -325,6 +325,7 @@ function* forest(S) {
   }
   const shrooms = [];
   const floor = S.layer({ cw: 2048, ch: 360, x: 0, tiles: 5, y: -1.1, w: 3.9, z: -6, sway: 0.07, speed: 0.8, seed: 31 }, (P, c, W, H) => {
+    shrooms.length = 0;
     groundBand(P, c, W, H, 230, { h: 160, s: 26, l: 7 });
     for (let i = 0; i < 34; i++) {
       const x = P.r(W), y = H * P.r(0.72, 1.02), n = 5 + ((P.rand() * 4) | 0);

@@ -15,10 +15,9 @@
 //   pyramids, the line of the dunes, palms
 //   the bank with its pools, the water's skin, weeds, what lies in the earth
 //   ledges, things in the way, lost teeth, the croc and its plover
-import { SURF, BED, FLOAT, BANK } from './world.js?v=ade942c0';
-import { PAPER, INK } from './palette.js?v=ade942c0';
+import { SURF, BED, FLOAT, BANK } from './world.js?v=0ab7915b';
+import { PAPER, INK } from './palette.js?v=0ab7915b';
 
-import { passage, drawProcession } from './procession.js?v=ade942c0';
 
 const TAU = Math.PI * 2, PI = Math.PI;
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -90,9 +89,8 @@ export function createPainter(view) {
     };
   }
 
-  function drawSky(t, p, cam, w) {
-    const idle = w.idle, st = sunState(p);
-    const scene = passage(w, W, bankY, st);
+  function drawSky(t, p, cam, idle) {
+    const st = sunState(p);
     // Leave the centre of the page for the title.
     if (idle && st.sun) {
       st.sun.x = W * 0.79;
@@ -107,14 +105,14 @@ export function createPainter(view) {
     }
     // the moon: a sickle
     if (st.moon) {
-      const { x, y, scale = 1 } = st.moon, R = 7 * scale;
+      const { x, y } = st.moon, R = 7;
       g.beginPath(); g.arc(x, y, R, -PI * .42, PI * .72);
       g.bezierCurveTo(x + R * .49, y + R * .82, x + R * .88, y - R * .32, x + R * Math.cos(-PI * .42), y + R * Math.sin(-PI * .42));
       g.closePath(); paper(); ink(0.9);
     }
     // the sun: a coil that the pen winds outwards and closes into a ring
     if (st.sun) {
-      const { x, y, scale = 1 } = st.sun, R = 9 * scale, turns = 2.75, a0 = t * 0.25;
+      const { x, y } = st.sun, R = 9, turns = 2.75, a0 = t * 0.25;
       g.beginPath();
       for (let i = 0; i <= 150; i++) {
         const k = i / 110, a = a0 + Math.min(k, 1) * turns * TAU + Math.max(0, k - 1) * turns * TAU, r = R * Math.min(1, k) ** 0.8;
@@ -125,7 +123,7 @@ export function createPainter(view) {
       // Broken arcs, like the light touch of a compass on the paper.
       g.beginPath();
       for (let i = 0; i < 8; i++) {
-        const a = i * PI / 4 - a0 * 0.38, r = scale * (12 + 0.55 * Math.sin(t * 1.3 + i));
+        const a = i * PI / 4 - a0 * 0.38, r = 12 + 0.55 * Math.sin(t * 1.3 + i);
         g.moveTo(x + r * Math.cos(a), y + r * Math.sin(a));
         g.arc(x, y, r, a, a + (i % 2 ? 0.09 : 0.46));
       }
@@ -133,14 +131,11 @@ export function createPainter(view) {
     }
     // clouds: a flat foot and three humps
     for (const c of idle ? [] : clouds) {
-      const gap = scene ? smooth(12, 16, scene.age) + 1 - smooth(0, 1, scene.age) : 1;
-      if (gap < .01) continue;
-      const x = ((c.x - cam * 0.03 - t * c.sp) % (W + 120) + W + 120) % (W + 120) - 60, y = c.y, l = c.len * gap;
+      const x = ((c.x - cam * 0.03 - t * c.sp) % (W + 120) + W + 120) % (W + 120) - 60, y = c.y, l = c.len;
       g.beginPath(); g.moveTo(x, y);
       g.arc(x + l * 0.2, y, l * 0.2, PI, PI * 1.9); g.arc(x + l * 0.5, y - l * 0.08, l * 0.24, PI * 1.15, PI * 1.9); g.arc(x + l * 0.8, y, l * 0.2, PI * 1.25, TAU);
       g.closePath(); paper(); ink(0.6);
     }
-    if (scene) drawProcession(g, scene, LW, w);
     // Three distant birds. The two strokes flatten between wingbeats.
     const lead = ((W * 0.22 + 36 - t * 3 - cam * 0.048) % (W + 72) + W + 72) % (W + 72) - 36;
     for (let i = 0; i < 3; i++) {
@@ -643,7 +638,7 @@ export function createPainter(view) {
     g.setTransform(S, 0, 0, S, 0, 0);
     g.fillStyle = PAPER; g.fillRect(0, 0, W + 1, H + 1);
     g.lineCap = 'round'; g.lineJoin = 'round';
-    const st = drawSky(t, p, cam, w);
+    const st = drawSky(t, p, cam, w.idle);
     drawFar(cam, w.idle);
     drawDunes(cam, t);
     if (w.idle) {
@@ -651,16 +646,6 @@ export function createPainter(view) {
       palm(W * 0.052 + 9, GY, 19, 3, t, 2);
     }
     drawGround(w, cam, t, st);
-    // A narrow margin of bare paper separates high routes from the wake.
-    if (!w.idle) {
-      g.fillStyle = PAPER;
-      for (const p of w.plats) if (p.top < -30) {
-        g.beginPath(); g.roundRect(p.x - cam - 1.4, GY + p.top - 1.4, p.w + 2.8, 7.8, 2); paper();
-      }
-      for (const l of w.loot) if (l.y < -28 && l.got < 0 && l.x - cam < W + 8) {
-        g.beginPath(); g.ellipse(l.x - cam, GY + l.y + Math.sin(l.t * 3) * .8, 5.4, 5, 0, 0, TAU); paper();
-      }
-    }
     drawPlats(w, cam);
     drawObs(w, cam, t);
     drawLoot(w, cam, t);

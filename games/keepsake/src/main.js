@@ -17,13 +17,14 @@
 //
 // Add ?debug to the URL for a few helpers on window.__dbg.
 
-import { gameStorage } from '../../../shared/storage.js?v=4e5d7ab6';
-import { soundPanel } from '../../../shared/sound-panel.js?v=4e5d7ab6';
-import { COUNTS, gridFor, makeCut, seamsOutline } from './cut.js?v=4e5d7ab6';
-import { openStore } from './db.js?v=4e5d7ab6';
-import { createTable } from './table.js?v=4e5d7ab6';
-import { createRoom } from './room.js?v=4e5d7ab6';
-import { createSound } from './audio.js?v=4e5d7ab6';
+import { onGraphicsRestore } from '../../../shared/recovery.js?v=aec5ff1a';
+import { gameStorage } from '../../../shared/storage.js?v=aec5ff1a';
+import { soundPanel } from '../../../shared/sound-panel.js?v=aec5ff1a';
+import { COUNTS, gridFor, makeCut, seamsOutline } from './cut.js?v=aec5ff1a';
+import { openStore } from './db.js?v=aec5ff1a';
+import { createTable } from './table.js?v=aec5ff1a';
+import { createRoom } from './room.js?v=aec5ff1a';
+import { createSound } from './audio.js?v=aec5ff1a';
 
 const $ = (id) => document.getElementById(id);
 const store = gameStorage('keepsake');
@@ -35,7 +36,7 @@ const BUILT = [
   ['heron', 1254, 1254], ['village', 1536, 1024], ['stag', 1536, 1024],
 ].map(([name, w, h]) => ({ id: 'b:' + name, w, h, thumb: `pics/${name}-s.jpg`, full: () => `pics/${name}.jpg`, own: false }));
 
-createRoom($('room'), $('dust'));
+const repaintRoom = createRoom($('room'), $('dust'));
 const sound = createSound();
 soundPanel({
   store, button: $('snd'),
@@ -294,14 +295,18 @@ async function play(p, q, s) {
   closeSetup();
   loading(0);
   try {
-    const im = await loadImage(p.full());
-    const img = shrink(im, im.naturalWidth, im.naturalHeight, LONG);
+    // Both the bundled pictures and saved uploads are already sized for play.
+    // The image survives a canvas wipe and can repaint every sprite.
+    const img = await loadImage(p.full());
     await frame();
     await table.load({ img, scene: p.own ? null : p.id.slice(2), cols: q.cols, rows: q.rows, seed: q.seed, save: s, progress: loading });
   } catch (e) {
     loading(false); note('That picture would not open');
     return;
   }
+  // New sheets need coverage before the first resume. The helper uses the
+  // same listener when it next scans the detached canvases.
+  for (const surface of table.surfaces()) surface.addEventListener('contextrestored', requestRestore);
   if (!s && saves.has(p.id)) { saves.delete(p.id); db.delSave(p.id); }
   cur = { pic: p, cols: q.cols, rows: q.rows, seed: q.seed, n: q.cols * q.rows, ms: s ? s.ms || 0 : 0, since: performance.now(), won: false };
   $('lidImg').src = p.full();
@@ -429,6 +434,12 @@ addEventListener('keydown', (e) => {
 });
 
 // ------------------------------------------------------------------ start
+const requestRestore = onGraphicsRestore(() => {
+  repaintRoom();
+  if ($('setup').classList.contains('on')) drawCut();
+  table.restore();
+}, table.surfaces);
+
 // a reload in the middle of a puzzle leaves its history entry behind; it means nothing now
 if (history.state && history.state.keepsake) history.replaceState(null, '');
 (async () => {

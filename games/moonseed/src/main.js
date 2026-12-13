@@ -17,14 +17,15 @@
 //
 // Add ?debug to the URL for a few helpers on window.__dbg.
 
-import * as R from './rules.js?v=b8463963';
-import { kind, stoneSprite, STONE_PAD, glow, spiral, TAU } from './glyphs.js?v=b8463963';
-import { makeSky } from './sky.js?v=b8463963';
-import { paintLand, makeHeaven, makeScene } from './world.js?v=b8463963';
-import { moonflower } from './moonflower.js?v=b8463963';
-import { Sound } from './audio.js?v=b8463963';
-import { gameStorage } from '../../../shared/storage.js?v=b8463963';
-import { soundPanel } from '../../../shared/sound-panel.js?v=b8463963';
+import * as R from './rules.js?v=6323fd27';
+import { kind, stoneSprite, STONE_PAD, glow, clearGlows, spiral, TAU } from './glyphs.js?v=6323fd27';
+import { skyContext, makeSky } from './sky.js?v=6323fd27';
+import { paintLand, makeHeaven, makeScene } from './world.js?v=6323fd27';
+import { moonflower } from './moonflower.js?v=6323fd27';
+import { Sound } from './audio.js?v=6323fd27';
+import { gameStorage } from '../../../shared/storage.js?v=6323fd27';
+import { soundPanel } from '../../../shared/sound-panel.js?v=6323fd27';
+import { onGraphicsRestore } from '../../../shared/recovery.js?v=6323fd27';
 
 const $ = (id) => document.getElementById(id);
 const PI = Math.PI;
@@ -83,7 +84,13 @@ const nudge = { x: 0, y: 0, t0: -9 };
 // ------------------------------------------------------------- layout
 const cvSky = $('sky'), cvHeaven = $('heaven'), cvLand = $('land'), cvFx = $('fx');
 const gHeaven = cvHeaven.getContext('2d'), gFx = cvFx.getContext('2d');
-const sky = makeSky(cvSky);
+const gLand = cvLand.getContext('2d');
+const mist = document.createElement('canvas');
+const layers = [gHeaven, gLand, gFx, mist.getContext('2d')];
+const gl = skyContext(cvSky);
+let sky = makeSky(gl);
+// Old uniforms are invalid even in the frame between restoration and rebuild.
+cvSky.addEventListener('webglcontextlost', () => { sky = null; });
 let L = null, spots = null, heaven = null, scene = null;
 const stones = new Map();
 
@@ -135,12 +142,13 @@ function layout() {
 
   for (const cv of [cvSky, cvHeaven]) { cv.style.width = W + 'px'; cv.style.height = L.skyH + 'px'; }
   for (const cv of [cvLand, cvFx]) { cv.style.width = W + 'px'; cv.style.height = H + 'px'; }
-  if (sky) sky.resize(W, L.skyH);
+  if (sky && !gl.isContextLost()) sky.resize(W, L.skyH);
   cvHeaven.width = Math.round(W * dpr); cvHeaven.height = Math.round(L.skyH * dpr);
   cvFx.width = Math.round(W * dpr); cvFx.height = Math.round(H * dpr);
   spots = paintLand(cvLand, L);
-  heaven = makeHeaven(L);
-  scene = makeScene(L, spots);
+  if (heaven) heaven.resize(L);
+  else heaven = makeHeaven(L);
+  scene = makeScene(L, spots, mist);
   stones.clear();
   fitScore();
 }
@@ -155,7 +163,12 @@ function fitScore() {
 function stone(rank) {
   const r = Math.min(rank, 12);
   let s = stones.get(r);
-  if (!s) { s = stoneSprite(r, L.cell, L.dpr); stones.set(r, s); }
+  if (!s) {
+    s = stoneSprite(r, L.cell, L.dpr);
+    // Lazy sprites can appear long after the restore hook runs.
+    s.addEventListener('contextrestored', () => stones.delete(r));
+    stones.set(r, s);
+  }
   return s;
 }
 const cellX = (c) => L.bx + L.pad + c * (L.cell + L.gap) + L.cell / 2;
@@ -377,14 +390,32 @@ function moonTrail(g, t) {
 }
 
 // ------------------------------------------------------------- the frame
+function graphicsLost() {
+  return gl?.isContextLost() || layers.some(g => g.isContextLost?.());
+}
+
 let lastMs = 0;
 function frame(ms) {
+  requestAnimationFrame(frame);
+  if (graphicsLost()) {
+    lastMs = ms;
+    return;
+  }
   const dt = Math.min(0.05, Math.max(0, (ms - lastMs) / 1000)); lastMs = ms; clock += dt;
-  const t = clock;
   runLater(false);
   prog += (progTarget - prog) * Math.min(1, dt * 1.1);
   flash *= 1 - Math.min(1, dt * 0.9);
   veil += ((ended ? 1 : 0) - veil) * Math.min(1, dt * 2);
+  paint(clock, dt);
+
+  if (Math.abs(shownScore - state.score) > 0.5) {
+    shownScore += (state.score - shownScore) * Math.min(1, dt * 9);
+    if (Math.abs(shownScore - state.score) < 1) shownScore = state.score;
+    $('score').textContent = fmt(shownScore);
+  }
+}
+
+function paint(t, dt) {
   const lit = clamp((prog - 1) / 10, 0, 1) ** 0.85;
 
   if (sky) sky.draw(t, { hor: L.hor / L.skyH, shore: L.shore / L.skyH, moonX: L.moon.x / L.W, moonY: L.moon.y / L.skyH, aurora: 0.16 + 0.48 * clamp((prog - 2) / 9, 0, 1) ** 1.3 + flash * 0.6, lit, flash });
@@ -406,13 +437,6 @@ function frame(ms) {
   scene.front(g, t, prog, t - birdTime);
   garden.draw(g, L, t);
   if (!$('note').classList.contains('show')) moonTrail(g, t);
-
-  if (Math.abs(shownScore - state.score) > 0.5) {
-    shownScore += (state.score - shownScore) * Math.min(1, dt * 9);
-    if (Math.abs(shownScore - state.score) < 1) shownScore = state.score;
-    $('score').textContent = fmt(shownScore);
-  }
-  requestAnimationFrame(frame);
 }
 
 // ------------------------------------------------------------- the words on screen
@@ -706,10 +730,23 @@ $('onward').onclick = continuePlay;
 
 // ------------------------------------------------------------- go
 let resizing = 0;
-addEventListener('resize', () => { cancelAnimationFrame(resizing); resizing = requestAnimationFrame(layout); });
+addEventListener('resize', () => {
+  cancelAnimationFrame(resizing);
+  resizing = requestAnimationFrame(() => { if (!graphicsLost()) layout(); });
+});
 document.addEventListener('visibilitychange', () => { lastMs = performance.now(); if (document.hidden && sound.ctx) sound.ctx.suspend(); else if (sound.ctx) sound.start(); });
 
 layout();
+onGraphicsRestore(() => {
+  if (graphicsLost()) return; // the last restored context will request another pass
+  cancelAnimationFrame(resizing);
+  sky?.dispose();
+  sky = makeSky(gl);
+  clearGlows();
+  layout();
+  paint(clock, 0);
+  lastMs = performance.now();
+}, [mist]);
 state.stars ||= [];
 dealIn();
 if (!state.moves && !previous) note(matchMedia('(pointer:coarse)').matches ? 'Swipe to merge pairs.' : 'Drag or use arrows to merge.', 0);

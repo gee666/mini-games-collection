@@ -9,7 +9,7 @@
 // best stone so far. Stars come out, the moon fills, the carvings on the
 // standing stones start to glow and the bellflowers light up as it grows.
 
-import { TAU, rng, spiral, glow } from './glyphs.js?v=b8463963';
+import { TAU, rng, spiral, glow } from './glyphs.js?v=6323fd27';
 
 const PI = Math.PI;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -296,12 +296,11 @@ export function makeHeaven(L) {
     g.restore();
   }
 
-  const {W,hor,shore,portrait} = L;
-  const sea = shore-hor, rail=portrait?W*.43:L.bx-L.m;
   const strokes=Array.from({length:180},()=>({x:rnd(),y:rnd(),p:rnd()*TAU,l:2+16*rnd()}));
   const cloud = new Path2D('M-38 19Q-18 0 6 10C0 -7 33 -15 38 4C48 -3 62 2 62 9C80 5 84 19 127 18Q104 23 58 19Q15 16 -38 19');
   const curl = new Path2D('M-19 17Q-8 14 16 16C37 17 39 -4 23 -4C11 -4 11 10 21 10C28 10 28 3 23 3Q20 3 21 6M33 14C41 0 57 2 55 11C54 15 46 15 48 10M58 14Q78 14 89 18');
-  function wind(g,t) {
+  function wind(g,t,rail) {
+    const {W,hor} = L;
     // Fine trails of cloud wind through the moon rings.
     const u=Math.min(hor/164,rail/168);
     for(const [x,y,z,dir] of [[0,.56,1,1],[W,.61,.78,-1],[W-rail*.89,.71,.5,1],[rail*.82,.81,.46,-1]]) {
@@ -319,7 +318,8 @@ export function makeHeaven(L) {
     }
   }
 
-  function waves(g,t) {
+  function waves(g,t,rail) {
+    const {W,hor,shore} = L, sea = shore-hor;
     const u=L.k;
     const lamp=Math.min(rail*.38,.98*u*82);
     g.save();g.translate(lamp,hor-39*u);
@@ -346,6 +346,7 @@ export function makeHeaven(L) {
   }
 
   return {
+    resize(layout) { L = layout; },
     pulse(t) { pulses.push(t); },
     // wished: stars the player put there, as { x, y } shares of the sky
     draw(g, t, dt, prog, lit, wished) {
@@ -383,8 +384,9 @@ export function makeHeaven(L) {
         circle(g, L.moon.x, L.moon.y, r); g.stroke();
         g.globalCompositeOperation = 'lighter'; glow(g, MOONLIGHT, L.moon.x, L.moon.y, L.moon.r * (3 + e * 6), (1 - e) * 0.5); g.globalCompositeOperation = 'source-over';
       }
-      wind(g,t);
-      waves(g, t);
+      const rail = L.portrait ? W*.43 : L.bx-L.m;
+      wind(g, t, rail);
+      waves(g, t, rail);
     },
   };
 }
@@ -488,10 +490,10 @@ function puffin(g,b,t,joy,prog) {
   g.restore();
 }
 
-export function makeScene(L, spots) {
+export function makeScene(L, spots, mist) {
   const { W, H, hor, shore } = L, GH = H - shore, rnd = rng(777);
 
-  const mist = document.createElement('canvas'); mist.width = 256; mist.height = 64;
+  mist.width = 256; mist.height = 64;
   {
     const c = mist.getContext('2d'); c.scale(1, 0.25);
     const gr = c.createRadialGradient(128, 128, 0, 128, 128, 128);

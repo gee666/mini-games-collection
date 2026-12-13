@@ -33,8 +33,8 @@ export function mk(w, h) {
 }
 
 let grainTile = null;
-function getGrain() {
-  if (grainTile) return grainTile;
+export function getGrain(refresh = false) {
+  if (grainTile && !refresh) return grainTile;
   const S = 256, cv = mk(S, S), c = cv.getContext('2d');
   const id = c.createImageData(S, S), rnd = mulberry(77);
   for (let i = 0; i < S * S; i++) {

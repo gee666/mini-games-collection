@@ -1,8 +1,9 @@
-import { GAMES, record } from './games.js?v=c042d142';
-import { artFor } from './art.js?v=c042d142';
-import { night } from './night.js?v=c042d142';
-import { tide } from './tide.js?v=c042d142';
-import { gameStorage } from '../shared/storage.js?v=c042d142';
+import { onGraphicsRestore } from '../shared/recovery.js?v=87740646';
+import { GAMES, record } from './games.js?v=87740646';
+import { artFor } from './art.js?v=87740646';
+import { night } from './night.js?v=87740646';
+import { tide } from './tide.js?v=87740646';
+import { gameStorage } from '../shared/storage.js?v=87740646';
 
 const $ = id => document.getElementById(id);
 const site = gameStorage('collection');
@@ -90,13 +91,13 @@ function draw(card) {
   card.paint(ctx,w,h,clock);
 }
 function tick(now) {
+  if (!motion.matches) frame = requestAnimationFrame(tick);
   if (now-last >= 1000/30) {
     clock += Math.min(.08,(now-last)/1000); last = now;
     sky.draw(clock);
     bay.draw(clock);
     if (!bay.covered) visible.forEach(draw);
   }
-  if (!motion.matches) frame = requestAnimationFrame(tick);
 }
 function restart() {
   cancelAnimationFrame(frame);
@@ -118,6 +119,13 @@ for (const card of cards) {
   resize.observe(card.canvas); observer.observe(card.canvas);
 }
 restart();
+onGraphicsRestore(() => {
+  // The tile preview closures own their own offscreen sprites.
+  for (const card of cards) card.paint = artFor(card);
+  bay.restore();
+  restart();
+  visible.forEach(draw);
+});
 addEventListener('resize',restart);
 new ResizeObserver(restart).observe(document.querySelector('header'));
 motion.addEventListener('change',restart);

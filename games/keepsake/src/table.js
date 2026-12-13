@@ -12,9 +12,9 @@
 // place is stamped onto `board`, a canvas the size of the picture, and costs
 // nothing after that.
 
-import { makeCut, pieceOutline, seamsOutline, REACH } from './cut.js?v=4e5d7ab6';
+import { makeCut, pieceOutline, seamsOutline, REACH } from './cut.js?v=aec5ff1a';
 
-import { painting } from './paintings.js?v=4e5d7ab6';
+import { painting, filmCanvas } from './paintings.js?v=aec5ff1a';
 
 const TRAY = 0, LOOSE = 1, HOME = 2, HELD = 3;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -30,8 +30,14 @@ export function createTable(canvas, hooks) {
   document.body.append(insets);
 
   // one soft blot serves as the shadow of every piece
-  const shade = document.createElement('canvas'); shade.width = shade.height = 64;
-  { const g = shade.getContext('2d'); g.shadowColor = 'rgba(0,0,0,.62)'; g.shadowBlur = 9; g.shadowOffsetX = 200; g.fillRect(-185, 15, 34, 34); }
+  const shade = document.createElement('canvas');
+  function paintShade() {
+    shade.width = shade.height = 64;
+    const g = shade.getContext('2d');
+    g.shadowColor = 'rgba(0,0,0,.62)'; g.shadowBlur = 9; g.shadowOffsetX = 200;
+    g.fillRect(-185, 15, 34, 34);
+  }
+  paintShade();
 
   let vw = 0, vh = 0, dpr = 1;
   const safe = { t: 0, r: 0, b: 0, l: 0 };
@@ -51,12 +57,14 @@ export function createTable(canvas, hooks) {
 
   // ------------------------------------------------------------------ layout
   function measure() {
+    if (!innerWidth || !innerHeight) return;
+    const resized = vw !== innerWidth || vh !== innerHeight;
     vw = innerWidth; vh = innerHeight; dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(vw * dpr); canvas.height = Math.round(vh * dpr);
     const cs = getComputedStyle(insets);
     safe.t = parseFloat(cs.paddingTop) || 0; safe.r = parseFloat(cs.paddingRight) || 0; safe.b = parseFloat(cs.paddingBottom) || 0; safe.l = parseFloat(cs.paddingLeft) || 0;
     arrange();
-    if (P) { Object.assign(cam, fitCam()); camTo = null; }
+    if (P && resized) { Object.assign(cam, fitCam()); camTo = null; }
     need = true;
   }
 
@@ -134,9 +142,12 @@ export function createTable(canvas, hooks) {
   }
 
   // ------------------------------------------------------------------ building a puzzle
-  // opts: { img, cols, rows, seed, save, progress }. img is a canvas.
+  let generation = 0;
+
+  // opts: { img, cols, rows, seed, save, progress }. img is the source image.
   async function load(opts) {
     unload();
+    const started = generation;
     const { img, cols, rows, seed } = opts;
     const W = img.width, H = img.height, n = cols * rows, pw = W / cols, ph = H / rows, big = Math.max(pw, ph);
     const cut = makeCut(cols, rows, seed);
@@ -149,39 +160,19 @@ export function createTable(canvas, hooks) {
     const perRow = Math.max(1, Math.floor(2048 / stepX)), per = perRow * Math.max(1, Math.floor(2048 / stepY));
     const Q = {
       img, W, H, cols, rows, n, pw, ph, cut, S, m, mw: m / S, cw, ch, stepX, stepY, perRow, per,
+      scene: opts.scene, baked: [], bev: clamp(Math.min(pw, ph) * 0.014, 0.7, 2.2),
       ext: Math.max(W, H) * 0.7, pages: [], paths: new Array(n), edge: new Uint8Array(n),
       st: new Uint8Array(n), xs: new Float32Array(n), ys: new Float32Array(n), tray: [], order: [], placed: 0,
       board: document.createElement('canvas'), bctx: null,
     };
     Q.seams = seamsOutline(new Path2D(), cut, pw, ph);
     Q.board.width = W; Q.board.height = H; Q.bctx = Q.board.getContext('2d');
-    const bev = clamp(Math.min(pw, ph) * 0.014, 0.7, 2.2);
-    let g = null, t0 = performance.now();
+    let t0 = performance.now();
     for (let id = 0; id < n; id++) {
-      const c = id % cols, r = (id / cols) | 0, k = id % per;
-      if (k === 0) {
-        const left = Math.min(per, n - id), pg = document.createElement('canvas');
-        pg.width = Math.min(left, perRow) * stepX; pg.height = Math.ceil(left / perRow) * stepY;
-        Q.pages.push(pg); g = pg.getContext('2d'); g.lineJoin = 'round';
-      }
-      const path = pieceOutline(new Path2D(), cut, c, r, pw, ph);
-      Q.paths[id] = path;
+      const c = id % cols, r = (id / cols) | 0;
+      Q.paths[id] = pieceOutline(new Path2D(), cut, c, r, pw, ph);
       Q.edge[id] = c === 0 || r === 0 || c === cols - 1 || r === rows - 1 ? 1 : 0;
-      g.save();
-      g.translate((k % perRow) * stepX + m, ((k / perRow) | 0) * stepY + m); g.scale(S, S);
-      // a pale rim, half of it outside the piece, so a dark piece still shows on the dark cloth
-      g.lineWidth = Math.max(1.6 / S, bev * 0.9); g.strokeStyle = 'rgba(255,244,222,.34)'; g.stroke(path);
-      g.clip(path);
-      const x0 = Math.max(0, Math.floor(c * pw - Q.mw)), y0 = Math.max(0, Math.floor(r * ph - Q.mw));
-      const x1 = Math.min(W, Math.ceil((c + 1) * pw + Q.mw)), y1 = Math.min(H, Math.ceil((r + 1) * ph + Q.mw));
-      g.drawImage(img, x0, y0, x1 - x0, y1 - y0, x0 - c * pw, y0 - r * ph, x1 - x0, y1 - y0);
-      // the bevel: the outline drawn again a little down and right shows only
-      // inside the top and left edges, and the other way round for the shade
-      g.lineWidth = bev * 1.5;
-      g.translate(bev * 0.75, bev * 0.75); g.strokeStyle = 'rgba(255,250,235,.34)'; g.stroke(path);
-      g.translate(-bev * 1.5, -bev * 1.5); g.strokeStyle = 'rgba(10,6,4,.36)'; g.stroke(path);
-      g.translate(bev * 0.75, bev * 0.75); g.lineWidth = Math.max(1 / S, bev * 0.5); g.strokeStyle = 'rgba(24,16,10,.5)'; g.stroke(path);
-      g.restore();
+      paintSprite(Q, id);
       if ((id & 15) === 15 && performance.now() - t0 > 14) {
         if (opts.progress) opts.progress(id / n);
         await tick(); t0 = performance.now();
@@ -206,6 +197,8 @@ export function createTable(canvas, hooks) {
       for (let i = n - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0, t = Q.tray[i]; Q.tray[i] = Q.tray[j]; Q.tray[j] = t; }
     }
     P = Q;
+    // A resume may have interrupted the incremental sprite build above.
+    if (started !== generation) repaintPages();
     selected = hinted = -1; lastTap = miss = null;
     for (let id = 0; id < n; id++) if (P.st[id] === HOME) bake(id);
     listOld = true; edgesOnly = false; scroll = 0; scrollV = 0; gone = 0; fin = null; held = null; gest = null; pts.clear();
@@ -215,6 +208,55 @@ export function createTable(canvas, hooks) {
     Object.assign(cam, fitCam()); camTo = null;
     if (P.placed === P.n) requestAnimationFrame(now => { if (P === Q && !fin) finish(now); });
     need = true;
+  }
+
+  function paintSprite(Q, id) {
+    const { img, W, H, cols, pw, ph, S, m, stepX, stepY, perRow, per, bev } = Q;
+    const c = id % cols, r = (id / cols) | 0, k = id % per;
+    const page = Q.pages[Math.floor(id / per)] ??= document.createElement('canvas');
+    if (k === 0) {
+      const left = Math.min(per, Q.n - id);
+      page.width = Math.min(left, perRow) * stepX;
+      page.height = Math.ceil(left / perRow) * stepY;
+    }
+    const g = page.getContext('2d'), path = Q.paths[id];
+    g.lineJoin = 'round';
+    g.save();
+    g.translate((k % perRow) * stepX + m, ((k / perRow) | 0) * stepY + m); g.scale(S, S);
+    // a pale rim, half of it outside the piece, so a dark piece still shows on the dark cloth
+    g.lineWidth = Math.max(1.6 / S, bev * 0.9); g.strokeStyle = 'rgba(255,244,222,.34)'; g.stroke(path);
+    g.clip(path);
+    const x0 = Math.max(0, Math.floor(c * pw - Q.mw)), y0 = Math.max(0, Math.floor(r * ph - Q.mw));
+    const x1 = Math.min(W, Math.ceil((c + 1) * pw + Q.mw)), y1 = Math.min(H, Math.ceil((r + 1) * ph + Q.mw));
+    g.drawImage(img, x0, y0, x1 - x0, y1 - y0, x0 - c * pw, y0 - r * ph, x1 - x0, y1 - y0);
+    // the bevel: the outline drawn again a little down and right shows only
+    // inside the top and left edges, and the other way round for the shade
+    g.lineWidth = bev * 1.5;
+    g.translate(bev * 0.75, bev * 0.75); g.strokeStyle = 'rgba(255,250,235,.34)'; g.stroke(path);
+    g.translate(-bev * 1.5, -bev * 1.5); g.strokeStyle = 'rgba(10,6,4,.36)'; g.stroke(path);
+    g.translate(bev * 0.75, bev * 0.75); g.lineWidth = Math.max(1 / S, bev * 0.5); g.strokeStyle = 'rgba(24,16,10,.5)'; g.stroke(path);
+    g.restore();
+  }
+
+  function repaintPages() {
+    for (let id = 0; id < P.n; id++) paintSprite(P, id);
+  }
+
+  function surfaces() {
+    return [shade, probe.canvas, filmCanvas, ...(P ? [P.board, ...P.pages] : [])];
+  }
+
+  function restore() {
+    generation++;
+    measure();
+    paintShade();
+    if (!P) return;
+    P.film?.dispose();
+    P.film = painting(P.scene, P.img);
+    repaintPages();
+    P.board.width = P.W; P.board.height = P.H;
+    // Replay in stamp order. HOME also includes pieces still sliding into place.
+    for (const id of P.baked) sprite(P.bctx, id, homeX(id), homeY(id), 1);
   }
 
   function unload() {
@@ -238,7 +280,7 @@ export function createTable(canvas, hooks) {
     g.drawImage(shade, x - w * 0.44 + w * 0.03 * lift, y - h * 0.44 + h * 0.06 * lift, w * 1.88, h * 1.88);
   }
   const homeX = (id) => (id % P.cols) * P.pw, homeY = (id) => ((id / P.cols) | 0) * P.ph;
-  function bake(id) { sprite(P.bctx, id, homeX(id), homeY(id), 1); }
+  function bake(id) { P.baked.push(id); sprite(P.bctx, id, homeX(id), homeY(id), 1); }
 
   // ------------------------------------------------------------------ picking up and putting down
   function hitLoose(sx, sy, finger) {
@@ -697,6 +739,7 @@ export function createTable(canvas, hooks) {
 
   function frame(now) {
     requestAnimationFrame(frame);
+    if (ctx.isContextLost?.() || P?.bctx.isContextLost?.()) return;
     if (!P) { if (need) { need = false; draw(now); } return; }
     const dt = Math.min(60, now - lastT || 16); lastT = now;
     let busy = false;
@@ -719,7 +762,7 @@ export function createTable(canvas, hooks) {
   requestAnimationFrame(frame);
 
   return {
-    load, unload,
+    load, unload, restore, surfaces,
     get on() { return !!P; },
     get placed() { return P ? P.placed : 0; },
     get n() { return P ? P.n : 0; },

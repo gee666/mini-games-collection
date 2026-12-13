@@ -1,6 +1,6 @@
 // A petal lifts out of the carving on a new stone. Its wings and the next
 // whorl of the flower use the same pigment. Only the best rank is permanent.
-import { kind, glow, spiral, TAU } from './glyphs.js?v=b8463963';
+import { kind, glow, spiral, TAU } from './glyphs.js?v=6323fd27';
 
 const gold = '#ffdf91', cream = '#fff6cf', ink = '#103040';
 function smooth(x) {

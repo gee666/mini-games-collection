@@ -11,6 +11,7 @@ const TAU = Math.PI * 2;
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const sstep = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const fract = (v) => v - Math.floor(v);
+import { artwork } from './artwork.js?v=284237ff';
 export const hex = (h) => { const n = parseInt(h.slice(1), 16); return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
 
 // ------------------------------------------------------------- noise
@@ -488,7 +489,7 @@ function lightTable(skin, D, Rp) {
 function paintSheet(skin, kind, D, F, table, painted) {
   const K = skin.kinds[kind], { map } = painted, TW = painted.TW, TH = painted.TH;
   const cols = Math.min(F, 8), rows = Math.ceil(F / cols);
-  const sheet = document.createElement('canvas');
+  const sheet = artwork();
   sheet.width = cols * D; sheet.height = rows * D;
   const sg = sheet.getContext('2d');
   const img = sg.createImageData(D, D), px = img.data, n = D * D;
@@ -550,7 +551,7 @@ export function buildSkin(skin, R, dpr, opts = {}) {
 export function flatMap(built, k) {
   const K = built.kinds[k];
   if (K.flat) return K.flat;
-  const c = document.createElement('canvas');
+  const c = artwork();
   c.width = K.TW; c.height = K.TH;
   const g = c.getContext('2d'), img = g.createImageData(K.TW, K.TH), m = K.map;
   for (let i = 0, n = K.TW * K.TH; i < n; i++) {
@@ -563,7 +564,7 @@ export function flatMap(built, k) {
   g.putImageData(img, 0, 0);
   // only the middle latitudes (the poles squeeze into stripes), mirrored below
   // themselves so the picture repeats without a seam
-  const tile = document.createElement('canvas'), y0 = Math.round(K.TH * 0.22), hh = K.TH - y0 * 2;
+  const tile = artwork(), y0 = Math.round(K.TH * 0.22), hh = K.TH - y0 * 2;
   tile.width = K.TW; tile.height = K.TH * 2;
   const tg = tile.getContext('2d');
   tg.drawImage(c, 0, y0, K.TW, hh, 0, 0, K.TW, K.TH);

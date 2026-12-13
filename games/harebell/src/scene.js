@@ -30,13 +30,13 @@
 // painted after that is also cut out of the sheet. So a stone in front of a
 // lit window hides it, and a firefly passes behind a tree.
 
-import { butterfly, brushes } from './characters.js?v=7cac4873';
-import { migration } from './migration.js?v=7cac4873';
-import { clearing } from './meadow.js?v=7cac4873';
-import { LW, BH, RAMP, FLY_T, makeRng } from './rules.js?v=7cac4873';
-import { makeTextures, makeSprites, makeHills, paperOver, rgb, mix, tone, vivid, TAU, CREAM } from './paint.js?v=7cac4873';
-import { drawGirl, step } from './girl.js?v=7cac4873';
-import { drawHare, stride } from './hare.js?v=7cac4873';
+import { butterfly, brushes } from './characters.js?v=cc392606';
+import { migration } from './migration.js?v=cc392606';
+import { clearing } from './meadow.js?v=cc392606';
+import { LW, BH, RAMP, FLY_T, makeRng } from './rules.js?v=cc392606';
+import { makeTextures, makeSprites, makeHills, paperOver, rgb, mix, tone, vivid, TAU, CREAM } from './paint.js?v=cc392606';
+import { drawGirl, step } from './girl.js?v=cc392606';
+import { drawHare, stride } from './hare.js?v=cc392606';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const D = 5;            // the eye is this far behind the hare
@@ -151,9 +151,11 @@ export function makeScene(cv, skyCv, seed = 1) {
   const tex = makeTextures(11), sp = makeSprites(tex, 3), land = new Country(seed);
   const drawClearing = clearing(tex,sp);
   const v = { dTurn: 0, W: 0, H: 0, dpr: 1, cx: 0, cyv: 0, f: 1, camH: 1, c: 0, e: 0, crestY: 0, hareY: 0, camX: 0, xMax: 10, drop: 0, camH0: 1, c0: 0, lift: 0, B: 0, tilt: 0, far: FAR, turn: 0 };
-  let dome = null, strips = [], stripW = 0, stripH = 0, hareCv = document.createElement('canvas'), hg = hareCv.getContext('2d'), hs = 1;
+  const dome = document.createElement('canvas'), strips = [0, 1, 2].map(() => document.createElement('canvas'));
+  const hareCv = document.createElement('canvas'), hg = hareCv.getContext('2d');
+  let stripW = 0, stripH = 0, hs = 1;
   const stars = [], clouds = [], motes = [], parts = [];
-  const flock = migration(ctx, tex, { brushes, paperOver, TAU, FLY_T });
+  let flock = migration(ctx, tex, { brushes, paperOver, TAU, FLY_T });
   const R = makeRng(seed + 99);
   for (let i = 0; i < 90; i++) stars.push({ x: R(), y: R() ** 1.4, r: 0.5 + R() * 1.1, ph: R() * TAU, big: R() < 0.12 });
   for (let i = 0; i < 7; i++) clouds.push({ x: R() * 1.5, y: 0.04 + R() * 0.22, k: 0.6 + R() * 0.7, sp: 0.004 + R() * 0.006, v: i % 4 });
@@ -202,7 +204,7 @@ export function makeScene(cv, skyCv, seed = 1) {
   // A sheet of them is painted here and cut to the hill's outline every frame.
   function paintDome() {
     const q = Math.min(v.dpr, 1.5), top = Math.floor(crest(v.cx)) - 2;
-    dome = document.createElement('canvas'); dome.width = Math.round(v.W * q); dome.height = Math.round((v.H - top) * q); dome.top = top;
+    dome.width = Math.round(v.W * q); dome.height = Math.round((v.H - top) * q); dome.top = top;
     const g = dome.getContext('2d');
     g.setTransform(q, 0, 0, q, 0, -top * q);
     g.save();
@@ -224,7 +226,7 @@ export function makeScene(cv, skyCv, seed = 1) {
 
   function paintStrips() {
     stripW = Math.round(clamp(v.W * 1.5, 900, 2048)); stripH = Math.round(clamp(v.H * 0.25, 120, 300));
-    strips = [0, 1, 2].map((i) => makeHills(tex, seed * 17 + i * 5 + 1, stripW, stripH, i));
+    strips.forEach((strip, i) => makeHills(tex, seed * 17 + i * 5 + 1, stripW, stripH, i, strip));
   }
 
   // ------------------------------------------------------------- drawing things
@@ -905,6 +907,28 @@ export function makeScene(cv, skyCv, seed = 1) {
     }
   }
 
-  const api = { v, resize, draw, spark, hop: drawClearing.hop, reset(s) { land.reset(s); v.camX = 0; v.lift = 0; v.turn=0; parts.length=0; Object.assign(pose,{lean:0,duck:0,wasAir:false,squash:1,sqV:0}); }, land, sprites: sp, tex, runner: 'hare' };
+  // Keep canvas identities across resizes so detached surfaces stay watched.
+  function surfaces() {
+    const sheets = [dome, ...strips, hareCv, lightCv, flock.bank, ...drawClearing.surfaces, ...Object.values(tex)];
+    for (const s of Object.values(sp).flat()) {
+      sheets.push(s.cv || s);
+      if (s.lit) sheets.push(s.lit.cv);
+    }
+    return sheets;
+  }
+
+  // Keep the country, camera, particles and pose. Resize repaints the hills
+  // and resets the visible, runner and light contexts, even at the same size.
+  function rebuild(time) {
+    pool.length = list.length = count = 0;
+    T = ctx; lit = false;
+    Object.assign(tex, makeTextures(11));
+    Object.assign(sp, makeSprites(tex, 3));
+    flock = migration(ctx, tex, { brushes, paperOver, TAU, FLY_T });
+    drawClearing.rebuild(v, time, api.runner === 'girl');
+  }
+
+  const contextLost = () => ctx.isContextLost?.() || sky.isContextLost?.();
+  const api = { v, resize, rebuild, surfaces, contextLost, draw, spark, hop: drawClearing.hop, reset(s) { land.reset(s); v.camX = 0; v.lift = 0; v.turn=0; parts.length=0; Object.assign(pose,{lean:0,duck:0,wasAir:false,squash:1,sqV:0}); }, land, sprites: sp, tex, runner: 'hare' };
   return api;
 }

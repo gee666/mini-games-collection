@@ -1,11 +1,14 @@
 // The panel behind the ball button: one row per set, each showing its eight
 // balls turning. A tap on a row picks that set. It looks like the sound panel
 // (it borrows its .sp class) and closes the same way, on a tap anywhere else.
-import { SKINS } from './skins.js?v=9236f985';
-import { createWisps } from './wisps.js?v=9236f985';
+import { SKINS } from './skins.js?v=284237ff';
+import { createWisps } from './wisps.js?v=284237ff';
 
 const CSS = `
 .sp.lk { width: 300px; max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 8px 10px 10px; }
+.lk-hand {display:none}
+#hud.thumb ~ .lk .lk-hand {display:flex;align-items:center;gap:10px;min-height:46px;padding:4px 10px;font-size:21px;cursor:pointer}
+.lk-hand input {margin:0;width:21px;height:21px;accent-color:#ffda93}
 .lk-row { touch-action: pan-y; display: block; width: 100%; margin: 0; padding: 4px 8px 6px; font: inherit; color: inherit; text-align: left; background: none; border: 1.5px solid transparent; border-radius: 16px 18px 16px 14px; cursor: pointer; transition: background .2s, border-color .2s; }
 .lk-row + .lk-row { margin-top: 2px; }
 .lk-row:hover { background: rgba(234,223,198,.08); }
@@ -14,10 +17,21 @@ const CSS = `
 .lk-row canvas { aspect-ratio: 8; display: block; width: 100%; margin-top: 3px; }
 `;
 
-export function createChooser({ button, current, onPick }) {
+export function createChooser({ button, current, onPick, undoLeft, onHand }) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.append(st);
   const box = document.createElement('div');
-  box.className = 'sp lk'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Balls');
+  box.className = 'sp lk'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Ball styles and controls');
+  button.title = 'Ball styles and controls';
+  button.setAttribute('aria-label', button.title);
+  const hand = document.createElement('label'), check = document.createElement('input');
+  hand.className = 'lk-hand';
+  check.type = 'checkbox'; check.checked = undoLeft;
+  check.addEventListener('change', () => {
+    onHand(check.checked);
+    setTimeout(() => open(false), 180);
+  });
+  hand.append(check, 'Undo on left');
+  box.append(hand);
   const rows = SKINS.map((s) => {
     const b = document.createElement('button');
     b.className = 'lk-row'; b.type = 'button';
@@ -41,6 +55,7 @@ export function createChooser({ button, current, onPick }) {
 
   // each set is painted when the panel first needs it, one per frame, so it opens at once
   function frame(ms) {
+    raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (ms - last) / 1000 || 0); last = ms; t += dt;
     const dpr = Math.min(2, devicePixelRatio || 1);
     let built = false;
@@ -59,7 +74,6 @@ export function createChooser({ button, current, onPick }) {
         r.w.draw(g, k, ((k - 0.5) / 8) * W, H / 2 + (r.s.id === 'wisps' ? R * 0.2 : 0), { scale: r.s.id === 'wisps' ? 0.82 : 1, t, spin: t * (r.w.speed * 3) + k * 0.13, eye: 'open' });
       }
     }
-    raf = requestAnimationFrame(frame);
   }
 
   function place() {
@@ -84,5 +98,7 @@ export function createChooser({ button, current, onPick }) {
   return {
     get open() { return box.classList.contains('open'); },
     close() { open(false); },
+    // Drop even the hidden sets. The next visible frame rebuilds one row at a time.
+    invalidate() { for (const r of rows) r.w = null; },
   };
 }

@@ -105,9 +105,10 @@ export function createRoom(cloth, dust) {
     if(!playing) moth(w*.08+Math.sin(.7*t)*w*.045,h*(.63+.09*Math.cos(t*.48)),t,10);
   }
   function frame(now) {
-    if(now-last>40) { light(now); last=now; }
     requestAnimationFrame(frame);
+    if(!d.isContextLost?.() && now-last>40) { light(now); last=now; }
   }
   addEventListener('resize',paint); paint();
   if(!still.matches) requestAnimationFrame(frame);
+  return paint;
 }

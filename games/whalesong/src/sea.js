@@ -1,4 +1,4 @@
-import { createReef } from './reef.js?v=3369926f';
+import { createReef } from './reef.js?v=a6b38d27';
 
 // The sea around the well.
 //
@@ -140,12 +140,14 @@ export function createSea(bgCanvas) {
   const earned = [];
 
   // ----------------------------------------------------------- the shader
-  let gl = null, prog = null, uni = {};
-  try {
-    gl = bgCanvas.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power' });
-    if (gl) {
+  let gl = null;
+  const uni = {};
+  function initWater() {
+    try {
+      gl = bgCanvas.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power' });
+      if (!gl || gl.isContextLost()) { gl = null; return; }
       const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
-      prog = gl.createProgram();
+      const prog = gl.createProgram();
       gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(prog);
       if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
       gl.useProgram(prog);
@@ -153,11 +155,21 @@ export function createSea(bgCanvas) {
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
       const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
       for (const n of ['uRes', 'uT', 'uSurf', 'uFlare', 'uSong', 'uMoon', 'uWhale', 'uTop', 'uMid', 'uDeep']) uni[n] = gl.getUniformLocation(prog, n);
+    } catch (e) {
+      console.warn('Whalesong: no shader, the water is drawn plain.', e);
+      gl = null;
     }
-  } catch (e) { console.warn('Whalesong: no shader, the water is drawn plain.', e); gl = null; }
+  }
+
+  // A restored context has none of its old buffers, program or bindings.
+  bgCanvas.addEventListener('webglcontextlost', event => {
+    event.preventDefault();
+    gl = null;
+  });
+  bgCanvas.addEventListener('webglcontextrestored', initWater);
+  initWater();
 
   function drawWater() {
-    if (!gl) return;
     gl.viewport(0, 0, bgCanvas.width, bgCanvas.height);
     gl.uniform2f(uni.uRes, bgCanvas.width, bgCanvas.height);
     gl.uniform1f(uni.uT, time % 3600); gl.uniform1f(uni.uSurf, L.surf / H); gl.uniform1f(uni.uFlare, flare); gl.uniform1f(uni.uSong, song);
@@ -227,6 +239,10 @@ export function createSea(bgCanvas) {
     g.strokeStyle = 'rgba(90,60,70,.7)'; g.lineWidth = Math.max(0.8, r * 0.16); g.lineCap = 'round';
     spiralPath(g, x, y, r * 0.85, 1.6, a, 1); g.stroke();
   }
+
+  // Detached canvases don't send their restore events through document.
+  let paintDirty = false, whalePaint;
+  function invalidatePaint() { paintDirty = true; }
 
   function paint() {
     const cs = L.cs, floor = L.floor, rng = seeded(7 + (L.land ? 1 : 0));
@@ -335,6 +351,11 @@ export function createSea(bgCanvas) {
     gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     gg.fillStyle = gr; gg.fillRect(0, 0, 64, 64);
     glowSprite = gc;
+    whalePaint = whaleWash();
+    for (const cv of [back, front, moonSprite, glowSprite, whalePaint]) {
+      cv.addEventListener('contextrestored', invalidatePaint);
+    }
+    paintDirty = false;
   }
 
   function populate() {
@@ -440,7 +461,6 @@ export function createSea(bgCanvas) {
     }
     return cv;
   }
-  const whalePaint = whaleWash();
 
   function drawWhale(g, w, t) {
     const sp = (s) => 0.034 * Math.sin(w.ph - s * 3.4) * (0.12 + s * s);
@@ -524,11 +544,15 @@ export function createSea(bgCanvas) {
     get whaleBusy() { return !!whale; },
     get starCount() { return earned.length; },
     resize(layout, pixelRatio) {
+      const moved = W !== layout.W || H !== layout.H || L?.surf !== layout.surf ||
+        L?.floor !== layout.floor || L?.cs !== layout.cs;
       L = layout; W = L.W; H = L.H; dpr = pixelRatio;
       // the shader canvas stays near half a million pixels
       const k = Math.min(1, Math.sqrt(480000 / (W * H)));
       bgCanvas.width = Math.max(2, Math.round(W * k)); bgCanvas.height = Math.max(2, Math.round(H * k));
-      paint(); populate(); reef.resize(L,dpr,L.cover);
+      paint();
+      if (moved) populate();
+      reef.resize(L,dpr,L.cover);
     },
     setLevel(n, now) {
       level = n; creatures = n;
@@ -614,7 +638,8 @@ export function createSea(bgCanvas) {
 
     // sky, water and everything behind the well
     drawBack(g, t) {
-      if (gl) drawWater(); else plainWater(g);
+      if (paintDirty) paint();
+      if (gl && !gl.isContextLost()) drawWater(); else plainWater(g);
       // sky
       for (const s of stars) star(g, s.x, s.y, s.s, 0.35 + 0.3 * Math.sin(t * 1.3 + s.ph), false);
       // a small sky shows only the newest of them

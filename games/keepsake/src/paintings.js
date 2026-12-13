@@ -190,10 +190,11 @@ function fragment(score) {
 
 // One reusable context. Keep a completed cel between draws so camera motion
 // and touch input can run at display rate, independent of the film cadence.
+export const filmCanvas = document.createElement('canvas');
 let gl;
 export function painting(name, img) {
   if (!scores[name] || matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
-  gl ??= document.createElement('canvas').getContext('webgl', {
+  gl ??= filmCanvas.getContext('webgl', {
     alpha: false, antialias: false, depth: false, preserveDrawingBuffer: true,
   });
   if (!gl || gl.isContextLost()) return null;
@@ -227,7 +228,7 @@ export function painting(name, img) {
   function onLoss(event) { event.preventDefault(); lost = true; }
   gl.canvas.addEventListener('webglcontextlost',onLoss);
   return {
-    ready: now => !lost && now-last >= 1000/24,
+    ready: now => !lost && !gl.isContextLost() && now-last >= 1000/24,
     frame(now, z, finish) {
       if (lost || gl.isContextLost()) return img;
       if (this.ready(now)) {
@@ -248,7 +249,7 @@ export function painting(name, img) {
     },
     dispose() {
       gl.canvas.removeEventListener('webglcontextlost',onLoss);
-      if (lost) return;
+      if (lost || gl.isContextLost()) return;
       gl.deleteTexture(texture); gl.deleteBuffer(buffer); gl.useProgram(null); gl.deleteProgram(program);
       gl.canvas.width = gl.canvas.height = 1;
     },
