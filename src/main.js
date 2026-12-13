@@ -1,9 +1,9 @@
-import { onGraphicsRestore } from '../shared/recovery.js?v=87740646';
-import { GAMES, record } from './games.js?v=87740646';
-import { artFor } from './art.js?v=87740646';
-import { night } from './night.js?v=87740646';
-import { tide } from './tide.js?v=87740646';
-import { gameStorage } from '../shared/storage.js?v=87740646';
+import { onGraphicsRestore } from '../shared/recovery.js?v=b9e5a2ed';
+import { GAMES, record } from './games.js?v=b9e5a2ed';
+import { artFor } from './art.js?v=b9e5a2ed';
+import { night } from './night.js?v=b9e5a2ed';
+import { tide } from './tide.js?v=b9e5a2ed';
+import { gameStorage } from '../shared/storage.js?v=b9e5a2ed';
 
 const $ = id => document.getElementById(id);
 const site = gameStorage('collection');
@@ -22,7 +22,7 @@ const cards = GAMES.map(game => {
   const { id, name } = game;
   const item = document.createElement('li');
   item.innerHTML = `
-    <a href="games/${id}/">
+    <a href="${game.url ?? `games/${id}/`}">
       <span class="paint">
         <canvas aria-hidden="true"></canvas>
         <span class="best"></span>

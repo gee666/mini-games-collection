@@ -1,5 +1,6 @@
 // IDs are also save keys and paths. Keep them stable when renaming a game.
 export const GAMES = [
+  { id: 'serenity', name: 'Serenity Stream 3D', category: 'arcade', url: 'https://gee666.github.io/serenity-stream-3d/' },
   { id: 'bubbles', name: 'Bubble Shooter', category: 'puzzles' },
   { id: 'foxfire', name: 'Color Lines', category: 'puzzles' },
   { id: 'moonseed', name: '2048', category: 'puzzles' },

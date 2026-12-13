@@ -9,7 +9,43 @@ export function artFor(game) {
   return (ART[game.id] || plain)(game);
 }
 
-const ART = { bubbles, foxfire, moonseed, whalesong, chompers, sundunk, keepsake, harebell };
+const ART = { bubbles, foxfire, moonseed, whalesong, chompers, sundunk, keepsake, harebell, serenity };
+
+// Lantern boat crossing a ribbon of moonlight.
+function serenity() {
+  const hills = new Path2D('M0 56V23 Q24 11 47 36 Q60 46 74 33 Q107 6 120 19V56Z');
+  const banks = new Path2D('M0 18 Q18 19 29 37 Q34 43 56 46 Q26 51 0 56Z M120 24 Q101 23 91 37 Q86 43 69 46 L120 53Z');
+  const hull = new Path2D('M-25 -6 Q-5 1 24 -8 Q18 6 3 6 Q-18 7 -25 -6');
+  return (ctx, w, h, t) => {
+    ctx.save();
+    ctx.scale(w / 120, h / 90);
+    const wash = ctx.createLinearGradient(0, 0, 0, 90);
+    for (const [stop, colour] of [[0,'#414b71'], [.49,'#efc596'], [.5,'#87b8ad'], [1,'#143950']]) wash.addColorStop(stop, colour);
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 0, 120, 90);
+    const disc = (x, y, r, colour) => {
+      ctx.fillStyle = colour; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+    };
+    for (let i = 4; i > 0; i--) disc(67, 24, 10 + 5 * i + Math.sin(t), '#ffecaf16');
+    disc(67, 24, 10, '#fff0bf');
+    ctx.fillStyle = '#427278ae'; ctx.fill(hills);
+    ctx.fillStyle = '#193e50'; ctx.fill(banks);
+    for (let i = 0; i < 34; i++) {
+      const y = (i * 7 + t * 3) % 43;
+      const x = 67 + Math.sin(i * 17 + t) * (4 + y * .28);
+      ctx.fillStyle = i % 3 ? '#ffe9a68a' : '#fff2d2bb';
+      ctx.fillRect(x - 4, 46 + y, 6 + 4 * Math.cos(i + t), .52);
+    }
+    ctx.translate(54 + 5 * Math.sin(t * .45), 63 + Math.sin(t * 1.4));
+    ctx.rotate(.035 * Math.sin(t));
+    ctx.fillStyle = '#292b41'; ctx.fill(hull);
+    ctx.strokeStyle = '#e3ab72'; ctx.lineWidth = .65; ctx.stroke(hull);
+    ctx.strokeStyle = '#292b41'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(10,-3); ctx.quadraticCurveTo(12,-23,19,-17); ctx.lineTo(19,-14); ctx.stroke();
+    disc(19,-11,8,'#ffbc5238'); disc(19,-11,4,'#ffa447'); disc(19,-11,2.6,'#fff3b7');
+    ctx.restore();
+  };
+}
 
 // ------------------------------------------------------------- Bubbles
 // A little board of orbs hanging in a dusk sky. The guide dots sweep, a shot
