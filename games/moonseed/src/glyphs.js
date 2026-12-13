@@ -9,9 +9,9 @@ export const KINDS = [
   { stone: [45, 61, 82], glow: [255, 226, 165] },
   { stone: [157, 35, 69], glow: [173, 240, 203] },
   { stone: [192, 47, 68], glow: [140, 221, 240] },
-  { stone: [26, 79, 68], glow: [255, 172, 113] },
-  { stone: [344, 44, 69], glow: [245, 156, 152] },
-  { stone: [269, 34, 71], glow: [220, 187, 255] },
+  { stone: [27, 68, 68], glow: [255, 172, 113] },
+  { stone: [354, 41, 69], glow: [245, 156, 152] },
+  { stone: [258, 30, 72], glow: [220, 187, 255] },
   { stone: [173, 55, 25], glow: [156, 243, 214] },
   { stone: [214, 48, 31], glow: [158, 205, 250] },
   { stone: [337, 43, 32], glow: [250, 165, 175] },
@@ -103,7 +103,11 @@ export function stoneSprite(rank, size, dpr) {
     g.beginPath(); g.moveTo(-39, -20); g.quadraticCurveTo(-38,-42,-12,-39); g.stroke();
     for (let j = 0; j < Math.min(rank + 1, 5); j++) {
       const a = j * .32;
-      g.beginPath(); g.ellipse(-15 - Math.cos(a) * 16, -14 - Math.sin(a) * 19, 4.5, 1.85, -.67 + a * 2, 0, TAU); g.fill();
+      g.save();
+      g.translate(-36 + 17*(1-Math.cos(a)), -18 - 17*Math.sin(a));
+      g.rotate(a-.87);
+      g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(5,-4,10,0);g.quadraticCurveTo(4,3,0,0);g.fill();
+      g.restore();
     }
     if (rank > 3) {
       const petals = rank + 1;

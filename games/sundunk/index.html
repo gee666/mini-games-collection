@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Basketball · Mini Games Collection</title>
-<meta name="description" content="One-button basketball on the pier. Tap to hop the ball into the hoop before sunset.">
+<meta name="description" content="One-button basketball on a rooftop. Tap to hop the ball into the hoop before sunset.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%279%27 fill=%27%23c8457a%27/%3E%3Crect y=%2720%27 width=%2732%27 height=%2712%27 fill=%27%23241532%27/%3E%3Ccircle cx=%2716%27 cy=%2717%27 r=%279%27 fill=%27%23f08a3c%27/%3E%3Cpath d=%27M7 17h18M16 8v18%27 stroke=%27%23341610%27 stroke-width=%271.4%27/%3E%3C/svg%3E">
 <link rel="manifest" href="../../manifest.webmanifest">
 <meta name="theme-color" content="#0d0e14">
@@ -15,22 +15,20 @@
 <link rel="apple-touch-icon" href="../../icons/apple-touch-icon.png">
 <link rel="stylesheet" href="../../assets/type.css">
 <style>
-  :root { --ink:#283451; --cream:#fff4d3; --sab:env(safe-area-inset-bottom,0px); --top:max(10px,env(safe-area-inset-top)); }
+  :root { --ink:#321e36; --cream:#fff4d3; --sab:env(safe-area-inset-bottom,0px); --top:max(10px,env(safe-area-inset-top)); }
   * { box-sizing:border-box; touch-action:none; -webkit-tap-highlight-color:transparent }
   body { margin:0; background:#346274; color:var(--ink); font:500 16px Fraunces,Georgia,serif; user-select:none; -webkit-user-select:none; overflow:hidden }
-  canvas,#grain { position:fixed; inset:0 }
-  #grain { pointer-events:none; mix-blend-mode:overlay; opacity:.42;
-    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='280' height='280'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.68' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") }
+  canvas { position:fixed; inset:0 }
   button { background:var(--ink); color:var(--cream); border:1px solid #ffedbb99; border-radius:50px; cursor:pointer; font:inherit; box-shadow:0 3px 0 #151e38aa; transition:transform .15s }
   button:active { transform:translateY(2px); box-shadow:none }
   button:focus-visible { outline:3px solid white }
   #hud { position:fixed; inset:var(--top) max(12px,env(safe-area-inset-right)) auto max(12px,env(safe-area-inset-left)); display:flex; gap:8px; pointer-events:none; z-index:2 }
-  #hud button { width:44px; height:44px; display:grid; place-items:center; padding:0; pointer-events:auto; background:#20334cdb; font-size:24px }
+  #hud button { width:44px; height:44px; display:grid; place-items:center; padding:0; pointer-events:auto; background:#281932db; font-size:24px }
   #home { margin-right:auto }
   #snd.off:after { content:''; position:absolute; width:23px; height:2px; transform:rotate(45deg); background:var(--cream); box-shadow:0 -2px #253850 }
   #hud #pause,#clock { display:none }
   body.on #pause,body.on #clock { display:grid!important }
-  #clock { position:absolute; left:50%; transform:translateX(-50%); width:clamp(80px,17vh,126px); height:clamp(44px,8vh,68px); place-items:center; background:#20334ce8; color:var(--cream); border-radius:40px; border:1px solid #ffebbbad }
+  #clock { position:absolute; left:50%; transform:translateX(-50%); width:clamp(80px,17vh,126px); max-width:calc(100% - 204px); height:clamp(44px,8vh,68px); place-items:center; background:#281932df; color:var(--cream); border-radius:40px; border:1px solid #ffebbbad }
   #score { font:italic 900 clamp(24px,5vh,44px)/1 Fraunces,Georgia,serif; margin-bottom:6px }
   #gauge { position:absolute; bottom:10%; width:65%; height:4px; background:#101b37; border-radius:6px; overflow:hidden }
   #remaining { display:block; width:100%; height:100%; background:#ffcf72; transform-origin:left }
@@ -49,10 +47,11 @@
   #over,#paused { color:var(--cream); text-shadow:0 2px 4px #172143; top:50%; font-size:min(12vw,11vh) }
   #over h2,#paused h2 { text-shadow:none }
   #overScore { display:block; font:italic 900 1.32em/1.1 Fraunces,Georgia,serif; color:#ffcf80 }
-  #paused { width:max-content; max-width:95vw; padding:.42em .65em; left:50%; translate:-50%; border-radius:32px; background:#20334cee }
+  #paused { width:max-content; max-width:95vw; padding:.42em .65em; left:50%; translate:-50%; border-radius:32px; background:#281932ee }
   #paused h2 { margin-bottom:.35em }
+  @media(max-aspect-ratio:1/1) { #title { top:40% } }
   @media(max-height:480px) {
-    .panel { top:45%; font-size:min(13vh,12vw) }
+    .panel { top:43%; font-size:min(13vh,12vw) }
     p { margin:.25em 0 .55em }
     #hud { gap:3px; --top:max(5px,env(safe-area-inset-top)) }
   }
@@ -61,7 +60,6 @@
 <body>
 <canvas id="sky"></canvas>
 <canvas id="fx"></canvas>
-<div id="grain"></div>
 <div id="hud">
   <button id="home" title="All games" aria-label="All games"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor"><circle cx="5.5" cy="5.5" r="3.4"/><circle cx="14.5" cy="5.5" r="3.4"/><circle cx="5.5" cy="14.5" r="3.4"/><circle cx="14.5" cy="14.5" r="3.4"/></svg></button>
   <div id="clock"><span id="score">0</span><span id="gauge"><i id="remaining"></i></span></div>
@@ -86,7 +84,7 @@
 </div>
 <div id="upd">A newer version is out. Tap to load it.</div>
 
-<script type="module" src="src/main.js?v=ec11d64a"></script>
+<script type="module" src="src/main.js?v=600f6289"></script>
 <script>
 // Loads the new game after a deployment. tools/stamp.mjs writes the same hash
 // into the module URL above and into version.json. The page asks for

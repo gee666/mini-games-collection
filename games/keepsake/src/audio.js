@@ -7,34 +7,25 @@
 // The music goes through one gain (`bg`) and the game's own sounds through
 // another (`out`). setLevels() sets both; see shared/sound-panel.js.
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=92cbef28';
-// the recorded tracks; with RECORDED off, the music made below plays instead
-const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
-const MUSIC_GAIN = 0.55;
+import { quietWhenHidden } from '../../../shared/music.js?v=6840f854';
 
 const SCALE = [0, 2, 4, 7, 9];
 const note = (i, base = 261.63) => base * Math.pow(2, (SCALE[((i % 5) + 5) % 5] + 12 * Math.floor(i / 5)) / 12);
 
 export function createSound() {
-  let ac = null, out = null, bg = null, echo = null, hiss = null, track = null;
+  let ac = null, out = null, bg = null, echo = null, hiss = null;
   let music = 0, level = 0, run = 0, lastSnap = 0, nextBar = 0, bar = 0;
-
-  function startRecording() {
-    if (!RECORDED || !music) return;
-    if (!track) track = musicLoop(ac, bg, MUSIC, { gain: MUSIC_GAIN });
-    track.start();
-  }
 
   function start() {
     if (!music && !level) return false;
     if (ac) {
       if (ac.state === 'suspended') ac.resume();
-      startRecording();
       return true;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
     ac = new AC();
+    quietWhenHidden(ac, () => music || level);
     out = ac.createGain(); out.gain.value = 0.9 * level;
     bg = ac.createGain(); bg.gain.value = 0.9 * music;
     const comp = ac.createDynamicsCompressor();
@@ -47,11 +38,8 @@ export function createSound() {
     const len = ac.sampleRate, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     hiss = buf;
-    if (RECORDED) startRecording();
-    else {
-      nextBar = ac.currentTime + 0.6;
-      setInterval(tune, 400);
-    }
+    nextBar = ac.currentTime + 0.3;
+    setInterval(tune, 300);
     return true;
   }
 
@@ -75,7 +63,12 @@ export function createSound() {
         pluck(hz(ch[ORDER[i]] + 12), t + i * STEP + Math.random() * 0.02, 0.034 + (i % 4 === 0 ? 0.012 : 0), 2.4, bg, true);
       }
       // now and then a couple of notes above, like someone humming along
-      if (bar % 2 === 1 && Math.random() < 0.6) {
+      if (lastSnap && now - lastSnap < 9) {
+        // Echo the placement melody on the next bar, even with FX muted.
+        for (let i = 0; i < Math.min(4, run + 1); i++) {
+          pluck(note(5 + (run + 5 - i) % 5), t + STEP * (1 + i * 2), .028, 2.3, bg, true);
+        }
+      } else if (bar % 2 === 1 && Math.random() < 0.6) {
         let at = (Math.random() * HIGH.length) | 0;
         for (let i = 0; i < 3; i++) {
           at = Math.max(0, Math.min(HIGH.length - 1, at + ((Math.random() * 3) | 0) - 1));
@@ -130,7 +123,6 @@ export function createSound() {
     start,
     // m: the music under the game. l: the game's own sounds.
     setLevels(m, l) {
-      if (track && music && !m) track.stop();
       music = m; level = l;
       if (!ac) return;
       const now = ac.currentTime;
@@ -151,11 +143,14 @@ export function createSound() {
     back() { if (on()) { tap(1400, 0.7, 0.12, 0.1); blip(420, 300, 0.09, 0.05); } },
     // each piece that goes in soon after the last one rings a step higher, and
     // after the top step the next one starts again from the bottom
-    snap() {
-      if (!on()) return;
+    snap(preview = false) {
+      if (!ac) return;
       const now = ac.currentTime;
-      run = now - lastSnap < 9 ? (run + 1) % 15 : 0;
-      lastSnap = now;
+      if (!preview) {
+        run = lastSnap && now - lastSnap < 9 ? (run + 1) % 15 : 0;
+        lastSnap = now;
+      }
+      if (!on()) return;
       tap(1900, 2, 0.04, 0.3); blip(240, 120, 0.07, 0.2);
       pluck(note(run), 0.02, 0.16, 1.5, out);
       if (run > 0 && run % 5 === 0) pluck(note(run + 2), 0.12, 0.09, 1.8, out);

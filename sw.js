@@ -2,18 +2,16 @@
 // doesn't yet control the page). Game assets are cached as they are played.
 const CACHE = 'mini-games-v1';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png',
-  './icons/icon-512.png', './icons/icon.svg', './assets/fraunces.woff2',
-  './assets/paper.webp', './assets/valley.webp'];
+  './icons/icon-512.png', './icons/icon.svg', './assets/type.css',
+  './assets/cormorant-garamond-latin-wght-italic.woff2', './assets/caveat-latin-wght-normal.woff2'];
 
 self.addEventListener('install', event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE);
   await cache.addAll(SHELL);
   const page = await (await cache.match('./')).text();
   const version = page.match(/src\/main\.js(\?v=[0-9a-f]+)/)?.[1] || '';
-  const modules = ['src/main.js','src/art.js','src/games.js','shared/storage.js'];
-  const manifest = await (await cache.match('./manifest.webmanifest')).json();
-  const covers = manifest.shortcuts.map(s => './assets/' + s.url.split('/')[1] + '.webp');
-  await cache.addAll([...modules.map(file => file + version), ...covers]);
+  const modules = ['src/main.js','src/art.js','src/night.js','src/games.js','shared/storage.js'];
+  await cache.addAll(modules.map(file => file + version));
   await self.skipWaiting();
 })()));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));

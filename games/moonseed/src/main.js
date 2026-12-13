@@ -17,13 +17,13 @@
 //
 // Add ?debug to the URL for a few helpers on window.__dbg.
 
-import * as R from './rules.js?v=6930a590';
-import { kind, stoneSprite, STONE_PAD, glow, spiral, TAU } from './glyphs.js?v=6930a590';
-import { makeSky } from './sky.js?v=6930a590';
-import { paintLand, makeHeaven, makeScene } from './world.js?v=6930a590';
-import { Sound } from './audio.js?v=6930a590';
-import { gameStorage } from '../../../shared/storage.js?v=6930a590';
-import { soundPanel } from '../../../shared/sound-panel.js?v=6930a590';
+import * as R from './rules.js?v=5d8bfe8c';
+import { kind, stoneSprite, STONE_PAD, glow, spiral, TAU } from './glyphs.js?v=5d8bfe8c';
+import { makeSky } from './sky.js?v=5d8bfe8c';
+import { paintLand, makeHeaven, makeScene } from './world.js?v=5d8bfe8c';
+import { Sound } from './audio.js?v=5d8bfe8c';
+import { gameStorage } from '../../../shared/storage.js?v=5d8bfe8c';
+import { soundPanel } from '../../../shared/sound-panel.js?v=5d8bfe8c';
 
 const $ = (id) => document.getElementById(id);
 const PI = Math.PI;
@@ -105,27 +105,27 @@ function layout() {
   const above = wide ? spare / 2 : top + (spare - top - foot) * .72;
   const bx = Math.round((W - S) / 2), by = Math.round(inset + above + m);
   const portrait = !wide;
-  const hor = Math.max(36, wide ? H * .46 : by - m - 72);
-  const shore = hor + clamp(hor * .28, 24, 80);
+  const hor = Math.max(36, wide ? H * .56 : above * .69 + inset);
+  const shore = wide ? H * .84 : by - m + 6;
   const compact = above < 205;
-  const mr = clamp(hor * .16, 10, 60);
-  const moon = wide ? {x:W - side * .53, y:hor * .44, r:mr} :
-    {x:W * (compact ? .781 : .72), y:hor * (compact ? .76 : .61), r:mr};
-  const title = wide ? Math.min(side - safe - 24, height*.54, 380) :
+  const mr = clamp(hor * (wide ? .135 : .155), 10, 68);
+  const moon = wide ? {x:W - (side+safe) * .55, y:Math.max(inset + mr + 51,hor * .345), r:mr} :
+    {x:W * (compact ? .805 : .76), y:hor * (compact ? .73 : .59), r:mr};
+  const title = wide ? Math.min((side - safe)*.83, height*.49, 344) :
     Math.min(usable - 138, (above - 52) * 2.65, 370);
-  const statsY = inset + Math.max(108, height * .31);
-  const ay = wide ? Math.min(H - bottom - 82, inset + height * .735) : by - m + slabW + (spare - above) * .69;
-  const ny = wide ? ay - clamp(height * .18, 108, 172) : by - m + slabW + (spare - above) * .235;
+  const statsY = inset + Math.max(102, height * .285, 82 + title*.21);
+  const ay = wide ? Math.min(H - bottom - 82, inset + height * .758) : by - m + slabW + (spare - above) * .69;
+  const ny = wide ? Math.min(ay - 106, H*.449) : by - m + slabW + (spare - above) * .235;
   const unit = document.documentElement.style;
   for (const [key, n] of Object.entries({
-    title, ty: wide ? Math.max(inset + 56 + title*.105, statsY - title*.15 - 39) :
+    title, ty: wide ? Math.max(inset + 56 + title*.105, statsY - title*.15 - 36) :
       inset + Math.min(70, title*.185, (above - 58) * .4),
     lx: (side + safe) / 2, lw: side - safe, statsY, ay,
     ny,
   })) unit.setProperty('--' + key, n + 'px');
   const pad = S * 0.02, gap = S * 0.022;
-  L = { W, H, dpr, rail:side - safe, trailX:wide ? W - (side + safe) / 2 : W/2, ny, S, m, bx, by, pad, gap, cell: (S - 2 * pad - 3 * gap) / 4, portrait, hor, shore, skyH: Math.ceil(shore + 14), k: Math.min(hor / (portrait ? 84 : 113), (portrait ? W : side * 2) / 187),
-    ku: clamp(Math.min(W, H) / 90, 4.4, 9), headland: portrait ? W * 0.4 : Math.max(W * 0.16, side * 0.78), moon };
+  L = { W, H, dpr, rail:side - safe, trailX:wide ? W - (side + safe) / 2 : W/2, ny, S, m, bx, by, pad, gap, cell: (S - 2 * pad - 3 * gap) / 4, portrait, hor, shore, skyH: Math.ceil(shore + 14), k: Math.min(hor / (portrait ? 121 : 222), (portrait ? W*.43 : side) / 190),
+    moon };
 
   // Anchor score and controls to the painted frame.
   const rs = document.documentElement.style;
@@ -144,11 +144,11 @@ function layout() {
 }
 
 function fitScore() {
-  const width = L.portrait ? clamp(L.S * .245, 54, 115) : Math.min(140, (L.rail - 24) / 2);
+  const width = L.portrait ? clamp(L.S * .245, 54, 115) : Math.min(114, (L.rail - 30) * .415);
   const chars = fmt(Math.max(best, state.score)).length;
   const rs = document.documentElement.style;
   rs.setProperty('--statWidth', width + 'px');
-  rs.setProperty('--points', Math.min(L.portrait ? 31 : clamp(innerWidth * .023, 22, 36), width / (chars * .5)) + 'px');
+  rs.setProperty('--points', Math.min(L.portrait ? 31 : clamp(innerWidth * .023, 22, 36), width / (chars * .51)) + 'px');
 }
 function stone(rank) {
   const r = Math.min(rank, 12);
@@ -231,8 +231,8 @@ function drawStone(g, v, t) {
   g.globalCompositeOperation = 'source-over';
   const full = cell * (1 + 2 * STONE_PAD);
   g.drawImage(stone(v.r), -full / 2, -full / 2, full, full);
-  const txt = String(R.value(v.r)), fs = cell * [0,.58,.5,.41,.33][Math.min(txt.length,4)];
-  g.font = `bold ${fs}px Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  const txt = String(R.value(v.r)), fs = cell * [0,.62,.53,.435,.346][Math.min(txt.length,4)];
+  g.font = `bold ${fs}px "Times New Roman", serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   const by = fs * .33;
   g.fillStyle = K.stone[2] > 50 ? '#162d38' : '#fff2cc';
   g.fillText(txt, 0, by, cell * .84);
@@ -332,7 +332,8 @@ function drawWisp(g, t, dt) {
   } else {
     // away from the board it idles over the water
     tx = L.portrait ? L.W * (.44 + .29 * Math.sin(t*.31)) : L.W - L.rail * (.55 + .28 * Math.sin(t*.5));
-    ty = L.hor * (.78 + .09 * Math.sin(t*.47 + 1));
+    ty = L.hor * ((L.portrait ? .78 : .615) + .068 * Math.sin(t*.47 + 1));
+    if (!L.portrait && L.ny - L.hor * .683 < 34) ty = L.hor * (.883 + .03 * Math.sin(t*.47));
   }
   const pull = home ? 68 : 9, drag = home ? 15 : 5;
   wisp.vx += ((tx - wisp.x) * pull - wisp.vx * drag) * dt; wisp.vy += ((ty - wisp.y) * pull - wisp.vy * drag) * dt;
@@ -384,7 +385,7 @@ function frame(ms) {
   veil += ((ended ? 1 : 0) - veil) * Math.min(1, dt * 2);
   const lit = clamp((prog - 1) / 10, 0, 1) ** 0.85;
 
-  if (sky) sky.draw(t, { hor: L.hor / L.skyH, shore: L.shore / L.skyH, moonX: L.moon.x / L.W, moonY: L.moon.y / L.skyH, aurora: 0.44 + 0.65 * clamp((prog - 2) / 9, 0, 1) ** 1.3 + flash * 0.6, lit, flash });
+  if (sky) sky.draw(t, { hor: L.hor / L.skyH, shore: L.shore / L.skyH, moonX: L.moon.x / L.W, moonY: L.moon.y / L.skyH, aurora: 0.16 + 0.48 * clamp((prog - 2) / 9, 0, 1) ** 1.3 + flash * 0.6, lit, flash });
   gHeaven.setTransform(L.dpr, 0, 0, L.dpr, 0, 0); gHeaven.clearRect(0, 0, L.W, L.skyH);
   heaven.draw(gHeaven, t, dt, prog, lit, state.stars || []);
 
@@ -704,7 +705,7 @@ document.addEventListener('visibilitychange', () => { lastMs = performance.now()
 layout();
 state.stars ||= [];
 dealIn();
-if (!state.moves && !previous) note(matchMedia('(pointer:coarse)').matches ? 'Swipe to merge matching stones.' : 'Drag or use arrows to merge.', 0);
+if (!state.moves && !previous) note(matchMedia('(pointer:coarse)').matches ? 'Swipe to merge pairs.' : 'Drag or use arrows to merge.', 0);
 if (!R.canMove(state)) {
   if (state.wishes) note('Stuck. Make a wish.', 0);
   else gameOver();

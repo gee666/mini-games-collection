@@ -4,10 +4,7 @@
 // The drone and wind go through one gain (`bg`), the game's own sounds through
 // another (`fx`). setLevels() sets both; see shared/sound-panel.js.
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=44837067';
-// the recorded tracks; with RECORDED off, the music made below plays instead
-const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
-const MUSIC_GAIN = 0.55;
+import { counterpoint, quietWhenHidden } from '../../../shared/music.js?v=6fcee84b';
 
 const SCALE = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24, 27, 29, 31];
 
@@ -28,6 +25,7 @@ export class Sound {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const c = (this.ctx = new AC());
+    quietWhenHidden(c, () => this.music || this.level);
     this.master = c.createGain(); this.master.gain.value = 0.8;
     this.master.connect(c.destination);
     this.fx = c.createGain(); this.fx.gain.value = this.level; this.fx.connect(this.master);
@@ -46,10 +44,11 @@ export class Sound {
 
   startMusic() {
     if (!this.music) return;
-    if (RECORDED) {
-      this.track ??= musicLoop(this.ctx, this.bg, MUSIC, { gain: MUSIC_GAIN });
-      this.track.start();
-    } else if (!this.drone) this.ambience();
+    if (!this.drone) this.ambience();
+    this.score ??= counterpoint(this.ctx, this.bg, {
+      root: () => this.root, scale: SCALE, pulse: .36, partial: 3.005,
+      pattern: [3, null, 5, 4, null, 2], enabled: () => this.music,
+    });
   }
 
   // a low root and fifth that swell slowly, and wind
@@ -74,7 +73,7 @@ export class Sound {
 
   // music: the drone and the wind. level: the game's own sounds. 0 is silent, 1 is normal.
   setLevels(music, level) {
-    if (!music && this.music) this.track?.stop();
+    if (!music) this.score?.rest();
     this.music = music; this.level = level;
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
@@ -136,9 +135,9 @@ export class Sound {
   shoot() { this.noise(0.22, 500, 2400, 0.1, 1.5); }
   bounce() { this.note(2, 0.12, { len: 0.25, oct: 0.5 }); }
   land() { this.thump(0.16); this.noise(0.08, 900, 300, 0.06, 2); }
-  pop(i, color) { this.note((color + i) % 12 + (i > 8 ? 2 : 0), 0.17, { len: 0.8 }); }
-  drop(i) { this.note(Math.max(0, 6 - (i % 7)), 0.12, { len: 1.1, oct: 0.5, type: 'sine' }); }
-  miss() { this.note(1, 0.08, { len: 0.5, oct: 0.5, type: 'sine' }); }
+  pop(i, color) { this.score?.answer(color + i, .16); this.note((color + i) % 12 + (i > 8 ? 2 : 0), 0.17, { len: 0.8 }); }
+  drop(i) { this.score?.answer(6 - i % 7, .12); this.note(Math.max(0, 6 - (i % 7)), 0.12, { len: 1.1, oct: 0.5, type: 'sine' }); }
+  miss() { this.score?.rest(); this.note(1, 0.08, { len: 0.5, oct: 0.5, type: 'sine' }); }
   descend() { this.noise(0.9, 180, 60, 0.3, 0.8); this.thump(0.35); }
   swell() {
     this.noise(3.2, 200, 3000, 0.12, 0.6);
@@ -146,6 +145,7 @@ export class Sound {
   }
   // a slow climb while the threads come up and wind, then a chord once the ball is whole
   win() {
+    this.score?.resolve();
     this.noise(6, 140, 2400, 0.06, 0.5);
     [0, 2, 4, 5, 7, 8, 9, 11, 12, 13].forEach((s, i) => this.note(s, 0.1, { delay: 1 + i * 0.44, len: 2.6, type: 'sine' }));
     [0, 4, 7, 11].forEach((s) => this.note(s, 0.13, { delay: 5.7, len: 4.5 }));

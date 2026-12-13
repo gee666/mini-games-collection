@@ -17,7 +17,7 @@
 // `which` is 'music' or 'fx' when one slider or switch moved, and `done` is true
 // when the finger has left the slider, which is a good moment to play a sample.
 //
-// No Web Audio on first play. Opt in per game, retaining saved mixer choices.
+// Start both channels on the first play gesture. Keep explicit mixer choices.
 // Where supported, mix with the player's music rather than replacing it.
 try {
   if (navigator.audioSession) navigator.audioSession.type = 'ambient';
@@ -50,7 +50,11 @@ const CSS = `
 
 function read(store) {
   const saved = store.get('audio', null) || {};
-  const one = (o) => ({ on: o?.on === true, vol: Number.isFinite(o?.vol) && o.vol >= 0 && o.vol <= 1 ? o.vol : DEFAULT });
+  const enabled = store.get('sound', true) !== false;
+  const one = (o) => ({
+    on: typeof o?.on === 'boolean' ? o.on : enabled,
+    vol: Number.isFinite(o?.vol) && o.vol >= 0 && o.vol <= 1 ? o.vol : DEFAULT,
+  });
   return { music: one(saved.music), fx: one(saved.fx) };
 }
 

@@ -14,7 +14,7 @@ A bubble shooter in five painted worlds. The rules come from the old Bubble Shoo
 
 The score runs backwards. You start with 1,000,000 points. A popped orb costs 10 and a fallen one costs 5, so dropping a big cluster is the cheap way to clear the board. Only a cleared board counts.
 
-Drag to aim and release to shoot. Swap the two bubbles before aiming, or undo a shot. Three clears in a row restore a missing light.
+On touchscreens, drag to aim and release to shoot. The camera moves between eight seats on a 3D stage. The knitted balls come apart stitch by stitch and leave their yarn on the ground.
 
 ### Color Lines
 
@@ -54,15 +54,15 @@ On the bank there are jars, cobras in baskets, scarabs rolling dung at you, thor
 
 The first games open with a quiet pool and two single jars, so there is time to learn. After that every run opens differently. Sometimes the pool is there and sometimes the bank is dry, the first thing stands at a different distance, the slow stretch of jars is left out, and the same pattern never comes twice in a row.
 
-The ink outlines now sit over a painted river valley. The rules and the layout of the run are in `games/chompers/src/world.js` and the picture in `draw.js`.
+The Nile, the crocodile and its plover are drawn in black ink on white paper. The rules and course are in `games/chompers/src/world.js`. The drawing lives in `draw.js`.
 
 ### Basketball
 
-One-button basketball on a seaside pier. A tap throws the ball up and a little towards the open hoop. There is a hoop on each pole and they take turns. A ball that leaves the court on one side comes back in on the other, so a ball stuck under the hoop can go round for another try. A shot that touches neither rim nor board is worth 2, and each clean shot in a row is worth one more.
+One-button basketball on a rooftop. A tap throws the ball up and a little towards the open hoop. There is a hoop on each pole and they take turns. A ball that leaves the court on one side comes back in on the other, so a ball stuck under the hoop can go round for another try. A shot that touches neither rim nor board is worth 2, and each clean shot in a row is worth one more.
 
-There is no timer bar. The sun goes down at the end of the street while you play, and every basket pushes it back up. The sky, the harbour and the pier go from afternoon through sunset to dusk with it. When the sun is gone the game ends the next time the ball lands, and a ball still in the air may drop in and save the day. Then the windows light up and paper lanterns rise over the city. During play a lantern drifts up through the court now and then. Hitting it is worth a point and some daylight.
+There is no timer bar. The sun goes down at the end of the street while you play, and every basket pushes it back up. The sky, the city and the roof go from afternoon through sunset to dusk with it. When the sun is gone the game ends the next time the ball lands, and a ball still in the air may drop in and save the day. Then the windows light up and paper lanterns rise over the city. During play a lantern drifts up through the court now and then. Hitting it is worth a point and some daylight.
 
-The scene includes a lighthouse, drifting clouds, boats and festival lights. Each net moves as the ball passes through it. The rules live in `games/sundunk/src/game.js`.
+At dusk the apartment windows light up behind the hoops. Each net moves as the ball passes through it. The rules live in `games/sundunk/src/game.js`.
 
 ### Jigsaw Puzzles
 
@@ -72,7 +72,7 @@ Pinch or use the wheel to zoom, and drag the bare table to move around. Two quic
 
 Your own pictures never leave the device. The page scales a photo down to 2048 pixels on its long side and keeps it as a JPEG in IndexedDB, with a small copy for the gallery. That is about half a megabyte a picture, and a browser gives a site a share of the free disk, so a phone holds hundreds of them. Every move is saved there too, one unfinished puzzle per picture. Clearing the site's data removes them, and Safari clears a site that has not been opened for a week unless it is installed on the home screen.
 
-The six gallery pictures and the launcher paintings were generated in the house style described in `AGENTS.md`. The puzzle pieces are cut by code in `games/keepsake/src/cut.js`.
+The six gallery pictures were generated in the house style described in `AGENTS.md`. The puzzle pieces are cut by code in `games/keepsake/src/cut.js`.
 
 ### Hare Runner
 
@@ -94,8 +94,8 @@ The hill is one formula. A point d paces ahead, x to the side and y above the gr
     src/art.js              the moving picture on each card
     shared/storage.js       saved data, kept apart for each game
     shared/sound-panel.js   the sound settings panel every game uses
-    shared/music.js         plays a game's recorded background tracks in a loop
-    games/<id>/music/       two background tracks for that game, a.mp3 and b.mp3
+    shared/music.js         counterpoint and audio visibility helpers
+    games/<id>/src/audio.js instruments, sequencing and game sounds
     games/<id>/index.html   one game, loads games/<id>/src/main.js
     manifest.webmanifest    makes the site installable
     sw.js                   service worker for offline play and versioned modules
@@ -127,17 +127,15 @@ Add `?debug` to a game's URL for a few console helpers on `window.__dbg`.
 
 4. Give the game a sound button and hand it to `shared/sound-panel.js`. The panel has a switch and a volume slider for background sound and another pair for game sounds, and saves them under the game's `audio` key. Send the two kinds of sound through separate gain nodes and set them from `onChange`. The top of the file shows how.
 5. Add an entry to `src/games.js`. Use the same ID for the folder and the score store.
-6. Supply a cover at `assets/<id>.webp`. `src/art.js` draws moving details on top.
+6. Give the game a canvas painter in `src/art.js` for the animated preview.
 7. Optionally add a shortcut to `manifest.webmanifest`, so a long press on the app icon offers the game.
 8. Run `node tools/stamp.mjs`, commit and push.
 
 ## Music
 
-Both audio channels start muted unless the player has saved a preference. On touch devices each game plays its own synthesized score. Pages request an ambient audio session where supported. On other devices, recorded music plays through the background gain in `shared/music.js`.
+Music and effects start on the first play gesture unless the player has switched them off. Each game saves the two switches and volumes separately. The browser requests an ambient audio session when supported. No recorded songs or media players are used.
 
-The two recorded tracks per game were made with Suno. Setting `RECORDED` to `false` in `shared/music.js` switches every device to the synthesized scores.
-
-Hare Runner uses its own harp on all devices.
+The instruments run on the Web Audio clock. Bubble Shooter retunes with the world and plays back the colours you pop. Color Lines answers each landing and 2048 builds its melody from merges. Puzzle placements shape the next harp phrase. Bells add a second harp in Hare Runner and diving lowers the tune in Crocodile Run. Baskets trigger rhythmic fills, and clearing rows in Classic Tetris brings in a higher voice.
 
 ## Licence
 

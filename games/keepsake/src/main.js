@@ -16,13 +16,13 @@
 //
 // Add ?debug to the URL for a few helpers on window.__dbg.
 
-import { gameStorage } from '../../../shared/storage.js?v=92cbef28';
-import { soundPanel } from '../../../shared/sound-panel.js?v=92cbef28';
-import { COUNTS, gridFor, makeCut, seamsOutline } from './cut.js?v=92cbef28';
-import { openStore } from './db.js?v=92cbef28';
-import { createTable } from './table.js?v=92cbef28';
-import { createRoom } from './room.js?v=92cbef28';
-import { createSound } from './audio.js?v=92cbef28';
+import { gameStorage } from '../../../shared/storage.js?v=6840f854';
+import { soundPanel } from '../../../shared/sound-panel.js?v=6840f854';
+import { COUNTS, gridFor, makeCut, seamsOutline } from './cut.js?v=6840f854';
+import { openStore } from './db.js?v=6840f854';
+import { createTable } from './table.js?v=6840f854';
+import { createRoom } from './room.js?v=6840f854';
+import { createSound } from './audio.js?v=6840f854';
 
 const $ = (id) => document.getElementById(id);
 const store = gameStorage('keepsake');
@@ -40,7 +40,7 @@ soundPanel({
   store, button: $('snd'),
   onChange({ music, fx }, which, done) {
     sound.setLevels(music, fx);
-    if (which && (music || fx) && sound.start() && done && which === 'fx') sound.snap();
+    if (which && (music || fx) && sound.start() && done && which === 'fx') sound.snap(true);
   },
 });
 // browsers only let sound start from a tap

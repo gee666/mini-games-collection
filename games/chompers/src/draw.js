@@ -1,504 +1,670 @@
-// The Nile in three planes: distant washes, the running bank and the cast.
-import { SURF, BED, BANK } from './world.js?v=60708529';
-import { INK, CREAM, GOLD, DAY, NIGHT } from './palette.js?v=60708529';
+// The picture: black ink on white paper, and nothing else. Every thing is an
+// outline, drawn the way a pen would draw it without leaving the page: the
+// bank is one line that dips down to make each pool, the dunes are one line,
+// the crocodile is one line that goes in at the mouth and out again.
+//
+// Shapes are filled with paper before they are outlined, so what stands in
+// front hides what is behind. There is no grey and no colour. What matters is
+// told apart by weight: the croc has the heaviest line, the things in its way
+// a full one, the land behind a thin one.
+//
+// Everything is drawn in the world's own units (see world.js) and scaled to
+// the screen, so the lines are sharp at any size. Back to front:
+//
+//   the sun or the moon, stars, clouds
+//   pyramids, the line of the dunes, palms
+//   the bank with its pools, the water's skin, weeds, what lies in the earth
+//   ledges, things in the way, lost teeth, the croc and its plover
+import { SURF, BED, FLOAT, BANK } from './world.js?v=d4e317f3';
+import { PAPER, INK } from './palette.js?v=d4e317f3';
 
-const { sin, cos, PI, min, max, floor } = Math;
-const TAU = 2 * PI;
-const mod = (x, n) => ((x % n) + n) % n;
-const rand = i => mod(sin(i * 47.352 + 18.74) * 3827.2, 1);
-const mix = (a, b, k) => 'rgb(' + [1,3,5].map(i =>
-  Math.round(parseInt(a.slice(i,i+2),16)*(1-k)+parseInt(b.slice(i,i+2),16)*k)).join(',') + ')';
+const TAU = Math.PI * 2, PI = Math.PI;
+const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 
-// A single reusable sheet of fibrous paper. The large scales pool pigment,
-// the smallest break up both flat washes and the edges of the drawing.
-function paper() {
-  const sheet = document.createElement('canvas');
-  sheet.width = sheet.height = 512;
-  const c = sheet.getContext('2d'), img = c.createImageData(512,512);
-  const field = new Float32Array(512*512);
-  for (const s of [1,2,4,8,16,32,64,128]) {
-    const n = 512/s, sample = Float32Array.from({length:n*n}, () => Math.random()-.5);
-    const at = (x,y) => sample[(y%n)*n + x%n];
-    for (let y=0; y<512; y++) for (let x=0; x<512; x++) {
-      const i=floor(x/s), j=floor(y/s), u=x/s-i, v=y/s-j;
-      const f=(at(i,j)*(1-u)+at(i+1,j)*u)*(1-v)+(at(i,j+1)*(1-u)+at(i+1,j+1)*u)*v;
-      field[y*512+x] += f * (s===1 ? 1.65 : .82);
-    }
+// A pen line through the points. It rounds every corner, except at points
+// marked with a third value, where it turns sharply.
+function trace(g, pts, closed) {
+  const n = pts.length;
+  if (closed) g.moveTo((pts[n - 1][0] + pts[0][0]) / 2, (pts[n - 1][1] + pts[0][1]) / 2);
+  else g.moveTo(pts[0][0], pts[0][1]);
+  for (let i = closed ? 0 : 1; i < n; i++) {
+    const p = pts[i], q = closed ? pts[(i + 1) % n] : pts[i + 1];
+    if (!q) { g.lineTo(p[0], p[1]); break; }
+    const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+    if (p[2]) { g.lineTo(p[0], p[1]); g.lineTo(mx, my); } else g.quadraticCurveTo(p[0], p[1], mx, my);
   }
-  field.forEach((v,i) => {
-    const j = 4*i;
-    img.data[j]=img.data[j+1]=img.data[j+2]=v<0 ? 18 : 255;
-    img.data[j+3]=Math.abs(v)*14;
-  });
-  c.putImageData(img,0,0);
-  return sheet;
+  if (closed) g.closePath();
 }
 
 export function createPainter(view) {
-  const g=view.getContext('2d',{alpha:false}), grain=g.createPattern(paper(),'repeat');
-  let W,H,S,B,F,T,colors;
-  const paths = new Map();
-  function path(d,fill,edge,width=.25) {
-    let p = paths.get(d);
-    if (!p) {
-      p=new Path2D(d);
-      // Only cache literal paths. Moving silhouettes change every frame.
-      if (!d.includes('.') && paths.size<180) paths.set(d,p);
-    }
-    if(fill){g.fillStyle=fill;g.fill(p);}
-    if(edge){g.strokeStyle=edge;g.lineWidth=width;g.stroke(p);}
-  }
-  const line=(d,c,w)=>path(d,null,c,w);
-  function oval(x,y,a,b,c,angle=0,edge,width=.22) {
-    g.beginPath(); g.ellipse(x,y,a,b,angle,0,TAU);
-    if(c){g.fillStyle=c;g.fill();}
-    if(edge){g.strokeStyle=edge;g.lineWidth=width;g.stroke();}
-  }
-  const dot=(x,y,r,c)=>oval(x,y,r,r,c);
-  const ring=(x,y,r,c,w)=>oval(x,y,r,r,null,0,c,w);
-  const rect=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
-  function wash(y,h,...stops) {
-    const f=g.createLinearGradient(0,y,0,y+h);
-    stops.forEach((c,i)=>f.addColorStop(i/(stops.length-1),c));
-    return f;
-  }
-  function place(x,y,s=1,r=0,sy=s) {
-    g.save();g.translate(x,y);g.rotate(r);g.scale(s,sy);
-  }
-  const pop=()=>g.restore();
-  const curl=(x,y,s,c,r=0)=>{
-    place(x,y,s,r);
-    line('M-12 3 Q-5 4 -1 4 C6 4 5 -4 0 -3 C-5 -2 -2 3 1 1 Q2 0 0 0',c,.38);pop();
-  };
-  function resize(w,h) {
-    view.width=w;view.height=h;
-    S=min(w/156,h/169);
-    W=w/S; H=h/S; B=H*.635;
-    g.lineJoin=g.lineCap='round';
-    return {CX:min(42,W*.115)};
+  const g = view.getContext('2d');
+  let W = 0, H = 0, S = 1, bankY = 0, GY = 0, HZ = 0, CX = 20, LW = 0.3;
+  const stars = [], clouds = [];
+
+  // ------------------------------------------------------------- size
+  function resize(devW, devH) {
+    plover.seen = false;
+    view.width = devW; view.height = devH;
+    S = Math.min(devW / (devH > devW ? 212 : 236), devH / 150);
+    W = devW / S; H = devH / S;
+    const tall = H > W, dpr = devW / Math.max(1, innerWidth);
+    bankY = GY = Math.min(H - 56, Math.round(tall ? H * 0.62 : H / 2 + 16));
+    HZ = GY - 9;
+    CX = Math.round(Math.min(34, Math.max(14, W * 0.08)));
+    // never thinner than a good pen line on the screen
+    LW = Math.max(0.3, dpr / S);
+    stars.length = 0;
+    for (let i = 0; i < Math.round(W * GY / 420); i++) stars.push({ x: hash(i) * W, y: 6 + hash(i + 0.5) * (HZ - 26), b: 0.5 + hash(i + 0.25) * 0.5, tw: hash(i + 0.75) * TAU });
+    clouds.length = 0;
+    for (let i = 0; i < 5; i++) clouds.push({ x: hash(i + 9) * (W + 120), y: HZ - 22 - hash(i + 19) * Math.min(HZ - 34, 70), len: 16 + hash(i + 29) * 22, sp: 1.2 + hash(i + 39) * 2.4 });
+    return { W, H, S, GY, CX };
   }
 
-  function palm(x,y,s,tilt,c,light) {
-    place(x,y,s,tilt);
-    path('M-3 1 Q2 -20 -1 -42 L1 -42 Q5 -18 3 1Z',c);
-    for(let i=0;i<8;i++) line('M0 '+(-i*5)+'l3 -2',light,.38);
-    place(0,-41,1,.036*sin(T*1.6+x));
-    for(const flip of [-1,1]) {
-      for(let j=0;j<4;j++) {
-        place(0,0,flip*(1-j*.09),flip*(.8-j*.64),1-j*.06);
-        path('M0 0 Q8 -17 26 1 L19 -1 L16 -5 L17 -1 L13 -2 L11 -5 L11 -2 Q6 -4 0 0Z',c);
-        line('M1 -1 Q10 -10 24 0',light,.35);
-        pop();
-      }
-    }
-    dot(1,1,1.6,c);dot(-1,2,1.4,c);pop();pop();
-  }
-  function sail(x,y,s,c) {
-    place(x,y,s,.04*sin(T*1.7+x));
-    path('M-14 -3 Q-7 3 9 0 L15 -5 Q1 -2 -14 -3',c);
-    line('M-2 -2 L-2 -29 M-7 -32 L12 -10',c,.6);
-    path('M-6 -31 Q-2 -17 -10 -6 L12 -10Z',CREAM);
-    path('M-6 -31 L12 -10 L-3 -8 Q1 -15 -6 -31','#e7a16888');
-    line('M-7 -8 L9 -11 M-5 -27 L6 -13','#c57651',.5);
-    path('M-7 -32 l-7 2 6 1Z','#be513d');
-    oval(0,2,12,.6,'#ffedc090');pop();
-  }
-  function panorama(w,p,idle) {
-    // The title stays at sunrise, even after a long wait.
-    const dusk=idle?0:max(0,min(1,.5-1.15*cos(TAU*(p-.22))));
-    colors=DAY.map((c,i)=>mix(c,NIGHT[i],dusk));
-    const [blue,light,peach,clay,dune,stone,foam,river,leaf,deep]=colors;
-    const u=H/200, span=W/u, horizon=idle?111:96, foot=F/u;
-    const cam=w.cam*.06/u;
-    place(0,0,u);
-    rect(0,0,span,horizon+2,wash(0,horizon,blue,light,peach));
-    const sunX=span*(idle?.735:.71+.12*sin(p*TAU)), sunY=horizon-32+sin(T*.15)*2;
-    place(sunX,sunY);
-    for(let r=18;r<54;r+=6) {
-      dot(0,0,r,'#ffe9aa12');ring(0,0,r,'#fff5c970',.28);
-    }
-    dot(0,0,16,'#fff3b9');dot(0,0,14,'#fffbd9');
-    if(dusk>.4){g.globalAlpha=(dusk-.4)/.6;dot(5,-4,12,light);g.globalAlpha=1;}
-    pop();
-    g.globalAlpha=dusk;
-    for(let i=0;i<64;i++) dot(rand(i)*span,rand(i+43)*75,.23+rand(i+21)*.33,CREAM);
-    g.globalAlpha=1;
-    for(let i=0;i<span/80+3;i++){
-      const x=mod(i*88+T*.85-cam*.38,span+125)-55, y=15+rand(i+7)*59;
-      place(x,y,.6+.55*rand(i));
-      path('M-42 4 Q-16 4 -13 0 Q-10 -3 -5 -2 C1 -12 12 -9 14 -3 Q21 -5 27 2 L46 3 Q-13 6 -42 4','#fff9d852');
-      curl(6,0,1,'#fffde486');pop();
-    }
-    for(let i=0;i<6;i++){
-      const x=mod(T*2.4+i*5.4+span*.45,span+44)-22;
-      place(x,sunY+6+sin(i)*3,.75+rand(i)*.5);
-      const a=2*sin(4*T-i);
-      line('M-3 '+a+' Q-1 -1 0 1 Q1 -1 3 '+a,stone,.48);pop();
-    }
-    // Sand ridges, pyramids and the village on the far bank.
-    for(let j=0;j<2;j++)for(let i=-1;i<span/95+2;i++){
-      const x=i*95-mod(cam*(.5+j*.25),95);
-      oval(x,horizon,73,11+5*sin(i+cam*.02+j),j?dune:clay);
-    }
-    const period=max(177,span*.86);
-    for(let j=-1;j<=span/period+1;j++){
-      const x=span*(idle&&span>275?.20:.28)+j*period-mod(cam,period);
-      for(const [off,k] of [[-32,.68],[0,1],[39,.54]]) {
-        place(x+off,horizon-2,k);
-        path('M-39 0 L0 -35 L36 0Z',peach);
-        path('M0 -35 L36 0 L-6 0Z',clay);
-        path('M0 -35 L-7 -29 L6 -29Z','#fff0bf87');
-        for(let a=0;a<5;a++)rect(-6-a*3,-25+4*a,4,.48,'#ae665959');
-        pop();
-      }
-      for(let i=0;i<13;i++){
-        const h=4+rand(i+67)*9, bx=x+50+i*6;
-        rect(bx,horizon-h,7,h,stone);
-        if(i%3===0)dot(bx+3.5,horizon-h,3.5,stone);
-        rect(bx+.8,horizon-h,2,h,'#ffd28e77');
-        rect(bx+4,horizon-h+2,1,2,CREAM);
-        if(i%4===0)palm(bx,horizon,.41,rand(i)-.5,stone,dune);
-      }
-    }
-    rect(0,horizon-2,span,3,stone);
-    rect(0,horizon,span,foot-horizon+1,wash(horizon,foot-horizon,foam,river));
-    for(let i=0;i<span*1.1;i++){
-      const x=rand(i+34)*span, y=horizon+rand(i+90)*(foot-horizon);
-      oval(x+sin(i+T)*2,y,1+rand(i)*6,.13+rand(i)*.16,'#fff4bd6e');
-    }
-    for(let i=0;i<26;i++) oval(sunX+sin(i*43+T*.65)*i*.53,horizon+i,2+rand(i)*6,.36,'#ffebb89c');
-    sail(mod(span*.82-T*1.25-cam,span+44)-22,horizon+8,.58,stone);
-    const scroll=cam*2.6;
-    // Islands have fixed roots as the camera passes, even when the sky scrolls.
-    for(let i=floor(scroll/138)-1;i<(span+scroll)/138+1;i++){
-      const x=i*138-scroll+rand(i+3)*48, y=horizon+15+rand(i)*8;
-      if(idle&&Math.abs(x-span*.5)<span*.23)continue;
-      const k=.38+rand(i+11)*.47;
-      g.globalAlpha=idle?.87:.53;
-      oval(x,y,19+rand(i)*23,4,leaf);
-      palm(x+4,y-1,k,.12+rand(i)*.23,leaf,'#fff2b13d');
-      if(i%3)palm(x-2,y-1,k*.73,-.3,leaf,'#fff2b13d');
-      g.globalAlpha=1;
-    }
-    if(idle) {
-      const s=min(1,span/198);
-      palm(-3,foot,.59+s,.20,deep,'#ffdf9366');
-      palm(span+5,foot,.5+s*.79,-.18,deep,'#ffdf9366');
-    }
-    pop();
-  }
+  // ------------------------------------------------------------- the pen
+  const ink = (w = 1) => { g.lineWidth = LW * w; g.strokeStyle = INK; g.stroke(); };
+  const paper = () => { g.fillStyle = PAPER; g.fill(); };
+  const shape = (pts, w = 1) => { g.beginPath(); trace(g, pts, true); paper(); ink(w); };
+  const line = (pts, w = 1) => { g.beginPath(); trace(g, pts, false); ink(w); };
+  const seg = (x1, y1, x2, y2, w = 1) => { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); ink(w); };
+  const ring = (x, y, r, w = 1, fill = true) => { g.beginPath(); g.arc(x, y, r, 0, TAU); if (fill) paper(); ink(w); };
+  const oval = (x, y, rx, ry, w = 1, rot = 0) => { g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, TAU); paper(); ink(w); };
+  const dot = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = INK; g.fill(); };
+  const box = (x, y, w, h, r, lw = 1) => { g.beginPath(); g.roundRect(x, y, w, h, r); paper(); ink(lw); };
+  const at = (x, y, fn) => { g.save(); g.translate(x, y); fn(); g.restore(); };
 
-  function lotus(x,y,s) {
-    place(x,y,s,.04*sin(2*T+x));
-    oval(0,0,9,1.5,'#336e59');
-    for(let i=-2;i<=2;i++)oval(sin(i*.57)*3,-cos(i*.57)*3-1,1.6,4,i%2?'#f7a07c':'#ffe1a0',i*.57);
-    dot(0,-2,1.6,GOLD);pop();
-  }
-  function tuft(x,y,s,seed) {
-    place(x,y,s,.05*sin(T+seed));
-    for(let i=-3;i<=3;i++){
-      place(0,0,.6+.56*rand(i+seed),i*.41);
-      path('M0 0 Q-6 -12 0 -22 Q4 -10 0 0',i%2?colors[8]:colors[9]);
-      line('M0 0 Q-1 -9 0 -18','#ffd97b70',.4);pop();
-    }
-    if(seed%3===1 ||seed%4===-1) {
-      line('M0 0 Q-2 -13 3 -21',colors[9],.65);
-      place(3,-21,.67,.3);
-      path('M0 0 Q-10 1 -10 -9 Q0 -4 10 -9 Q10 0 0 0',colors[8]);
-      for(let i=-3;i<=3;i++)dot(i*3,-7-i*i*.32,.8,GOLD);
-      pop();
-    }
-    pop();
-  }
-  function bank(w,idle) {
-    const [,,,,,,,river,leaf,deep,sand,earth]=colors;
-    const pools=idle?[]:w.pools.filter(p=>p.x1>w.cam&&p.x0<w.cam+W);
-    const depth=H-F;
-    place(0,F);
-    rect(0,0,W,depth,wash(0,min(depth,60),sand,earth,deep));
-    for(let j=-1;j<=W/48+1;j++) {
-      const x=j*48-mod(w.cam,48);
-      place(x,0);
-      path('M0 7 Q12 15 24 7 T48 7 L48 16 Q36 9 24 16 T0 16Z','#f7d6914a');
-      curl(14,10,.9,'#a15b4959');
-      for(let i=0;i<12;i++)oval(rand(i)*48,14+rand(i+9)*28,rand(i+3)*3+.4,.35+rand(i)*.5,i%2?'#ffda8a50':'#723f4845',rand(i)*.5-.25);
-      pop();
-    }
-    let from=0;
-    const rim=(to)=>{
-      if(to>from){
-        rect(from,0,to-from,2.8,deep);rect(from,-.5,to-from,1.3,'#e5db83');
-        rect(from,3,to-from,.5,CREAM);
-      }
+  // ------------------------------------------------------------- sky
+  function sunState(p) {
+    p = ((p % 1) + 1) % 1;
+    const sp = p > 0.9 ? p - 1 : p, sunE = Math.sin(PI * ((sp + 0.06) / 0.7));
+    const moonP = p < 0.4 ? p + 1 : p;
+    const moonE = Math.sin(PI * ((moonP - 0.66) / 0.38));
+    const span = Math.min(HZ - 18, 120);
+    return {
+      sun: sp > -0.06 && sp < 0.64 ? { x: W * (0.82 - 0.5 * ((sp + 0.06) / 0.7)), y: HZ + 6 - sunE * span, e: sunE } : null,
+      moon: moonP > 0.66 && moonP < 1.04 ? { x: W * (0.78 - 0.45 * ((moonP - 0.66) / 0.38)), y: HZ + 6 - moonE * span * 0.9, e: moonE } : null,
+      night: smooth(0.62, 0.72, moonP) * (1 - smooth(0.96, 1.04, moonP)),
     };
-    for(const p of pools) {
-      const a=p.x0-w.cam,b=p.x1-w.cam;
-      rim(a);from=b;
-      const d='M'+a+' 0 c8 0 8 39 16 39 H'+(b-BANK)+' c8 0 8 -39 16 -39Z';
-      path(d,wash(0,BED,'#81cfbe','#267b80','#18435b'),deep,.8);
-      g.save();g.clip(new Path2D(d));
-      for(let i=0;i<(b-a)/13;i++){
-        const x=a+i*13;
-        path('M'+x+' 2 l-17 36 6 0 15 -36Z','#e5ffcf17');
-        oval(x+4,3+sin(T*3+i)*.35,9,.36,CREAM);
-        oval(x+sin(T+i)*3,8+rand(i+3)*20,4,.22,'#ddffff42');
-        ring(x+cos(T+i),37-mod(T*6+i*9,32),.6+rand(i),'#d8efd982');
-        if(i%3===0)tuft(x,40,.36,i);
+  }
+
+  function drawSky(t, p, cam, idle) {
+    const st = sunState(p);
+    // Leave the centre of the page for the title.
+    if (idle && st.sun) {
+      st.sun.x = W * 0.79;
+      st.sun.y = GY - Math.min(62, GY * 0.47);
+    }
+    // stars: small crosses that grow and shrink
+    if (st.night > 0.03) for (const s of stars) {
+      const r = st.night * s.b * (0.55 + 0.45 * Math.sin(t * (0.8 + s.b) + s.tw)) * 1.1;
+      if (r < 0.25) continue;
+      const x = ((s.x - cam * 0.004) % W + W) % W;
+      g.beginPath(); g.moveTo(x - r, s.y); g.lineTo(x + r, s.y); g.moveTo(x, s.y - r); g.lineTo(x, s.y + r); ink(0.55);
+    }
+    // the moon: a sickle
+    if (st.moon) {
+      const { x, y } = st.moon, R = 7;
+      g.beginPath(); g.arc(x, y, R, -PI * 0.42, PI * 0.72); g.arc(x + R * 0.42, y - R * 0.3, R * 0.78, PI * 0.62, -PI * 0.3, true); g.closePath(); paper(); ink(0.9);
+    }
+    // the sun: a coil that the pen winds outwards and closes into a ring
+    if (st.sun) {
+      const { x, y } = st.sun, R = 9, turns = 2.75, a0 = t * 0.25;
+      g.beginPath();
+      for (let i = 0; i <= 150; i++) {
+        const k = i / 110, a = a0 + Math.min(k, 1) * turns * TAU + Math.max(0, k - 1) * turns * TAU, r = R * Math.min(1, k) ** 0.8;
+        const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+        if (i) g.lineTo(px, py); else g.moveTo(px, py);
       }
-      g.restore();
-    }
-    rim(W);
-    if(!idle)for(const f of w.decor)lotus(f.x-w.cam,SURF+.3*sin(T+f.ph),.56);
-    for(let i=floor(w.cam/42);i<=(W+w.cam)/42;i++){
-      const x=i*42-w.cam+rand(i+12)*22;
-      if(!idle && !w.poolAt(x+w.cam))tuft(x,0,.32+rand(i)*.4,i);
-    }
-    if(idle) {
-      const k=min(H/180,W/162);
-      for(let i=0;i<3;i++){
-        tuft(i*11*k,1,k*(1.35-i*.3),i+2);
-        tuft(W-i*10*k,1,k*(1.37-i*.33),i+1);
+      ink(0.8);
+      // Broken arcs, like the light touch of a compass on the paper.
+      g.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = i * PI / 4 - a0 * 0.38, r = 12 + 0.55 * Math.sin(t * 1.3 + i);
+        g.moveTo(x + r * Math.cos(a), y + r * Math.sin(a));
+        g.arc(x, y, r, a, a + (i % 2 ? 0.09 : 0.46));
       }
-      lotus(W*.81,-1,k);
+      ink(0.5);
     }
-    pop();
-    // Bottom selvage: overlapping papyrus and a scattering of fireflies.
-    const scale=min(W/118,H/175), gap=scale*22;
-    for(let i=floor(w.cam*1.18/gap)-1;i<(W+w.cam*1.18)/gap+1;i++){
-      const x=i*gap-w.cam*1.18;
-      const h=scale*(.46+.76*rand(i+8));
-      if(i%5===2)lotus(x,H-7*scale,scale*.92);
-      tuft(x,H+1,h,i);
-      const a=x+sin(T+i)*6, b=H-(22+sin(i*373)*8+cos(T+i)*4)*scale;
-      dot(a,b,1.9*scale,'#ffe69220');dot(a,b,.58*scale,'#ffe692c4');
+    // clouds: a flat foot and three humps
+    for (const c of idle ? [] : clouds) {
+      const x = ((c.x - cam * 0.03 - t * c.sp) % (W + 120) + W + 120) % (W + 120) - 60, y = c.y, l = c.len;
+      g.beginPath(); g.moveTo(x, y);
+      g.arc(x + l * 0.2, y, l * 0.2, PI, PI * 1.9); g.arc(x + l * 0.5, y - l * 0.08, l * 0.24, PI * 1.15, PI * 1.9); g.arc(x + l * 0.8, y, l * 0.2, PI * 1.25, TAU);
+      g.closePath(); paper(); ink(0.6);
+    }
+    // Three distant birds. The two strokes flatten between wingbeats.
+    const lead = ((W * 0.22 + 36 - t * 3 - cam * 0.048) % (W + 72) + W + 72) % (W + 72) - 36;
+    for (let i = 0; i < 3; i++) {
+      const x = lead + i * 8, y = GY - Math.min(GY * 0.4, 48) - (i === 1 ? 4 : i) + Math.sin(t + i);
+      const wing = 1 + Math.sin(t * 3.8 - i * 1.7) * 1.2;
+      g.beginPath();
+      g.moveTo(x - 3, y - wing);
+      g.quadraticCurveTo(x - 1, y - 1.3, x, y);
+      g.quadraticCurveTo(x + 1, y - 1.3, x + 3, y - wing);
+      ink(0.62);
+    }
+    return st;
+  }
+
+  // ------------------------------------------------------------- far land
+  function drawFar(cam, idle) {
+    const par = cam * 0.06, seg2 = 130, base = HZ + 5;
+    for (let i = Math.floor(par / seg2) - 1; i <= Math.floor((par + W) / seg2) + 1; i++) {
+      if (hash(i) > 0.6) continue;
+      const bx = i * seg2 + hash(i + 0.3) * 60 - par, n = 1 + Math.floor(hash(i + 0.6) * 3);
+      for (let k = n - 1; k >= 0; k--) {
+        const h = (12 + hash(i + 0.7) * 18) * (1 - k * 0.28), ax = bx + k * h * 1.6;
+        g.beginPath(); g.moveTo(ax - h * 1.15, base); g.lineTo(ax, base - h); g.lineTo(ax + h * 1.15, base); paper(); ink(0.6);
+        // the edge between its two faces
+        seg(ax, base - h, ax + h * 0.32, base, 0.45);
+      }
+    }
+    if (idle) return;
+    // a lone obelisk now and then
+    const par2 = cam * 0.09, seg3 = 340;
+    for (let i = Math.floor(par2 / seg3) - 1; i <= Math.floor((par2 + W) / seg3) + 1; i++) {
+      if (hash(i + 40) > 0.5) continue;
+      const x = i * seg3 + hash(i + 41) * 200 - par2, h = 15 + hash(i + 42) * 8;
+      g.beginPath(); g.moveTo(x - 1.5, base); g.lineTo(x - 1, base - h); g.lineTo(x, base - h - 2); g.lineTo(x + 1, base - h); g.lineTo(x + 1.5, base); paper(); ink(0.6);
     }
   }
 
-  function shades(x,y,s=1,r=0) {
-    place(x,y,s,r);
-    path('M-6 -2 H6 L5 1 Q2 5 0 0 Q-2 5 -5 1Z','#172536',GOLD,.56);
-    line('M-4 0 l1 -1 M2 0 l1 -1','#98e1ce',.63);pop();
+  const duneY = (X) => HZ + 2 - (4 + 4 * Math.sin(X * 0.011) + 2.5 * Math.sin(X * 0.027 + 1.3));
+  function drawDunes(cam, t) {
+    const par = cam * 0.18;
+    g.beginPath(); g.moveTo(-2, duneY(par - 2));
+    for (let x = 0; x <= W + 4; x += 3) g.lineTo(x, duneY(x + par));
+    g.lineTo(W + 4, GY + 2); g.lineTo(-2, GY + 2); paper();
+    g.beginPath(); g.moveTo(-2, duneY(par - 2));
+    for (let x = 0; x <= W + 4; x += 3) g.lineTo(x, duneY(x + par));
+    ink(0.7);
+    // palms
+    const par2 = cam * 0.34, sg = 110;
+    for (let i = Math.floor(par2 / sg) - 1; i <= Math.floor((par2 + W) / sg) + 1; i++) {
+      if (hash(i + 7) > 0.5) continue;
+      const n = 1 + (hash(i + 8) < 0.4 ? 1 : 0);
+      for (let k = 0; k < n; k++) palm(i * sg + hash(i + 9 + k) * 70 + k * 9 - par2, GY, 15 + hash(i + 10 + k) * 11, (hash(i + 11 + k) - 0.5) * 9, t, i + k);
+    }
   }
-  function plover(x,y,s,fly) {
-    place(x,y,s);
-    line('M-1 -2 v2 h1 M1 -2 v2 h1','#913d24',.4);
-    path('M-6 -5 Q-2 -3 0 -6 Q0 -9 3 -8 Q6 -7 4 -4 C3 -1 -1 1 -6 -5',CREAM,INK,.28);
-    path('M4 -7 L8 -6 L4 -5','#cf5929');
-    path('M0 -6 Q1 -10 4 -8 L4 -7Z',INK);
-    dot(3,-6,.55,INK);oval(2,-4.5,.63,.38,'#ed7650');
-    place(0,-4,1,fly?sin(T*15)*1.08:0);
-    path('M1 0 Q0 3 -6 -1 Q-1 -2 1 0','#497e81');
-    line('M-1 0 L-4 -1','#a8e2ce');pop();pop();
+  const FRONDS = [[-1, 0.2, 10], [-1, 0.75, 9], [1, 0.2, 10], [1, 0.75, 9], [-0.25, 1.35, 6]];
+  function palm(bx, by, h, lean, t, seed) {
+    const sway = Math.sin(t * 1.1 + seed * 1.7), tx = bx + lean + sway * 0.6, ty = by - h;
+    g.beginPath(); g.moveTo(bx, by); g.quadraticCurveTo(bx + lean * 0.15, by - h * 0.6, tx, ty); ink(0.75);
+    // each frond leaves the crown, bows over and hangs
+    g.beginPath();
+    for (const [dir, a0, len] of FRONDS) {
+      const a = a0 + sway * 0.06 * dir, ex = tx + dir * Math.cos(a) * len, ey = ty - Math.sin(a) * len * 0.6 + len * 0.42;
+      g.moveTo(tx, ty); g.quadraticCurveTo(tx + dir * Math.cos(a) * len * 0.55, ty - Math.sin(a) * len * 0.9, ex, ey);
+    }
+    ink(0.7);
   }
-  function croc(w,idle) {
-    const c=w.croc, swim=c.mode==='water', dead=c.mode==='dead';
-    const k=idle?min(W/65,H/68):1;
-    const x=idle?W*.49-16*k:c.cx, y=idle?F:F+c.y;
-    const gait=idle||dead?0:sin(c.step*PI);
-    if(!swim && (idle||c.mode!=='air'))oval(x+15*k,y+k*.15,k*16,k*.92,'#1b354754');
-    place(x,y,k);
-    if(w.glow>0 && !dead) {
-      // A little train of dancing sparks marks the magnetic catch.
-      for(let i=0;i<11;i++) {
-        const a=i*1.3+T*3, r=min(1,w.glow)*(.7+.38*cos(a));
-        const sx=7-1.55*i, sy=-6+3.7*sin(a);
-        dot(sx,sy,r*2,'#ffdb6e55');dot(sx,sy,r,GOLD);dot(sx,sy,r*.64,CREAM);
+
+  // ------------------------------------------------------------- the bank and its pools
+  // the one line of the bank: along the ground, down into each pool and out again
+  function bankPath(w, cam) {
+    g.moveTo(-4, GY);
+    for (const p of w.pools) {
+      if (p.x1 - cam < -4 || p.x0 - cam > W + 4) continue;
+      g.lineTo(p.x0 - cam, GY);
+      for (let s = 0.01, len = p.x1 - p.x0; s < len; s += 2) g.lineTo(p.x0 + s - cam, GY + w.bedAt(p.x0 + s));
+      g.lineTo(p.x1 - cam, GY + SURF); g.lineTo(p.x1 - cam, GY);
+    }
+    g.lineTo(W + 4, GY);
+  }
+
+  function drawGround(w, cam, t, st) {
+    g.beginPath(); bankPath(w, cam); g.lineTo(W + 4, H + 4); g.lineTo(-4, H + 4); paper();
+    // the pools are paper too, so the dunes do not show through them
+    for (const p of w.pools) { g.fillStyle = PAPER; g.fillRect(p.x0 - cam, GY, p.x1 - p.x0, BED); }
+    g.beginPath(); bankPath(w, cam); ink(1);
+
+    for (const p of w.pools) {
+      const a = p.x0 - cam, b = p.x1 - cam;
+      if (b < -10 || a > W + 10) continue;
+      // weeds on the bed
+      for (let x = Math.ceil(p.x0 + BANK); x < p.x1 - BANK; x += 7) {
+        if (hash(x) > 0.5) continue;
+        const sx = x - cam, bed = GY + w.bedAt(x), hh = 5 + hash(x + 1) * 9;
+        g.beginPath(); g.moveTo(sx, bed);
+        for (let k = 1; k <= 6; k++) g.lineTo(sx + Math.sin(t * 1.6 + x + k * 0.9) * (k / 6) * 1.5, bed - (hh * k) / 6);
+        ink(0.6);
+      }
+      // slow dashes drifting in the water
+      for (let i = 0; i < (p.x1 - p.x0) / 22; i++) {
+        const len = p.x1 - p.x0 - BANK * 2, wx = p.x0 + BANK + ((hash(p.x0 + i) * len - t * (3 + hash(i + 2) * 3)) % len + len) % len;
+        const y = SURF + 6 + hash(p.x0 + i + 0.5) * (BED - SURF - 14), l = 3 + hash(i + 0.3) * 4;
+        if (y > w.bedAt(wx) - 3 || y > w.bedAt(wx + l) - 3) continue;
+        seg(wx - cam, GY + y, wx + l - cam, GY + y, 0.45);
+      }
+      // the sun or the moon laid on the water in short bars
+      const body = st.sun || st.moon;
+      if (body && body.x > a + 8 && body.x < b - 8) for (let r = 0; r < 4; r++) {
+        const wd = 5 - r + Math.sin(t * 3 + r) * 0.9, x = body.x + Math.sin(t * 2.2 + r * 1.7) * 1.2;
+        seg(x - wd / 2, GY + SURF + 2.4 + r * 2.2, x + wd / 2, GY + SURF + 2.4 + r * 2.2, 0.5);
+      }
+      // the water's skin: one rippling line from bank to bank
+      g.beginPath();
+      for (let s = 0, len = p.x1 - p.x0; s <= len; s += 1.5) {
+        const X = p.x0 + Math.min(s, len), y = GY + SURF + Math.sin(X * 0.45 + t * 3) * 0.32 + Math.sin(X * 0.17 - t * 2) * 0.28;
+        if (s) g.lineTo(X - cam, y); else g.moveTo(X - cam, y);
+      }
+      ink(0.8);
+      // papyrus where the bank meets the water
+      for (const [edge, dir] of [[p.x0, -1], [p.x1, 1]]) for (let k = 0; k < 3; k++) papyrus(edge - cam + dir * (2 + k * 3.6), GY, 9 + ((k * 7 + Math.round(edge)) % 8), t, edge + k);
+    }
+    // lotus pads lie on the skin
+    for (const d of w.decor) {
+      const x = d.x - cam + Math.sin(t * 0.8 + d.ph) * 1.5;
+      const y = GY + SURF + Math.sin(t * 3 + d.x * 0.45) * 0.32;
+      // A widening ellipse breaks into two fine arcs around the lotus.
+      if (d.v) {
+        const k = (t * 0.48 + d.ph) % 1;
+        g.beginPath();
+        g.ellipse(x, y, 3 + 6 * k, 0.9 + k, 0, PI * k * 0.48, PI * (1 - k * 0.48));
+        ink(0.55 * (1 - k));
+      }
+      if (x < -8 || x > W + 8) continue;
+      g.beginPath(); g.ellipse(x, y, 3, 0.9, 0, 0, TAU); paper(); ink(0.7);
+      if (d.v) shape([[x - 1.3, y - 0.6, 1], [x - 1.6, y - 2.6], [x, y - 3.8, 1], [x + 1.6, y - 2.6], [x + 1.3, y - 0.6, 1]], 0.7);
+    }
+
+    // tufts and pebbles on the bank
+    for (let i = Math.floor(cam / 23); i < (cam + W) / 23 + 1; i++) {
+      const X = i * 23 + hash(i + 0.1) * 16;
+      if (w.poolAt(X - 3) || w.poolAt(X + 5)) continue;
+      const k = hash(i + 0.2), x = X - cam;
+      if (k < 0.3) { g.beginPath(); for (const d of [-0.9, 0, 0.9]) { g.moveTo(x, GY); g.quadraticCurveTo(x + d * 0.4, GY - 1.6, x + d * 1.5, GY - 2.6 + Math.abs(d) * 0.6); } ink(0.6); }
+      else if (k < 0.45) { g.beginPath(); g.arc(x, GY, 1.3, PI, TAU); paper(); ink(0.6); }
+    }
+    // what lies in the earth: a few seams, a fishbone, an ankh
+    for (const d of [10, 24, 46, 60, 78, 100, 126]) {
+      if (GY + d > H - 2) break;
+      const sg = 61 + d;
+      for (let i = Math.floor((cam - 40) / sg); i < (cam + W) / sg + 1; i++) {
+        if (hash(i + d) > 0.55) continue;
+        const X = i * sg + hash(i + d + 0.3) * sg * 0.5, l = 6 + hash(i + d + 0.6) * 16, y = d + hash(i + d + 0.8) * 4;
+        if (d < BED + 6 && (w.poolAt(X - 6) || w.poolAt(X + l + 6))) continue;
+        seg(X - cam, GY + y, X + l - cam, GY + y, 0.45);
       }
     }
-    if(c.hurtT>0)ring(16,-6,17+sin(T*10),CREAM,.44);
-    const bob=idle?.26*sin(T*2):-.44*Math.abs(gait);
-    place(0,bob,1,c.mode==='air'?max(-.1,min(.07,c.vy/2200)):0,c.duck?.46:1);
-    for(const [a,sign] of [[10,-1],[18,1]]) {
-      oval(a-gait*sign,-2,1.65,2.6,INK,-gait*.66*sign);
+    if (H - GY > BED + 16) for (let i = Math.floor((cam - 40) / 97); i < (cam + W) / 97 + 1; i++) {
+      if (hash(i + 0.33) > 0.4) continue;
+      const x = i * 97 + hash(i + 0.55) * 50 - cam, y = GY + BED + 9 + hash(i + 0.66) * Math.max(0, Math.min(H - GY - BED - 18, 70));
+      if (hash(i + 0.44) < 0.5) {
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + 7, y);
+        for (let k = 1; k < 5; k++) { g.moveTo(x + k * 1.3, y - 1.5); g.lineTo(x + k * 1.3 + 0.5, y + 1.5); }
+        g.moveTo(x + 7, y); g.lineTo(x + 8.6, y - 1.4); g.lineTo(x + 8.6, y + 1.4); g.closePath(); ink(0.5);
+      } else {
+        g.beginPath(); g.ellipse(x, y - 2.2, 1.1, 1.6, 0, 0, TAU); g.moveTo(x, y - 0.6); g.lineTo(x, y + 3.4); g.moveTo(x - 1.8, y + 0.4); g.lineTo(x + 1.8, y + 0.4); ink(0.5);
+      }
     }
-    // Sweeping tail, ochre belly, overlapping jade scales.
-    const tail=swim?sin(T*9)*2:sin(T*3)*.7;
-    path('M-2 '+(-8+tail)+' Q3 -3 8 -7 Q15 -12 23 -8 L27 -3 Q4 2 -2 '+(-8+tail),'#207864',INK,.34);
-    for(let i=0;i<6;i++){
-      place(4+i*2.9,-5.6-min(4,i*1.07),.9);
-      path('M-2 1 L-1 -2 Q0 -3 2 1Z','#17635a',INK,.28);pop();
+  }
+  function papyrus(x, base, h, t, seed) {
+    const sway = Math.sin(t * 1.4 + seed) * 1.2, tx = x + sway, ty = base - h;
+    g.beginPath(); g.moveTo(x, base); g.quadraticCurveTo(x, base - h * 0.6, tx, ty);
+    for (let r = -2; r <= 2; r++) { const a = r * 0.5 + sway * 0.12; g.moveTo(tx, ty); g.lineTo(tx + Math.sin(a) * 3.4, ty - Math.cos(a) * 2.8); }
+    ink(0.6);
+  }
+
+  // ------------------------------------------------------------- ledges
+  function drawPlats(w, cam) {
+    for (const p of w.plats) {
+      const x = p.x - cam, y = GY + p.top;
+      if (x > W + 4 || x + p.w < -4) continue;
+      if (p.kind === 'raft') {
+        box(x - 0.6, y, p.w + 1.2, 2.6, 1.3, 1);
+        g.beginPath(); for (let i = 5; i < p.w - 2; i += 7) { g.moveTo(x + i, y + 0.2); g.lineTo(x + i, y + 2.4); } ink(0.5);
+        continue;
+      }
+      // a slab of cut stone: its outline, and one line where the blocks meet
+      box(x, y, p.w, 5, 0.9, 1);
+      g.beginPath(); g.moveTo(x + 1.4, y + 2.5);
+      for (let i = 9; i < p.w - 3; i += 9) { g.lineTo(x + i, y + 2.5); g.lineTo(x + i, y + (((i / 9) | 0) % 2 ? 0.2 : 4.8)); g.moveTo(x + i, y + 2.5); }
+      g.lineTo(x + p.w - 1.4, y + 2.5); ink(0.5);
     }
-    path('M-1 -6 Q4 -4 9 -8 Q14 -11 22 -9 L25 -3 Q10 3 -1 -6','#54a457');
-    path('M2 -4 Q8 -3 14 -4 Q19 -5 23 -7 L26 -3 Q14 3 2 -4','#ecd582');
-    for(let i=0;i<4;i++)line('M'+(11+i*2.2)+' -3 l.65 1.6','#a76f42',.16);
-    curl(12,-6,.43,'#cce481',.07);
-    for(let i=0;i<6;i++)dot(6+i*2,-6-(i%2),.39,'#216f51');
-    for(const [a,sign] of [[9,-1],[18,1]]){
-      place(a,-3,1,-gait*.8*sign+(swim?.7:0));
-      path('M-1 -1 Q-2 1 -1 3 L2 3 Q3 2 1 1 L1 -1','#328250',INK,.24);
-      line('M0 3 v-.7 M1 3 v-.7','#e9da87',.28);pop();
+  }
+
+  // ------------------------------------------------------------- what is in the way
+  function drawObs(w, cam, t) {
+    for (const o of w.obs) {
+      const x = o.x - cam;
+      if (x > W + 40 || x < -60) continue;
+      switch (o.kind) {
+        case 'jar': for (let k = 0; k < o.n; k++) jar(x, GY - k * 8); break;
+        case 'column': at(x, GY, () => {
+          const h = o.h;
+          shape([[1.2, -1.4, 1], [1.2, -h + 2.4, 1], [2.8, -h, 1], [4.4, -h + 1.9, 1], [6, -h + 0.4, 1], [7.8, -h + 1.4, 1], [7.8, -1.4, 1]], 1);
+          g.beginPath(); for (const fx of [3.4, 5.6]) { g.moveTo(fx, -h + 4); g.lineTo(fx, -3); } ink(0.5);
+          box(0, -1.6, 9, 1.6, 0.4, 1);
+        }); break;
+        case 'thorns': {
+          // a bramble: one line that doubles back on itself in spikes
+          g.beginPath(); g.moveTo(x, GY);
+          for (let i = 0; i < o.w; i += 2) { g.lineTo(x + i + 0.4 + hash(o.x + i) * 0.8, GY - 2.2 - hash(o.x + i + 0.5) * 1.3); g.lineTo(x + i + 2, GY - (i + 2 < o.w ? 0.5 : 0)); }
+          ink(1);
+          break;
+        }
+        case 'cobra': at(x, GY, () => {
+          const r = o.rise * 11;
+          if (r > 0.6) {
+            const sw = Math.sin(t * 3 + o.ph) * 0.8, top = -4 - r;
+            line([[4.5, -3.6], [4.5 + sw, -4 - r * 0.35], [4.5 - sw * 0.6, -4 - r * 0.7], [4.3, top + 1]], 1.25);
+            if (r > 4.5) {
+              oval(4.3, top + 2.4, 2, 2.4, 1);
+              // the tongue points at the croc
+              if (Math.sin(t * 9 + o.ph) > 0) line([[2.6, top + 2.2], [1.2, top + 2.6, 1], [0.4, top + 2], [1.2, top + 2.6, 1], [0.5, top + 3.3]], 0.5);
+              dot(3.6, top + 1.8, 0.3);
+            }
+          }
+          shape([[0.3, -4, 1], [8.7, -4, 1], [8, -0.6], [7, 0], [2, 0], [1, -0.6]], 1);
+          line([[0.8, -2.6], [4.5, -2], [8.2, -2.6]], 0.5);
+        }); break;
+        case 'scarab': at(x, GY, () => {
+          const a = -o.t * 9, run = Math.sin(o.t * 20);
+          // the legs first, so the body covers where they start
+          g.beginPath();
+          for (const [lx, ph] of [[9.6, 0], [11.6, PI], [13.6, 0]]) { g.moveTo(lx, -2.4); g.lineTo(lx + Math.sin(o.t * 20 + ph) * 0.9, 0); }
+          g.moveTo(8.4, -3); g.lineTo(6.8, -3.8 + run * 0.3);
+          ink(0.7);
+          oval(11.8, -2.9, 3.5, 2.2, 1);
+          seg(9, -3.6, 14.9, -3.2, 0.5);
+          ring(8.2, -2.6, 1.1, 1);
+          // the dung ball: a coil that turns as it rolls
+          ring(3.5, -3.5, 3.5, 1);
+          g.beginPath();
+          for (let i = 0; i <= 26; i++) { const k = i / 26, q = a + k * 1.6 * TAU, rr = 2.7 * k; if (i) g.lineTo(3.5 + Math.cos(q) * rr, -3.5 + Math.sin(q) * rr); else g.moveTo(3.5, -3.5); }
+          ink(0.55);
+        }); break;
+        case 'ibis': at(x, GY + o.y, () => {
+          const f = Math.sin(o.t * 11);
+          // legs trail behind
+          line([[10.5, -2.6], [14.4, -2.2]], 0.55);
+          // the far wing, the body, then the near wing over it
+          line([[7.6, -3.4], [9.4, -3.6 - f * 3.4], [12.2, -3.2 - f * 5.2]], 0.7);
+          shape([[12.6, -3.2, 1], [9.5, -4.6], [5.4, -4.4], [4.2, -3.6], [5.6, -1.9], [9.6, -1.7]], 1);
+          // the neck, the head and the long bent bill, in one stroke
+          line([[5, -3.8], [3.4, -5], [2.3, -4.6], [1.6, -3.4], [0.5, -2.2]], 1);
+          dot(2.9, -4.7, 0.28);
+          line([[7.2, -3.2], [8.6, -3.2 + f * 3.6], [11, -3 + f * 5.4]], 1);
+        }); break;
+        case 'log': at(x, GY + SURF - 2 + (o.bob || 0), () => {
+          box(1, 0, o.w - 3, 3, 1.5, 1);
+          g.beginPath(); g.ellipse(o.w - 3.2, 1.5, 0.75, 1.5, 0, 0, TAU); ink(0.6);
+          line([[3.5, 1.1], [7, 0.9], [9, 1.3]], 0.5);
+        }); break;
+        case 'boat': drawBoat(o, x, t); break;
+        case 'hippo': drawHippo(o, x, t); break;
+        case 'catfish': at(x, GY + (o.yy ?? o.y), () => {
+          const wag = Math.sin(o.t * 7) * 0.9;
+          // the old sign of the fish: one line that crosses itself at the tail
+          line([[11.4, -2 + wag], [8.6, 0], [5, 2.1], [1.4, 0.6], [1.4, -0.9], [5, -2.1], [8.6, 0], [11.4, 2 + wag]], 1);
+          dot(3, -0.5, 0.3);
+          line([[1.4, 0.2], [-0.4, 0.6], [-1.2, 1.9 + wag * 0.3]], 0.5);
+          line([[1.5, 0.6], [0.6, 1.8], [0.4, 2.9 - wag * 0.3]], 0.5);
+        }); break;
+        case 'nose': at(x, GY + BED, () => {
+          // the Sphinx's nose, lying on its side
+          shape([[1, -0.4, 1], [1.2, -5.5], [3, -9], [6.4, -9], [8.4, -5.6], [11, -4], [11, -1.4], [8.6, -0.4, 1]], 1);
+          line([[8.4, -2.2], [9.6, -2.8], [9.9, -1.8], [9, -1.5]], 0.55);
+          line([[3.2, -6.6], [4.6, -5.4]], 0.5);
+        }); break;
+      }
     }
-    // Hinged smile. The upper snout lifts for each catch.
-    const bite=idle?.18+.035*sin(T*2):max(c.chompT,0)*1.3;
-    path('M19 -6 Q22 -1 31 -5 Q35 -2 30 -1 Q21 1 19 -6','#ffdf8c',INK,.35);
-    path('M20 -5 L31 '+(-4-bite*10)+' L31 -3 Q24 0 20 -5','#793636');
-    place(20,-5,1,-bite);
-    for(let i=0;i<5;i++){
-      place(2+i*2,.72);
-      path('M0 0 L.8 1.95 L1.5 0Z','#fffad5');pop();
+  }
+  function jar(x, y) {
+    at(x, y, () => {
+      shape([[2.1, 0, 1], [0.3, -2.6], [0.6, -5.6], [2.6, -6.9], [2.1, -8.6, 1], [4.9, -8.6, 1], [4.4, -6.9], [6.4, -5.6], [6.7, -2.6], [4.9, 0, 1]], 1);
+      line([[0.8, -4.6], [3.5, -4], [6.2, -4.6]], 0.5);
+    });
+  }
+  function drawBoat(o, x, t) {
+    const rock = Math.sin(o.t * 1.7) * 0.5;
+    // the line and the hook hang still in the water
+    seg(x + 17, GY + SURF - 15 + rock, x + 17, GY + o.hook - 1, 0.45);
+    line([[x + 17, GY + o.hook - 1], [x + 17, GY + o.hook + 2.2], [x + 18.4, GY + o.hook + 3], [x + 19, GY + o.hook + 1.6]], 0.9);
+    line([[x + 16.6, GY + o.hook + 2], [x + 15.8, GY + o.hook + 3 + Math.sin(t * 8) * 0.4], [x + 16.4, GY + o.hook + 4]], 0.55);
+    at(x, GY + SURF + rock, () => {
+      // mast, the slanting yard of a felucca and its sail
+      seg(13, -4, 13, -31, 0.9);
+      shape([[13, -28.5, 1], [13, -5, 1], [-5, -5, 1]], 0.9);
+      seg(14.2, -34, -4.6, -5.6, 0.9);
+      // the fisherman and his rod
+      shape([[19, -4.3, 1], [19.3, -7.6], [20.5, -8.9], [21.7, -7.6], [22, -4.3, 1]], 1); ring(20.5, -10.3, 1.3, 1);
+      line([[20.5, -7.4], [18.8, -8.6], [17, -15]], 0.6);
+      // hull
+      shape([[-1.4, -5.2, 1], [3, -4.2], [22, -4.2], [27.4, -6.4, 1], [24, 0.6], [20, 2], [6, 2], [2, 0.6]], 1);
+    });
+  }
+  function drawHippo(o, x, t) {
+    const top = GY + SURF, yawn = o.yawn || 0, open = yawn > 0.25 ? yawn * 5 : 0;
+    const dip = open ? 0 : (Math.sin(o.t * 2) > 0.7 ? 0.6 : 0);
+    // most of it is under the water: a barrel on short legs
+    g.beginPath(); for (const lx of [4.5, 17]) g.roundRect(x + lx, GY + BED - 10, 5, 10, [0, 0, 2, 2]); paper(); ink(1);
+    box(x + 1, top + 2, 24.5, BED - SURF - 8, 11, 1);
+    at(x, top + dip, () => {
+      // ears first, then the head over them
+      g.beginPath(); for (const ex of [18.4, 21.6]) { g.moveTo(ex - 1, -3.6); g.arc(ex, -4, 1, PI * 0.85, PI * 2.15); } ink(0.9);
+      // the muzzle swings up about the hinge of the jaw when it yawns
+      const an = open * 0.12, cs = Math.cos(an), sn = Math.sin(an);
+      const up = (px, py, sharp) => [14 + (px - 14) * cs + (py - 0.4) * sn, 0.4 - (px - 14) * sn + (py - 0.4) * cs, sharp];
+      if (open) {
+        shape([[23.4, 2.6, 1], [23.6, -2.4], [20, -4.6], [15, -4.4], up(11.5, -2.6), up(7, -3.8), up(3, -3.2), up(1.4, -0.6), up(3.4, 0.4, 1), [14, 0.4, 1], [14, 2.6, 1]], 1);
+        g.beginPath(); for (const tx of [4.4, 8.6]) { const q = up(tx, 0.3), r = up(tx + 0.3, 2.1); g.moveTo(q[0], q[1]); g.lineTo(r[0], r[1]); } ink(1);
+        shape([[2.4, 2.6, 1], [2, 1.3], [4, 0.6], [14, 0.6, 1], [14, 2.6, 1]], 1);
+      } else {
+        shape([[23.4, 2.6, 1], [23.6, -2.4], [20, -4.6], [15, -4.4], [11.5, -2.6], [7, -3.8], [3, -3.2], [1.4, -0.6], [2.4, 2.6, 1]], 1);
+        g.beginPath(); g.arc(4.6, -2.9, 0.55, PI, TAU); ink(0.7);
+        line([[2.6, 0.8], [8, 1.2], [12.5, 0.5]], 0.6);
+      }
+      dot(16.4, -2.6 - open * 0.1, 0.4);
+    });
+  }
+
+  // ------------------------------------------------------------- treasure
+  function teethAt(x, y, open, w = 1) {
+    const gp = open ? 1 : 0.15;
+    for (const s of [-1, 1]) shape([[-3.6, s * gp, 1], [-4, s * (gp + 1.6)], [-2.6, s * (gp + 2.9)], [2.6, s * (gp + 2.9)], [4, s * (gp + 1.6)], [3.6, s * gp, 1],
+      [2.4, s * (gp + 1), 1], [1.2, s * gp, 1], [0, s * (gp + 1), 1], [-1.2, s * gp, 1], [-2.4, s * (gp + 1), 1]].map((p) => [x + p[0], y + p[1], p[2]]), w);
+  }
+  function shadesAt(x, y, flip = 1) {
+    g.beginPath();
+    for (const lx of [-4.6, 0.8]) g.roundRect(x + lx, y - 1.3 * flip - (flip < 0 ? 2.6 : 0), 3.8, 2.6, flip > 0 ? [0.5, 0.5, 1.6, 1.6] : [1.6, 1.6, 0.5, 0.5]);
+    g.fillStyle = INK; g.fill();
+    seg(x - 0.9, y - 0.8 * flip, x + 0.9, y - 0.8 * flip, 0.7);
+  }
+  function drawLoot(w, cam, t) {
+    for (const l of w.loot) {
+      const x = l.x - cam, y = GY + l.y + Math.sin(l.t * 3) * 0.8;
+      if (x < -12 || x > W + 12) continue;
+      if (l.got >= 0) {
+        // caught: a ring of short strokes flying apart
+        const k = l.got / 0.6, r0 = 2 + k * 7, r1 = r0 + 2.4 * (1 - k);
+        g.beginPath();
+        for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + 0.3; g.moveTo(x + Math.cos(a) * r0, y - k * 4 + Math.sin(a) * r0); g.lineTo(x + Math.cos(a) * r1, y - k * 4 + Math.sin(a) * r1); }
+        ink(0.8);
+        continue;
+      }
+      if (l.kind === 'shades') { shadesAt(x, y); continue; }
+      // the teeth chatter in little bursts
+      const talk = Math.sin(l.t * 1.7) > 0.2 && Math.sin(l.t * 22) > 0;
+      if (l.kind === 'gold') {
+        // the gold set shines: rays turn around it
+        g.beginPath();
+        for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + l.t * 0.9, r1 = i % 2 ? 7.4 : 8.6; g.moveTo(x + Math.cos(a) * 5.8, y + Math.sin(a) * 5.8); g.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1); }
+        ink(0.7);
+        teethAt(x, y, talk, 1.25);
+      } else teethAt(x, y, talk, 0.9);
     }
-    path('M-4 -1 C-4 -10 3 -11 4 -4 Q7 -2 10 -4 C15 -7 15 1 10 1 Q2 2 -1 0','#61ad5c',INK,.36);
-    path('M-3 -4 Q-1 -11 3 -5 Q-1 -7 -3 -4','#b1d971');
-    line('M5 -3 Q8 -2 11 -4','#d4e887',.33);
-    dot(11,-2.6,.48,INK);oval(.1,-1.5,1.22,.61,'#ec9662');
-    const blink=mod(T,3.6)>3.44||c.duck;
-    if(dead)line('M-1 -6 l2 2 m0 -2 l-2 2',INK,.56);
-    else if(blink)line('M-1 -5 q1 -1 2 0',INK,.4);
+  }
+
+  // ------------------------------------------------------------- the croc and the plover
+  function drawCroc(w, t) {
+    const c = w.croc, dead = c.mode === 'dead', water = c.mode === 'water', air = c.mode === 'air', idle = !!w.idle;
+    const x = c.cx, y = GY + c.y;
+    const sq = c.duck ? 0.58 : idle ? 1 + 0.035 * Math.sin(t * 1.8) : 1;
+    // Two eddies unroll behind the tail, then taper away.
+    if (water) for (let i = 0; i < 2; i++) {
+      const k = (c.step * 0.8 + i * 0.5) % 1;
+      const wx = x - 14 * k, wy = y - 3 + (i ? 1 : -1) * k * 1.8;
+      if (w.bedAt(w.cam + wx) < c.y) continue;
+      g.beginPath();
+      for (let j = 0; j <= 24; j++) {
+        const a = j * PI / 10, r = j * k / 10;
+        g.lineTo(wx + Math.cos(a) * r, wy + (i ? 1 : -1) * Math.sin(a) * r * 0.65);
+      }
+      ink(0.68 * (1 - k));
+    }
+    const pos = { x: x + 14.5, y: y - 6.4 * sq, duck: c.duck };
+    if (c.hurtT > 0 && Math.floor(t * 16) % 2) return pos;
+    const chomp = c.chompT > 0 ? Math.sin(clamp(c.chompT / 0.22, 0, 1) * PI) : 0;
+    const open = dead ? 0.42 : 0.04 + chomp * 0.5 + (air ? 0.1 : 0) + (idle ? Math.max(0, Math.sin(t * 0.9)) * 0.04 : 0);
+    const ph = c.step * PI, LWc = 1.5;
+    // the body's wave: the tail always, the whole of it in the water
+    const wave = (px) => (dead ? 0 : water ? Math.sin(ph - px * 0.3) * 0.75 * (1 - px / 36) : Math.sin((idle ? t * 1.5 : t * 7) - px * 0.45) * Math.max(0, 9 - px) / 9 * (idle ? 0.5 : 0.9));
+    const B = (px, py, sharp) => [px, (py + wave(px)) * sq, sharp];
+    // the head turns about the hinge of the jaw
+    const hx = 21.6, hy = -4.2;
+    const turn = (px, py, a, sharp) => { const dx = px - hx, dy = py - hy, cs = Math.cos(a), sn = Math.sin(a); return [hx + dx * cs - dy * sn, (hy + dx * sn + dy * cs) * sq, sharp]; };
+    const up = (px, py, s) => turn(px, py, -open, s), lo = (px, py, s) => turn(px, py, open * 0.3, s);
+
+    g.save(); g.translate(x, y);
+    if (dead) { g.scale(1, -1); g.translate(0, 7.6); }
+    else if (air) { g.translate(16, -4); g.rotate(clamp(c.vy / 520, -0.3, 0.3)); g.translate(-16, 4); }
+
+    // legs, behind the body: the far pair thin, the near pair full
+    const leg = (lx, p, far, front) => {
+      let fx, fy, kx, ky;
+      const top = -2.2 * sq;
+      if (dead) { fx = lx + 0.8; fy = 1.4; kx = lx + 0.2; ky = -0.4; }
+      else if (c.duck) { fx = lx + (front ? 3 : -3); fy = 0; kx = lx + (front ? 1.6 : -1.6); ky = -1.9; }
+      else if (air) { fx = lx + (front ? 3.2 : -3.4); fy = -0.5; kx = lx + (front ? 1.2 : -1.4); ky = -0.4; }
+      else if (water) { fx = lx - 2.8 + Math.sin(p) * 0.8; fy = -0.6 + wave(lx); kx = lx - 1; ky = -0.4 + wave(lx); }
+      else { const sw = idle ? 0.3 : 1; fx = lx + Math.cos(p) * 2.6 * sw + 0.6; fy = -Math.max(0, Math.sin(p)) * 1.5 * sw; kx = (lx + fx) / 2 - 0.9; ky = top * 0.45 + fy * 0.5; }
+      g.beginPath(); g.moveTo(lx, top); g.quadraticCurveTo(kx, ky, fx, fy); g.lineTo(fx + 1.5, fy + (air || water ? 0.3 : 0)); ink(far ? 0.8 : LWc);
+    };
+    leg(20.5, ph + PI, true, true); leg(10.5, ph, true, false);
+
+    const pts = [B(0, -3.3), B(4, -4.7), B(8.4, -5.9), B(9.8, -6.2, 1)];
+    for (let i = 0; i < 7; i++) { const px = 10.3 + i * 1.4; pts.push(B(px + 0.2, -7.5, 1), B(px + 0.9, -6.2, 1)); }
+    pts.push(B(20.2, -6.2), up(21.2, -7.5), up(22.6, -8.1), up(24, -7.7), up(24.9, -6.3), up(27.6, -5.7), up(30.2, -5.7), up(31.1, -6.4), up(32, -5.7), up(32, -4.5, 1));
+    for (let i = 0; i < 6; i++) { const px = 31 - i * 1.45; pts.push(up(px, -3.4, 1), up(px - 0.72, -4.4, 1)); }
+    pts.push(turn(hx + 0.4, hy, 0, 1), lo(26, -4.05, 1), lo(31.4, -4, 1), lo(31.7, -3.1), lo(29, -2.5), lo(24.5, -2.1), B(20, -1.4), B(13, -1.2), B(8, -1.6), B(4, -2.6));
+    shape(pts, LWc);
+
+    leg(19, ph, false, true); leg(9, ph + PI, false, false);
+
+    // the eye
+    const [ex, ey] = up(22.9, -6.7);
+    if (dead) { g.beginPath(); g.moveTo(ex - 0.7, ey - 0.7); g.lineTo(ex + 0.7, ey + 0.7); g.moveTo(ex + 0.7, ey - 0.7); g.lineTo(ex - 0.7, ey + 0.7); ink(0.9); }
+    else if (c.shades) { shadesAt(ex + 0.6, ey + 0.1); seg(ex - 4, ey - 0.5, ex - 7.4, ey + 0.4, 0.7); }
+    else if (idle || (t % 4.3) < 0.12) { g.beginPath(); g.arc(ex, ey - 0.3, 0.8, 0.15 * PI, 0.85 * PI); ink(0.9); }
+    else { ring(ex, ey, 0.85, 0.8); dot(ex + 0.2, ey, 0.38); }
+    g.restore();
+    return pos;
+  }
+
+  const plover = { x: 0, y: 0, vx: 0, vy: 0, flying: false, seen: false };
+  function drawPlover(w, dt, t, pos) {
+    const c = w.croc;
+    let tx, ty, perch = false;
+    if (c.mode === 'dead') { tx = c.cx + 26 + Math.sin(t * 3) * 8; ty = GY - 34 + Math.cos(t * 2.5) * 4; }
+    else if (c.duck) { tx = c.cx + 9; ty = GY - 17 + Math.sin(t * 4); }
+    else if (c.under || (c.mode === 'water' && c.y > FLOAT + 2)) { tx = c.cx + 12 + Math.sin(t * 2) * 3; ty = GY + SURF - 12 + Math.sin(t * 4) * 2; }
+    else { tx = pos.x; ty = pos.y; perch = true; }
+    if (!plover.seen || w.idle) {
+      plover.flying = false; plover.vx = plover.vy = 0;
+      plover.x = tx; plover.y = ty; plover.seen = true;
+    }
+    const d = Math.hypot(tx - plover.x, ty - plover.y);
+    // once it sits, it holds on, through every jump
+    if (perch && (d < 3 || !plover.flying)) { plover.x = tx; plover.y = ty; plover.vx = plover.vy = 0; plover.flying = false; }
     else {
-      oval(.15,-5.1,1.94,2.36,'#ffefb7',0,INK,.23);
-      oval(.83,-5,1,1.53,INK);dot(1.12,-5.66,.4,'#fff');
+      plover.flying = true;
+      const k = perch ? 60 : 18;
+      plover.vx += ((tx - plover.x) * k - plover.vx * (perch ? 14 : 6)) * dt;
+      plover.vy += ((ty - plover.y) * k - plover.vy * (perch ? 14 : 6)) * dt;
+      plover.x += plover.vx * dt; plover.y += plover.vy * dt;
     }
-    if(c.shades)shades(.85,-5,.82);
-    pop();pop();
-    if(swim && c.y<14) {
-      oval(13,SURF-c.y,19,.36,'#cbfff0a6');
-      oval(5,SURF-c.y+1.4,8,.28,'#cbfff0bd');
-    }
-    const fly=c.flight;
-    plover(18-6*fly,(-19-c.y+2*sin(T*4))*fly+(-13+bob)*(1-fly),.66+.16*fly,fly>.1);
-    pop();
+    const flap = plover.flying || c.mode === 'air';
+    // on the title it picks at the croc's back
+    const peck = w.idle ? 0.58 * smooth(0.55, 1, Math.sin(t * 2.2)) : 0;
+    at(plover.x, plover.y, () => {
+      if (!flap) { g.beginPath(); g.moveTo(-0.3, -1); g.lineTo(-0.5, 0); g.moveTo(0.7, -1); g.lineTo(0.7, 0); ink(0.6); }
+      g.rotate(peck);
+      shape([[4, -2.4, 1], [2.9, -3.5], [1.6, -3.5], [0.4, -2.7], [-1.6, -2.8], [-3.8, -3.1, 1], [-1.8, -1.3], [0.4, -0.7], [2, -1], [2.8, -2.1]], 0.9);
+      dot(2.2, -2.75, 0.24);
+      if (flap) { const f = Math.sin(t * 28); line([[0.6, -2.4], [-0.6, -2.6 - f * 2.6], [-2.4, -2.4 - f * 4]], 0.9); }
+      else line([[1, -2], [-0.4, -1.5], [-1.8, -1.9]], 0.6);
+    });
   }
 
-  function treasure(w) {
-    for(const l of w.loot) {
-      const x=l.x-w.cam;
-      if(x<-10||x>W+10||l.got>=0)continue;
-      const gold=l.kind==='gold';
-      place(x,l.y+.62*sin(l.t*3));
-      dot(0,0,6.2,'#fff0a350');
-      if(gold)ring(0,0,6+sin(T*4),GOLD,.62);
-      if(l.kind==='shades')shades(0,0);
+  // ------------------------------------------------------------- bits that fly
+  function drawFx(fx, cam) {
+    for (const f of fx) {
+      const k = clamp(f.life / (f.max * 0.5), 0, 1), x = f.x - cam, y = GY + f.y;
+      if (f.kind === 'bubble') ring(x, y, 0.5 + 0.5 * k, 0.55);
+      else if (f.kind === 'z') { const s = 1.4 + (1 - f.life / f.max) * 1.6; line([[x, y, 1], [x + s, y, 1], [x, y + s, 1], [x + s, y + s, 1]], 0.7 * Math.max(0.4, k)); }
+      else if (f.kind === 'shades') shadesAt(x, y, -1);
       else {
-        path('M-4 0 Q-6 -5 0 -4 Q6 -5 4 0 Q5 4 0 4 Q-5 4 -4 0',gold?'#f7a629':'#ea8b65','#803b38',.4);
-        path('M-4 -1 Q0 1 4 -1 V1 Q0 3 -4 1Z',INK);
-        for(let i=-1;i<=1;i++){
-          rect(i*2-.91,-2,1.82,2.25,gold?'#ffe556':'#fffde4');
-          rect(i*2-.91,.55,1.82,1.37,gold?'#ffdc48':'#fffde4');
-        }
-      }
-      place(3,-4,.65+.3*sin(l.t*5));
-      path('M0 -3 L1 -1 L3 0 L1 1 L0 3 L-1 1 L-3 0 L-1 -1Z','#ffffdf');pop();pop();
-    }
-  }
-  const red='#bd4934', dark='#642e3a';
-  function obstacles(w) {
-    for(const p of w.plats){
-      const x=p.x-w.cam;
-      if(x+p.w<0||x>W)continue;
-      place(x,p.top);
-      const raft=p.kind==='raft';
-      rect(0,0,p.w,4,raft?'#7a583c':INK);
-      rect(0,.5,p.w,2,raft?'#edba60':'#639386');
-      rect(0,-.5,p.w,1,CREAM);
-      for(let i=3;i<p.w-2;i+=7)line('M'+i+' 1 l2 2 2 -2',GOLD,.43);
-      pop();
-    }
-    for(const o of w.obs){
-      const x=o.x-w.cam;
-      if(x+o.w<-8||x>W+6)continue;
-      place(x,0);
-      switch(o.kind) {
-        case 'jar':
-          for(let i=0;i<o.n;i++){
-            place(3.5,-8*i);
-            path('M-2 0 Q-6 -4 -2 -7 L-3 -9 H3 L2 -7 Q6 -4 2 0Z',red,dark,.48);
-            rect(-3,-9,6,1.24,dark);
-            line('M-3 -5 L-1 -3 L1 -5 L3 -3 M-2 -1 H2',CREAM,.66);
-            oval(-2,-6,.7,.46,GOLD);pop();
-          }break;
-        case 'column':
-          rect(1,-o.h,7,o.h,dark);rect(1,-o.h,4,o.h,red);
-          for(const y of [-o.h,-3]){
-            rect(0,y,9,3,red);rect(0,y+1,9,.7,GOLD);
-          }
-          curl(5,-9,.62,GOLD,PI/2);break;
-        case 'thorns':
-          for(let i=0;i<o.w;i+=4){
-            place(i,0);
-            path('M0 0 L2 -5 L4 0Z',red,dark,.4);pop();
-          }break;
-        case 'cobra':
-          oval(4,-2,5,2,dark);
-          place(5,-3-o.rise*10);
-          line('M0 0 Q-4 2 0 '+(o.rise*10+1),red,3);
-          oval(0,-1,3.7,3.5,dark);dot(1,-1,2,red);dot(-2,-2,.8,GOLD);
-          line('M-3 0 l-3 1',red,.48);pop();break;
-        case 'scarab':
-          oval(12,-3,4,3,dark);
-          for(let i=0;i<3;i++)line('M'+(9+i*2)+' -2 l'+sin(T*21+i)+' 2',dark,.7);
-          dot(5,-4,4.3,red);curl(5,-4,.65,GOLD,-T*4);dot(11,-4,.65,CREAM);break;
-        case 'ibis':
-          place(7,o.y-3);
-          oval(0,0,6,2.8,dark);dot(-5,-2,2.4,red);dot(-6,-2,.5,CREAM);
-          line('M-6 -2 Q-10 -3 -11 0',dark,.8);
-          place(0,-1,1,.68*sin(T*7));
-          path('M-2 1 Q-1 -7 9 -9 Q8 -2 3 0Z',red,dark,.38);
-          line('M0 -1 L6 -6',GOLD,.38);pop();pop();break;
-        case 'log':
-          place(0,SURF+o.bob);
-          rect(0,-2,20,4,dark);rect(0,-2,20,2,red);dot(2,0,2.3,'#e79250');ring(2,0,1.25,dark,.42);
-          line('M7 -1 l3 -3 M16 0 l-2 -3',dark,1.4);pop();break;
-        case 'boat':
-          line('M17 2 v'+(o.hook-2)+' q0 4 -3 0',dark,.92);
-          sail(13,4,1,dark);
-          path('M5 -20 L18 -6 H4Z',red);
-          line('M0 0 H26',red,1.5);break;
-        case 'hippo':
-        case 'nose': {
-          const small=o.kind==='nose';
-          place(small?6:13,small?36:8,.95);
-          if(!small)oval(0,16,12,20,'#6f4961');
-          for(const i of [-6,6]){
-            dot(i,-6,3.2,dark);dot(i,-6,1.8,CREAM);dot(i-1,-6,.8,INK);
-          }
-          oval(0,2,11,7,'#945470');
-          oval(0,6,8,1+(o.yawn||0)*6,dark);
-          oval(0,-(o.yawn||0)*6,10,5,'#c07780');
-          for(const i of [-5,5])dot(i,-(o.yawn||0)*6,1.3,dark);
-          pop();break;
-        }
-        case 'catfish':
-          place(5,o.yy??o.y);
-          path('M2 0 L8 -3 L8 3Z',red);
-          oval(0,0,5.6,3,dark);dot(-3,-1,.94,GOLD);
-          line('M-4 0 q-4 -1 -4 2 M-4 1 q-3 0 -3 3',dark,.48);pop();break;
-      }
-      pop();
-    }
-  }
-  function render(w,{t,p,hint}) {
-    T=t;
-    const idle=w.idle;
-    // Ease the bank down only on big jumps from a high ledge.
-    const headroom=19+60*H/innerHeight;
-    F=idle?H*.74:max(B,headroom-w.croc.y);
-    g.setTransform(S,0,0,S,0,0);
-    panorama(w,p,idle);bank(w,idle);
-    if(!idle){
-      place(0,F);obstacles(w);treasure(w);pop();
-    }
-    croc(w,idle);
-    for(const f of w.fx){
-      const x=f.x-w.cam,y=f.y+F;
-      g.globalAlpha=max(0,f.life/f.max);
-      if(f.kind==='shades')shades(x,y,1,f.life*8);
-      else if(f.bubble)ring(x,y,1.2,CREAM,.29);
-      else dot(x,y,.85,f.col==='gold'?GOLD:f.col==='water'?'#abffed':CREAM);
-    }
-    g.globalAlpha=1;
-    g.resetTransform();
-    rect(0,0,view.width,view.height,grain);
-    if(hint){
-      const d=view.width/innerWidth, inset=innerHeight<480?31:48;
-      for(const up of [false,true]){
-        place((up?innerWidth-49:49)*d,(innerHeight-inset)*d,d*(innerHeight<480?.82:1));
-        g.globalAlpha=(up?hint.up:hint.down)?1:max(.69,hint.a);
-        dot(0,0,27,INK);ring(0,0,25,CREAM,1.5);
-        place(0,0,1,up?0:PI);
-        line('M-10 0 L0 -10 L10 0 M0 -10 V11',CREAM,3);
-        pop();pop();
+        // a short stroke along the way it flies, shrinking as it goes
+        const v = Math.hypot(f.vx, f.vy) || 1, l = (f.col === 'dust' ? 1 : 1.7) * k;
+        seg(x, y, x - (f.vx / v) * l, y - (f.vy / v) * l, f.col === 'gold' ? 1 : 0.7);
       }
     }
   }
-  return {resize,render,lo:view};
+
+  // the thumb hints in the bottom corners of a touch screen
+  function drawHints(hint) {
+    if (!hint || hint.a <= 0.01) return;
+    const y = H - 11;
+    for (const [x, dir, on] of [[11, 1, hint.down], [W - 11, -1, hint.up]]) {
+      g.globalAlpha = hint.a * (on ? 1 : 0.45);
+      line([[x - 3.6, y - dir * 1.4, 1], [x, y + dir * 2.2, 1], [x + 3.6, y - dir * 1.4, 1]], on ? 1.4 : 0.9);
+    }
+    g.globalAlpha = 1;
+  }
+
+  // ------------------------------------------------------------- one frame
+  function render(w, { t, dt, p, hint }) {
+    // Follow the highest ledge jumps just enough to keep the plover in frame.
+    const rise = Math.max(0, 56 - bankY - w.croc.y);
+    GY = bankY + rise * rise / (rise + 18);
+    HZ = GY - 9;
+    const cam = w.idle ? w.pools[0].x0 - W * 0.52 : w.cam;
+    g.setTransform(S, 0, 0, S, 0, 0);
+    g.fillStyle = PAPER; g.fillRect(0, 0, W + 1, H + 1);
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    const st = drawSky(t, p, cam, w.idle);
+    drawFar(cam, w.idle);
+    drawDunes(cam, t);
+    if (w.idle) {
+      palm(W * 0.052, GY, 27, 4, t, 1);
+      palm(W * 0.052 + 9, GY, 19, 3, t, 2);
+    }
+    drawGround(w, cam, t, st);
+    drawPlats(w, cam);
+    drawObs(w, cam, t);
+    drawLoot(w, cam, t);
+    // Enlarge the sleeping pair together, keeping their feet on the bank.
+    const pen = LW;
+    if (w.idle) {
+      g.save();
+      const zoom = Math.min(2.7, W * 0.009);
+      LW /= Math.sqrt(zoom);
+      g.translate(W * 0.15, GY);
+      g.scale(zoom, zoom);
+      g.translate(-w.croc.cx, -GY);
+    }
+    drawPlover(w, dt, t, drawCroc(w, t));
+    if (w.idle) {
+      LW = pen;
+      g.restore();
+      return;
+    }
+    drawFx(w.fx, cam);
+    drawHints(hint);
+  }
+
+  return { lo: view, resize, render, get size() { return { W, H, S, GY, CX }; }, sunState };
 }

@@ -13,94 +13,127 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Bubble Shooter">
 <link rel="apple-touch-icon" href="../../icons/apple-touch-icon.png">
+<link rel="stylesheet" href="../../assets/type.css">
 <style>
-*{box-sizing:border-box}
-body{margin:0;padding-bottom:env(safe-area-inset-bottom);overflow:hidden;user-select:none;-webkit-user-select:none;background:#112039;color:#fff0ce;font:18px Georgia,serif;touch-action:none}
-canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
-#board{pointer-events:auto;touch-action:none}
-button{cursor:pointer;color:inherit;font:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-button:active{scale:.95}
-button:disabled{opacity:.42;cursor:default}
-button:focus-visible{outline:2px solid #ffce78;outline-offset:2px}
-#hud{position:fixed;top:max(6px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));display:flex;gap:5px;align-items:center;pointer-events:none}
-#hud button,#menu .close{width:44px;height:44px;border-radius:50%;background:#0e2033d9;border:1px solid #e6c58680;display:grid;place-items:center;pointer-events:auto}
-#hud svg,.close svg{width:23px;height:23px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
-#snd:not(.off) .slash{display:none}
-#snd.off .wave{display:none}
-#home{margin-right:auto}
-#scorebox{display:none;position:absolute;left:50%;transform:translateX(-50%);text-align:center;line-height:1;white-space:nowrap;font-size:clamp(19px,3vh,31px);font-variant-numeric:tabular-nums;text-shadow:0 2px 5px #07182a}
-#pips{display:flex;gap:6px;margin:6px auto 0;justify-content:center}
-#pips i{border:1px solid #e9cc91;border-radius:50%;width:8px;height:8px}
-#pips .lit{background:#ffdf92;box-shadow:0 0 6px #e8a35688}
-#hud:not(.on) #settings,#hud:not(.on) #undo{display:none}
-#hud.on #scorebox{display:block}
-#hud.on #home{margin:0}
-#undo{margin-right:auto}
-.panel{position:fixed;top:25%;width:100%;text-align:center;display:none;text-shadow:0 3px 10px #102238,0 0 18px #102238}
-.on.panel{display:block}
-h1,h2{margin:0;font-weight:normal;letter-spacing:-.045em;font-size:min(11.8vw,10.5vh,110px);line-height:1.08}
-h1{font-style:italic}
-p{margin:1.5vh 0 3vh;font-size:clamp(15px,min(4.55vw,3vh),26px);line-height:1.2}
-.gold{font-size:clamp(20px,3.4vh,30px);border-radius:50px;padding:.44em 1.85em;min-height:46px;border:1px solid #fff2be;color:#432921;background:#f3c778;box-shadow:inset 0 0 0 3px #e4a962,inset 0 0 0 4px #fff0b7,0 4px 0 #854e3b,0 6px 18px #17172870}
-#menu{touch-action:pan-y;border:1px solid #cda96a;border-radius:25px;color:#ffe7ba;background:#13273a;max-width:94vw;max-height:92dvh;padding:16px 22px;text-align:center}
-#menu::backdrop{background:#061322a8}
-#menu h3{font-size:25px;font-weight:normal;margin:9px 40px 18px}
-#menu .close{position:absolute;top:8px;right:8px}
-#worlds{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:374px}
-#worlds button,#again{border-radius:25px;border:1px solid #ffe6a850;background:transparent;min-height:44px;padding:6px 12px;font-size:16px}
-#worlds .cur{background:#325365;border-color:#ffe6a8}
-#menu p{font-size:16px;line-height:1.45;margin:14px auto;color:#f7e6c7}
-#again{padding-inline:20px}
-#upd{display:none;position:fixed;bottom:0;background:#102337;padding:10px}
-#upd.on{display:block}
-#end{top:21%}
-#endBest{font-size:16px}
-@media(max-width:355px){#hud{gap:0;left:3px;right:3px}}
-@media(max-height:530px) and (min-aspect-ratio: 13/10){
- #hud.on{left:max(6px,env(safe-area-inset-left));right:max(6px,env(safe-area-inset-right));flex-direction:column;align-items:flex-start}
- #hud.on #scorebox{position:static;transform:none;order:1;font-size:min(3.7vw,22px);margin-top:4px}
- #hud.on #snd,#hud.on #settings{position:absolute;right:0}
- #hud.on #settings{top:49px}
- .panel{top:25%}
- #end{top:18%}
- #end p{margin:1.2vh 0}
- #endBest{font-size:14px}
- #menu{padding-block:8px}
- #menu p{margin:7px 0}
-}
+  html, body { margin: 0; height: 100%; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; background: #0d0e14; overflow: hidden; touch-action: none; }
+  body { font-family: 'Caveat', 'Segoe Print', cursive; color: #eadfc6; user-select: none; -webkit-user-select: none; }
+  canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+  #grain, #vig, #bars { position: fixed; inset: 0; pointer-events: none; }
+  #grain { mix-blend-mode: overlay; opacity: .32; }
+  #vig { background: radial-gradient(ellipse at 50% 46%, rgba(8,8,14,0) 52%, rgba(8,8,14,.62) 100%); }
+  /* film bars slide in for the cinematic shots */
+  #bars::before, #bars::after { content: ''; position: absolute; left: 0; right: 0; height: 9vh; background: #07070b; transition: transform .5s cubic-bezier(.4,0,.2,1); }
+  #bars::before { top: 0; transform: translateY(-100%); }
+  #bars::after { bottom: 0; transform: translateY(100%); }
+  #bars.on::before, #bars.on::after { transform: none; }
+
+  #hud { position: fixed; left: 0; right: 0; top: 0; z-index: 3; display: flex; justify-content: space-between; align-items: flex-start; padding: 12px 18px; pointer-events: none; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
+  #hud .fade { opacity: 0; transition: opacity .8s; }
+  #hud.on .fade { opacity: 1; }
+  #hud:not(.on) .fade { pointer-events: none; }
+  #hud:not(.on) #again { pointer-events: none; }
+  #score { font-size: 44px; font-weight: 700; line-height: .9; }
+  #best, #gap, #world { font-size: 20px; opacity: .7; line-height: 1.05; }
+  #gap.behind { opacity: .45; }
+  /* shown during a game when a newer deployment is out; outside a game the page just reloads */
+  #upd { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: none; font-size: 20px; padding: 3px 16px 5px; color: #1a1620; background: #eadfc6; border-radius: 18px; cursor: pointer; box-shadow: 0 3px 14px rgba(0,0,0,.5); white-space: nowrap; }
+  #upd.on { display: block; }
+  #hud .right { text-align: right; }
+  #hud button { pointer-events: auto; font: inherit; font-size: 26px; color: inherit; background: rgba(20,18,26,.35); border: 1.5px solid rgba(234,223,198,.45); border-radius: 48% 52% 50% 50% / 52% 48% 52% 48%; width: 42px; height: 42px; margin-left: 8px; cursor: pointer; }
+  #hud #home svg { display: block; margin: auto; opacity: .9; }
+  #hud button:hover { background: rgba(234,223,198,.16); }
+  #hud button.off { opacity: .4; text-decoration: line-through; }
+
+  /* one bubble per world: a column down the left side, or a drop-down under the top buttons on a narrow screen */
+  #hud .right > div:first-child { display: flex; justify-content: flex-end; align-items: center; }
+  #worlds { position: fixed; left: 18px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 16px; }
+  #hud #worlds button, #hud #wbtn { width: 38px; height: 38px; margin: 0; padding: 0; border-radius: 50%; border: 1.5px solid rgba(234,223,198,.3); box-shadow: inset -5px -6px 10px rgba(0,0,0,.45), inset 4px 5px 8px rgba(255,255,255,.2), 0 2px 10px rgba(0,0,0,.5); transition: transform .25s, border-color .25s; }
+  #hud #worlds button:hover { transform: scale(1.14); }
+  #hud #worlds button.cur { border-color: #eadfc6; transform: scale(1.22); }
+  #hud #wbtn { display: none; }
+  #hud:not(.on) #worlds button, #hud:not(.on) #wbtn { pointer-events: none; }
+  @media (max-width: 700px) and (max-aspect-ratio: 5/3) {
+    #worlds { position: static; transform: none; display: none; align-items: flex-end; margin: 12px 3px 0 0; gap: 13px; }
+    #worlds.open { display: flex; }
+    #hud #wbtn { display: block; }
+  }
+
+  #caption { position: fixed; left: 0; right: 0; top: 40%; text-align: center; pointer-events: none; opacity: 0; transform: translateY(12px); transition: opacity 1s, transform 1.6s; text-shadow: 0 2px 18px rgba(0,0,0,.85); }
+  #caption.on { opacity: 1; transform: none; }
+  #caption b { display: block; font: italic 600 clamp(40px, 8vw, 84px)/1 'Cormorant Garamond', Georgia, serif; }
+  #caption span { font-size: clamp(20px, 3vw, 30px); opacity: .85; }
+
+  .panel { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; opacity: 0; pointer-events: none; transition: opacity .9s; text-shadow: 0 2px 16px rgba(0,0,0,.9); }
+  .panel.low { justify-content: flex-end; padding-bottom: max(7vh, env(safe-area-inset-bottom)); }
+  .panel.on { opacity: 1; pointer-events: auto; }
+  .panel h1 { font: italic 600 min(12vw, 16vh, 150px)/.9 'Cormorant Garamond', Georgia, serif; margin: 0 0 6px; letter-spacing: .01em; }
+  .panel h2 { font: italic 600 clamp(38px, 8vw, 76px)/1 'Cormorant Garamond', Georgia, serif; margin: 0 0 8px; }
+  .panel p { font-size: clamp(20px, 3vw, 28px); margin: 4px 0; max-width: 30em; line-height: 1.15; }
+  .panel p.dim { opacity: .72; }
+  .panel button { margin-top: 26px; font: inherit; font-size: 32px; font-weight: 700; color: #1a1620; background: #eadfc6; border: 0; padding: 6px 38px 9px; border-radius: 46% 54% 52% 48% / 60% 55% 45% 40%; cursor: pointer; box-shadow: 0 4px 22px rgba(0,0,0,.5); transition: transform .2s; }
+  .panel button:hover { transform: scale(1.06) rotate(-1.5deg); }
+  .float { position: fixed; pointer-events: none; font-size: 34px; font-weight: 700; transform: translate(-50%,-50%); animation: up 1.2s ease-out forwards; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+  @keyframes up { 0% { opacity: 0; margin-top: 10px; } 15% { opacity: 1; } 100% { opacity: 0; margin-top: -70px; } }
+  @media (max-width: 560px) {
+    #hud { padding: 8px 10px; }
+    #score { font-size: 34px; }
+    #best, #gap, #world { font-size: 16px; }
+    #hud button { width: 38px; height: 38px; font-size: 22px; }
+    .panel.low { padding-bottom: 12vh; }
+  }
+  @media (max-width: 350px) {
+    #score { font-size: 28px; }
+    .panel.low { padding-bottom: max(7vh, env(safe-area-inset-bottom)); }
+  }
+  #hud { padding-top: calc(10px + env(safe-area-inset-top)); left: env(safe-area-inset-left); right: env(safe-area-inset-right); }
+  #worlds { left: calc(18px + env(safe-area-inset-left)); }
+  /* Leave the orbiting orbs and the wound ball visible on sideways phones. */
+  @media (max-height: 500px) and (min-aspect-ratio: 5/3) {
+    .panel.low { left: 64%; right: env(safe-area-inset-right); padding: 0 12px max(6vh, env(safe-area-inset-bottom)); }
+    .panel h1, .panel h2 { font-size: min(7vw, 12vh); }
+    .panel p { font-size: 19px; }
+    .panel button { margin-top: 12px; font-size: 26px; }
+    #worlds { top: 60%; gap: clamp(5px, 3vh, 12px); }
+    #hud { padding-inline: 10px; }
+    #hud button { width: 40px; height: 40px; margin-left: 4px; }
+    #score { font-size: 32px; }
+    #best, #gap, #world { font-size: 16px; }
+  }
 </style>
 </head>
 <body>
-<canvas id="land"></canvas>
-<canvas id="board" aria-label="Aim and release to shoot. Tap the launcher to swap."></canvas>
+<canvas id="gl"></canvas>
+<div id="grain"></div>
+<div id="vig"></div>
+<div id="bars"></div>
+
 <div id="hud">
-<button id="home" aria-label="All games" title="All games"><svg viewBox="0 0 24 24"><path d="M3 11 12 3 21 11M5 10V21H10V14H14V21H19V10"/></svg></button>
-<button id="undo" aria-label="Undo shot" title="Undo shot"><svg viewBox="0 0 24 24"><path d="M8 4 3 9 8 14M3 9H15A6 6 0 1 1 15 21H10"/></svg></button>
-<div id="scorebox"><span id="score"></span><div id="pips"></div></div>
-<button id="settings" title="Scenery and restart" aria-label="Scenery and restart"><svg viewBox="0 0 24 24"><path d="M2 19 10 6 15 15 18 10 23 19ZM8 10 10 11 12 10"/><circle cx="17" cy="5" r="2"/></svg></button>
-<button id="snd" title="Sound" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M3 9H7L13 4V20L7 15H3Z"/><path class="wave" d="M16 8Q20 12 16 16M19 5Q26 12 19 19"/><path class="slash" d="M16 10 21 15M16 15 21 10"/></svg></button>
+  <div class="fade"><div id="score">1,000,000</div><div id="best"></div><div id="gap"></div></div>
+  <div class="right">
+    <div><button id="wbtn" class="fade" title="Worlds"></button><button id="home" title="All games" aria-label="All games"><svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor"><circle cx="5.5" cy="5.5" r="3.4"/><circle cx="14.5" cy="5.5" r="3.4"/><circle cx="5.5" cy="14.5" r="3.4"/><circle cx="14.5" cy="14.5" r="3.4"/></svg></button><button id="snd" title="Sound" aria-label="Sound">&#9834;</button><button id="again" class="fade" title="Start over">&#8634;</button></div>
+    <div id="world" class="fade"></div>
+    <div id="worlds" class="fade"></div>
+  </div>
 </div>
-<section id="title" class="panel on">
-<h1>Bubble Shooter</h1>
-<p>Match three to pop. Clear the sky.</p>
-<button class="gold" id="begin">Play</button>
-</section>
-<section id="end" class="panel">
-<h2 id="endTitle"></h2>
-<p id="endText"></p>
-<p id="endBest"></p>
-<button class="gold" id="replay">Play again</button>
-</section>
-<dialog id="menu">
-<button class="close" aria-label="Resume"><svg viewBox="0 0 24 24"><path d="M6 6 18 18M6 18 18 6"/></svg></button>
-<h3>Choose a sky</h3>
-<div id="worlds"></div>
-<p>Tap the launcher to swap bubbles.<br>Each miss dims a light. Lights out adds a row.<br>Keep your million: pops cost 10, drops cost 5.</p>
-<button id="again">Start over</button>
-</dialog>
+
+<div id="caption"><b></b><span></span></div>
+
+<div id="title" class="panel low on">
+  <h1>Bubble Shooter</h1>
+  <p>Pop three of a colour. Keep as much of your million as you can.</p>
+  <button id="begin">Begin</button>
+</div>
+
+<div id="end" class="panel">
+  <h2 id="endTitle"></h2>
+  <p id="endText"></p>
+  <p class="dim" id="endBest"></p>
+  <button id="replay">Play again</button>
+</div>
+
 <div id="upd">A newer version is out. Tap to load it.</div>
 
-<script type="module" src="src/main.js?v=44837067"></script>
+<script type="module" src="src/main.js?v=6fcee84b"></script>
 <script>
 // Loads the new game after a deployment. tools/stamp.mjs writes the same hash
 // into the module URL above and into version.json. The page asks for

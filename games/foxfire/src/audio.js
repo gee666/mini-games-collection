@@ -4,25 +4,23 @@
 // The night goes through one gain (`bg`) and the game's own sounds through
 // another (`out`). setLevels() sets both; see shared/sound-panel.js.
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=5b9cb0fa';
-// the recorded tracks; with RECORDED off, the music made below plays instead
-const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
-const MUSIC_GAIN = 0.55;
+import { counterpoint, quietWhenHidden } from '../../../shared/music.js?v=7c17d1e0';
 
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 const note = (i, base = 392) => base * Math.pow(2, SCALE[Math.max(0, Math.min(SCALE.length - 1, i))] / 12);
 
 export function createSound() {
-  let ac = null, out = null, bg = null, night = null, cricketTimer = 0, track = null;
+  let ac = null, out = null, bg = null, night = null, cricketTimer = 0, score = null;
   let muted = false;
   let music = 0, level = 0; // 0 is silent, 1 is normal
 
   function background() {
     if (!music) return;
-    if (RECORDED) {
-      track ??= musicLoop(ac, bg, MUSIC, { gain: MUSIC_GAIN });
-      track.start();
-    } else if (!night) ambience();
+    if (!night) ambience();
+    score ??= counterpoint(ac, bg, {
+      root: () => 196, scale: SCALE, pulse: .42, partial: 4.01,
+      pattern: [2, null, 4, null, 3, 5, null, null], enabled: () => music,
+    });
   }
 
   function start() {
@@ -37,6 +35,7 @@ export function createSound() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
     ac = new AC();
+    quietWhenHidden(ac, () => music || level);
     out = ac.createGain(); out.gain.value = 0.9 * level;
     bg = ac.createGain(); bg.gain.value = 0.9 * music;
     const comp = ac.createDynamicsCompressor();
@@ -97,7 +96,7 @@ export function createSound() {
     start,
     // m: the night under the game. l: the game's own sounds.
     setLevels(m, l) {
-      if (!m && music) track?.stop();
+      if (!m) score?.rest();
       music = m; level = l;
       if (!ac) return;
       if (!music && !level) {
@@ -114,12 +113,14 @@ export function createSound() {
     },
     select(kind) { bell(note(kind % 8), 0, 0.13, 0.7); },
     flow(steps) { const d = 0.22 + Math.min(steps, 12) * 0.035; blip(300, 760, d, 0.1); blip(520, 240, d * 0.6, 0.05, 0.02); },
-    land(kind) { blip(520, 190, 0.11, 0.16); bell(note(kind % 8, 196), 0.03, 0.07, 0.5, 'triangle'); },
+    land(kind) { score?.answer(kind, .25); blip(520, 190, 0.11, 0.16); bell(note(kind % 8, 196), 0.03, 0.07, 0.5, 'triangle'); },
     no() { blip(210, 150, 0.09, 0.13); blip(190, 130, 0.1, 0.13, 0.13); },
     sprout(i) { blip(700 + i * 90, 1200 + i * 120, 0.06, 0.06, i * 0.07); },
     // a run of bells for the wisps that leave; a bigger clear adds a warm chord,
     // a low hum under it and a fall of high sparkles, each growing with str (0..1)
     clear(n, combo, lines = 1, str = 0) {
+      score?.answer(n + combo, .55 + str);
+      if (lines > 1 || combo > 1) score?.resolve();
       const c = Math.min(combo, 3), gap = 0.075 - 0.025 * str;
       for (let i = 0; i < n; i++) bell(note(i + c), i * gap, 0.15 - 0.04 * str, 1.3);
       const top = n * gap;
@@ -136,6 +137,6 @@ export function createSound() {
     },
     fox() { blip(330, 495, 0.18, 0.07); bell(note(4, 196), 0.15, 0.08, 1.2, 'triangle'); },
     undo() { blip(600, 330, 0.14, 0.09); },
-    over() { [7, 5, 4, 2, 0].forEach((n, i) => bell(note(n, 196), i * 0.2, 0.13, 1.6)); },
+    over() { score?.rest(); [7, 5, 4, 2, 0].forEach((n, i) => bell(note(n, 196), i * 0.2, 0.13, 1.6)); },
   };
 }

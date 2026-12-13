@@ -18,12 +18,12 @@
 export const R = 0.55;          // ball radius
 export const WALL = 0.25;       // pole width
 export const BOARD = 0.2;       // backboard thickness
-export const RIM = 2.26;         // rim length
+export const RIM = 1.9;         // rim length
 export const HINGE = WALL + BOARD + 0.25; // rim's back end, from the field edge
 export const NC = 6, NR = 6;    // net nodes across and down
-const G = 30, JUMP = 12.1, HOP = 3.25;
+const G = 30, JUMP = 11.4, HOP = 3.3;
 const RIM_R = 0.07, NET_H = 1.3;
-const DAY = 16;                 // seconds from full sun to none, at the start
+const DAY = 12;                 // seconds from full sun to none, at the start
 const STEP = 1 / 120;
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -69,16 +69,16 @@ export class Game {
   }
 
   reset() {
-    this.score = 0; this.baskets = 0; this.streak = 0; this.sun = 1; this.acc = 0; this.time = 0;
-    this.touched = false; this.lantern = null; this.lanternIn = 1.3; this.grace = 0; this.record = false;
+    this.score = 0; this.streak = 0; this.sun = 1; this.acc = 0; this.time = 0;
+    this.touched = false; this.lantern = null; this.lanternIn = 7; this.grace = 0; this.record = false;
     const b = this.ball;
     b.x = this.VW / 2; b.y = this.gy - R; b.vx = b.vy = b.spin = 0; b.ground = true;
     b.squash = b.rot = b.air = 0;
     this.target = 1;
     this.hoops.forEach((h, i) => {
-      h.baseY = h.toY = this.gy - (i ? 3.55 : 4.8);
-      h.open = i === this.target; h.fold = h.open ? 0 : 1; this.settleNet(h); h.wait = 0; h.bobAmp = h.bobTo = 0;
-      this.place(h);
+      h.baseY = h.toY = this.pickY();
+      h.open = i === this.target; h.fold = h.open ? 0 : 1; h.wait = 0; h.bobAmp = h.bobTo = 0;
+      this.place(h); this.settleNet(h);
     });
     this.state = 'ready';
   }
@@ -188,15 +188,6 @@ export class Game {
     if (h.open && h.fold < 0.2 && (this.state === 'play' || this.state === 'grace')) {
       const a = this.hinge(h), t = this.tip(h);
       const x0 = Math.min(a.x, t.x), x1 = Math.max(a.x, t.x);
-      // Soften near misses. Above the rim, a shot headed into the
-      // mouth settles towards its centre. Low throws still hit the lip.
-      const dx = (x0 + x1) / 2 - b.x;
-      const approach = dx * h.side;
-      const help = clamp(1 - (this.baskets - 2) / 9, 0, 1);
-      if (b.y < h.y - 0.28 && approach > -0.6 && approach < 0.45 + 0.87 * help && b.vx * h.side >= 0) {
-        const fall = (Math.sqrt(b.vy ** 2 + 2 * G * (h.y - b.y)) - b.vy) / G;
-        b.vx += (clamp(dx / fall, -this.hop, this.hop) - b.vx) * Math.min(1, dt * (3 + 12 * help));
-      }
       // the backboard
       const bx0 = h.side < 0 ? WALL : this.VW - WALL - BOARD;
       const cx = clamp(b.x, bx0, bx0 + BOARD), cy = clamp(b.y, h.y - 1.9, h.y + 0.3);
@@ -234,7 +225,6 @@ export class Game {
     const b = this.ball, swish = !this.touched;
     this.streak = swish ? this.streak + 1 : 0;
     const pts = swish ? 1 + Math.min(this.streak, 8) : 1;
-    this.baskets++;
     this.score += pts;
     const late = this.state === 'grace';
     this.sun = late ? 0.32 : Math.min(1, this.sun + (swish ? 0.5 : 0.38));
@@ -297,10 +287,10 @@ export class Game {
   stepLantern(dt) {
     const b = this.ball;
     if (this.state !== 'play') { if (this.state !== 'grace' && this.lantern) this.lantern.gone = true; }
-    else if (!this.lantern && this.score >= 1 && (this.lanternIn -= dt) <= 0) {
+    else if (!this.lantern && this.score >= 2 && (this.lanternIn -= dt) <= 0) {
       this.lantern = { x: this.VW * (0.3 + Math.random() * 0.4), y: this.gy + 1, ph: Math.random() * 6, lit: 0 };
       this.lantern.x0 = this.lantern.x;
-      this.lanternIn = 5 + Math.random() * 4;
+      this.lanternIn = 9 + Math.random() * 6;
     }
     const l = this.lantern;
     if (!l) return;

@@ -15,15 +15,15 @@
 // Everything is drawn on one 2D canvas, back to front: forest, the foxes
 // behind the board, the board, wisps, the foxes in front, leaves and lights.
 // Add ?debug to the URL for a few helpers on window.__dbg.
-import { N, KINDS, WILD, idx, col, row, findPath, reachable, findLines, lineKind, points, emptyCells } from './rules.js?v=5b9cb0fa';
-import { createForest } from './forest.js?v=5b9cb0fa';
-import { createFoxes, sheet } from './fox.js?v=5b9cb0fa';
-import { createWisps, smoothPath, PAL } from './wisps.js?v=5b9cb0fa';
-import { DEFAULT_SKIN, skinById } from './skins.js?v=5b9cb0fa';
-import { createChooser } from './chooser.js?v=5b9cb0fa';
-import { createSound } from './audio.js?v=5b9cb0fa';
-import { gameStorage } from '../../../shared/storage.js?v=5b9cb0fa';
-import { soundPanel } from '../../../shared/sound-panel.js?v=5b9cb0fa';
+import { N, KINDS, WILD, idx, col, row, findPath, reachable, findLines, lineKind, points, emptyCells } from './rules.js?v=7c17d1e0';
+import { createForest } from './forest.js?v=7c17d1e0';
+import { createFoxes, sheet } from './fox.js?v=7c17d1e0';
+import { createWisps, smoothPath, PAL } from './wisps.js?v=7c17d1e0';
+import { DEFAULT_SKIN, skinById } from './skins.js?v=7c17d1e0';
+import { createChooser } from './chooser.js?v=7c17d1e0';
+import { createSound } from './audio.js?v=7c17d1e0';
+import { gameStorage } from '../../../shared/storage.js?v=7c17d1e0';
+import { soundPanel } from '../../../shared/sound-panel.js?v=7c17d1e0';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

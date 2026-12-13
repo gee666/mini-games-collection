@@ -1,16 +1,12 @@
-// Recorded music or a procedural score, with synthesized game sounds.
+// A procedural score, with synthesized game sounds.
 //
 // Background: a slow four-chord loop with a soft beat, the kind of tape you
-// would play on the pier in the evening. The pad gets darker as the sun goes
+// would play on the roof in the evening. The pad gets darker as the sun goes
 // down, the beat only runs while a game is on, and crickets take over at night.
 // Game sounds: the hop, the bounce, rim, board, net and the chimes for a basket.
 //
 // The two go through separate gains, `bg` and `fx`; see shared/sound-panel.js.
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=ec11d64a';
-// the recorded tracks; with RECORDED off, the music made below plays instead
-const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
-const MUSIC_GAIN = 0.55;
 
 const BEAT = 0.4; // one eighth note, in seconds
 // Dm9, G13, Cmaj9, Am9 as semitones above C2
@@ -20,7 +16,7 @@ const C2 = 65.41;
 const hz = (semi) => C2 * 2 ** (semi / 12);
 
 export class Sound {
-  constructor() { this.ctx = null; this.music = 0; this.level = 0; this.day = 0.7; this.beat = false; }
+  constructor() { this.ctx = null; this.music = 0; this.level = 0; this.day = 0.7; this.beat = false; this.fill = 0; }
 
   start() {
     if ((!this.music && !this.level) || document.hidden) return;
@@ -55,10 +51,7 @@ export class Sound {
   startMusic() {
     if (!this.music) return;
     const c = this.ctx;
-    if (RECORDED) {
-      this.track ??= musicLoop(c, this.bg, MUSIC, { gain: MUSIC_GAIN });
-      this.track.start();
-    } else if (!this.timer) {
+    if (!this.timer) {
       this.ambience();
       this.stepAt = c.currentTime + 0.15; this.stepNo = 0;
       this.timer = setInterval(() => this.schedule(), 90);
@@ -66,7 +59,6 @@ export class Sound {
   }
 
   setLevels(music, level) {
-    if (!music && this.music) this.track?.stop();
     this.music = music; this.level = level;
     if (!this.ctx) return;
     this.bg.gain.setTargetAtTime(music, this.ctx.currentTime, 0.08);
@@ -135,6 +127,13 @@ export class Sound {
       this.key(hz(n), t + swing, 0.05);
     }
     if (!this.beat) return;
+    // Baskets bring the keys forward; a clean shot earns a longer answer.
+    if (this.fill > 0) {
+      const tone = chord[1 + (this.fill % 4)];
+      this.key(hz(tone + 24), t + swing, .044);
+      if (this.fill % 2 === 0) this.hat(t + BEAT * .5, .014);
+      this.fill--;
+    }
     if (s === 0 || s === 5 || (s === 3 && bar === 3)) this.kick(t + swing);
     if (s === 2 || s === 6) this.snare(t);
     this.hat(t + swing, s % 2 ? 0.014 : 0.026);
@@ -241,6 +240,7 @@ export class Sound {
   }
 
   score(streak, swish) {
+    this.fill = Math.min(8, 2 + streak + (swish ? 2 : 0));
     this.net(swish ? 0.2 : 0.13);
     const base = Math.min(streak, 8);
     this.chime(base, 0.11, 0.03);
@@ -258,7 +258,7 @@ export class Sound {
   lantern() { for (let i = 0; i < 5; i++) this.chime(9 + i * 2, 0.07, i * 0.055, 1.3); }
   tick() { this.chime(-3, 0.05, 0, 0.3); }
   fold() { if (this.ok()) this.burst(this.ctx.currentTime + 0.3, 'bandpass', 1400, 6, 0.06, 0.05, this.fx); }
-  begin() { [0, 2, 4, 7].forEach((s, i) => this.chime(s, 0.08, i * 0.07)); }
+  begin() { this.fill = 0; [0, 2, 4, 7].forEach((s, i) => this.chime(s, 0.08, i * 0.07)); }
   over() { [9, 7, 4, 2, 0, -3].forEach((s, i) => this.chime(s, 0.1, i * 0.24, 1.8)); }
   buzzer() { [4, 7, 9, 12].forEach((s, i) => this.chime(s, 0.11, i * 0.05, 1.2)); }
 }

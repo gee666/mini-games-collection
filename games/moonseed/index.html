@@ -23,34 +23,34 @@
   #fx { cursor: grab; }
   body.wishing #fx { cursor: pointer; }
   #grain, #vig { position: fixed; inset: 0; pointer-events: none; }
-  #grain { opacity: .22; mix-blend-mode: overlay;
+  #grain { opacity: .37; mix-blend-mode: overlay;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.2 -.1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
   #vig { background: radial-gradient(ellipse at 50% 46%, rgba(4,6,14,0) 55%, rgba(4,6,14,.35) 100%); }
 
-  #sky { background:linear-gradient(#132440,#325379 55%,#80b5b3 85%,#23637a); }
-  :root { --gold:#ffe1a5; --paper:#fff3cd; --safe:max(env(safe-area-inset-left),env(safe-area-inset-right)); }
-  button { color:inherit; font:inherit; cursor:pointer; border:1px solid #ebc58399; background:#102936ec; min-height:46px; min-width:46px; border-radius:32px; display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:0 16px; box-shadow:inset 0 0 0 3px #102936, inset 0 0 0 4px #ffebbd26,0 4px 8px #020c1944; transition:background .2s,transform .18s }
+  #sky { background:linear-gradient(#101731,#27546b 43%,#83bdb4 65%,#286379 67%,#102938); }
+  :root { --gold:#ffdfa3; --paper:#fff3cd; --safe:max(env(safe-area-inset-left),env(safe-area-inset-right)); }
+  button { color:inherit; font:inherit; cursor:pointer; border:1px solid #ebc58399; background:#0c2233fa; min-height:46px; min-width:46px; border-radius:32px; display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:0 16px; box-shadow:inset 0 0 0 3px #102936, inset 0 0 0 4px #ffebbd26,0 4px 8px #020c1944; transition:background .2s,transform .18s }
   button:active {transform:scale(.94)}
   button:focus-visible {outline:2px solid ivory; outline-offset:2px}
   @media(hover:hover){ button:enabled:hover {background:#285052} }
-  button:disabled {opacity:.58; cursor:default}
+  button:disabled {color:#b0b6b0;border-color:#b8b0896b; cursor:default}
   button svg {width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linejoin:round; stroke-linecap:round}
   nav {position:fixed; top:calc(env(safe-area-inset-top) + 8px); left:calc(var(--safe) + 10px); right:calc(var(--safe) + 10px); display:flex; justify-content:space-between; pointer-events:none; z-index:4}
   nav button {padding:0; pointer-events:auto; background:#0e2337b0}
   #snd.off .waves,#snd:not(.off) .cross {display:none}
   h1,#stats,#actions,#note {position:fixed; margin:0; display:flex; align-items:center; justify-content:center; pointer-events:none; text-shadow:0 2px 6px #07151e; left:50%; transform:translate(-50%,-50%); }
-  h1 {width:var(--title);color:var(--gold);top:var(--ty);filter:drop-shadow(0 2px 0 #773a28) drop-shadow(0 1px 12px #ffdc904d)}
+  h1 {width:var(--title);color:var(--gold);top:var(--ty);filter:drop-shadow(0 2px 0 #402d27) drop-shadow(0 1px 12px #ffdc9026)}
   h1 svg {display:block;width:100%;overflow:visible}
   h1 span {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
   #stats {top:calc(var(--sy) - 33px);gap:18px;text-align:center;font:700 var(--points)/1 'Times New Roman',serif}
   #stats small {display:block; text-transform:uppercase; font:600 10px/1.8 system-ui,sans-serif; letter-spacing:.19em; color:var(--gold)}
   #stats>div {width:var(--statWidth)}
   #stats::before {content:'';position:absolute;width:6px;height:6px;background:var(--gold);transform:rotate(45deg);top:52%}
-  #stats::after {content:'';position:absolute;inset:-8% -35%;z-index:-1;background:radial-gradient(ellipse,#051b2ae0,transparent 72%)}
+  #stats::after {content:'';position:absolute;inset:-40% -15%;z-index:-1;background:radial-gradient(ellipse,#071629a6,transparent 70%)}
   #score {display:inline-block}
-  #actions {top:var(--ay); gap:clamp(7px,2vw,15px); font:600 clamp(15px,4vw,18px) Georgia,serif; white-space:nowrap}
+  #actions {top:var(--ay); gap:clamp(7px,2vw,15px); font:normal clamp(16px,4vw,18px) Georgia,serif; white-space:nowrap}
   #actions button {pointer-events:auto}
-  #wish,.primary,#wish:hover {background:#f1cf8c; color:#173240; box-shadow:inset 0 0 0 3px #f1cf8c,inset 0 0 0 4px #83533170,0 3px 8px #07121a69}
+  #wish,.primary,#wish:hover {background:#edcf95; color:#173240; box-shadow:inset 0 0 0 3px #edcf95,inset 0 0 0 4px #83533170,0 3px 8px #07121a69}
   #wish.none {background:#273b46;color:#dfdacc;box-shadow:none}
   #wish svg {fill:currentColor;stroke:none}
   #again {padding:0}
@@ -62,15 +62,16 @@
   .wide h1,.wide #stats {left:var(--lx)}
   .wide #stats {top:var(--statsY)}
   .wide #actions,.wide #note {left:calc(100% - var(--lx))}
-  .wide #actions {flex-direction:column; gap:clamp(6px,1.6vh,16px);font-size:clamp(15px,1.45vw,20px)}
+  .wide #actions {flex-direction:column; gap:clamp(6px,1.15vh,13px);font-size:clamp(15px,1.45vw,20px)}
   .wide #actions button {width:clamp(116px,12vw,165px);padding:0;min-height:clamp(44px,6vh,58px)}
+  @media(max-height:460px){.wide #stats small{line-height:1.25}}
   .wide #again:after {content:'New game'}
   @media(max-width:560px) {
     .wide #actions button {width:106px;font-size:14px;gap:4px}
     .wide #actions button svg {width:17px}
     .wide #stats small {font-size:9px}
   }
-  .wide #note {width:calc(var(--lw) - 16px);font-size:clamp(14px,1.5vw,21px);text-wrap:balance}
+  .wide #note {width:calc(var(--lw) - 14px);font-size:clamp(14px,1.35vw,20px);text-wrap:balance}
   .wide #note::before {content:'';position:absolute;inset:-24px -6px;z-index:-1;background:radial-gradient(ellipse,#092034ce,transparent 72%)}
   @media(max-width:360px){#actions button:not(#again){padding:0 10px}}
   @media(max-height:370px){.wide #actions button{min-height:44px}.wide #actions{gap:5px}}
@@ -140,7 +141,7 @@
 
 <div id="upd">A newer version is out. Tap to load it.</div>
 
-<script type="module" src="src/main.js?v=6930a590"></script>
+<script type="module" src="src/main.js?v=5d8bfe8c"></script>
 <script>
 // Loads the new game after a deployment. tools/stamp.mjs writes the same hash
 // into the module URL above and into version.json. The page asks for

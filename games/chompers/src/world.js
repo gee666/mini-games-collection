@@ -25,30 +25,28 @@ const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 *
 export function createWorld(hooks = {}) {
   const fire = (name, ...a) => hooks[name] && hooks[name](...a);
   const w = {
-    cam: 0, speed: 68, time: 0, dist: 0, teeth: 0, gold: 0,
+    cam: 0, speed: 74, time: 0, dist: 0, teeth: 0, gold: 0,
     pools: [], plats: [], obs: [], loot: [], fx: [], decor: [],
     croc: null, genX: 0, count: 0, firstPool: true, shadesAt: 30, over: false, known: false, lastPat: '',
   };
 
-  // Returning players get a different opening and more patterns.
+  // known: the player has been here before. Then the run does not open with the
+  // same quiet pool and two jars, and the slow first stretch of jars is left out.
   function reset(known = false) {
     w.known = known; w.lastPat = '';
-    w.cam = 0; w.speed = 68; w.time = 0; w.dist = 0; w.teeth = 0; w.gold = 0; w.glow = 0; w.over = false;
+    w.cam = 0; w.speed = 74; w.time = 0; w.dist = 0; w.teeth = 0; w.gold = 0; w.over = false;
     w.pools = []; w.plats = []; w.obs = []; w.loot = []; w.fx = []; w.decor = [];
-    w.genX = 220; w.count = 0; w.firstPool = true; w.shadesAt = rnd(16, 22);
-    // A first free save. The trail also demonstrates what the plover collects.
-    row(77, -6, 3, 13);
-    w.loot.push({ kind: 'shades', x: 116, y: -7, t: 0, got: -1 });
+    w.genX = 220; w.count = 0; w.firstPool = true; w.shadesAt = rnd(28, 40);
     if (known && Math.random() < 0.65) {
       // dry land first, and the first thing on it a different distance away each time
-      w.firstPool = false; w.genX = Math.round(rnd(204, 246));
+      w.firstPool = false; w.genX = Math.round(rnd(170, 250));
     } else {
       // a quiet pool right ahead, to start the run with a swim
       const x0 = known ? Math.round(rnd(120, 170)) : 130, p = pool(x0, known ? Math.round(rnd(130, 180)) : 150);
-      arc((p.x0 + p.x1) / 2, BED - 14, 5, 26, -9);
+      arc((p.x0 + p.x1) / 2, BED - 11, 5, 22, -5);
       w.firstPool = false; w.genX = p.x1 + (known ? Math.round(rnd(110, 170)) : 150);
     }
-    w.croc = { y: 0, vy: 0, mode: 'ground', plat: null, holdT: 0, dropT: 0, chompT: 0, duck: false, shades: false, hurtT: 0, deadT: 0, coyote: 0, jumpBuf: 0, flight: 0, step: 0, under: false, wasUnder: false, cx: 0 };
+    w.croc = { y: 0, vy: 0, mode: 'ground', plat: null, holdT: 0, dropT: 0, chompT: 0, duck: false, shades: false, hurtT: 0, deadT: 0, coyote: 0, jumpBuf: 0, step: 0, under: false, wasUnder: false, cx: 0 };
   }
 
   // ------------------------------------------------------------- terrain queries
@@ -62,7 +60,7 @@ export function createWorld(hooks = {}) {
   // ------------------------------------------------------------- building
   const tooth = (x, y, gold) => w.loot.push({ kind: gold ? 'gold' : 'teeth', x, y, t: Math.random() * 6, got: -1 });
   const arc = (x, base, n = 3, span = 22, lift = 10) => {
-    const gold = lift < 0 || Math.random() < 0.22;
+    const gold = Math.random() < 0.09;
     for (let i = 0; i < n; i++) {
       const k = n === 1 ? 0.5 : i / (n - 1);
       tooth(x + (k - 0.5) * span * (n - 1) / 2, base - Math.sin(k * Math.PI) * lift, gold && i === (n >> 1));
@@ -80,12 +78,14 @@ export function createWorld(hooks = {}) {
     jar(x) {
       const n = tier() === 0 ? 1 : tier() === 1 ? pick([1, 1, 2]) : pick([1, 2, 2, 3]);
       ob({ kind: 'jar', x, n, w: 7, h: 9 * n - (n - 1) });
-      arc(x + 3, -9 * n - 17, 3, 24, 9);
+      if (Math.random() < 0.6) arc(x + 3, -9 * n - 14, 3, 16, 8);
       return x + 7;
     },
     jars(x) {
-      const near = Math.random() < 0.45, gap = near ? rnd(14, 18) : w.speed * rnd(1.22, 1.43);
-      ob({ kind: 'jar', x, n: 1, w: 7, h: 9 }); ob({ kind: 'jar', x: x + gap, n: 1, w: 7, h: 9 });
+      const near = Math.random() < 0.45, gap = near ? rnd(14, 20) : w.speed * rnd(0.95, 1.15);
+      ob({ kind: 'jar', x, n: 1, w: 7, h: 9 });
+      const n = near ? 1 : pick([1, 2]);
+      ob({ kind: 'jar', x: x + gap, n, w: 7, h: 8 * n + 1 });
       if (!near) row(x + gap / 2 - 6, -3, 2);
       return x + gap + 7;
     },
@@ -118,25 +118,14 @@ export function createWorld(hooks = {}) {
       return cx + 9;
     },
     ledges(x) {
-      const v = w.speed, lw = Math.round(v * 0.55), gap = Math.round(v * 0.10), hi = tier() >= 2;
+      const v = w.speed, lw = Math.round(v * 0.55), gap = Math.round(v * 0.28), hi = tier() >= 1;
       plat(x, lw, -20);
       const p2 = plat(x + lw + gap, lw, hi ? -38 : -20);
       const p3 = plat(x + (lw + gap) * 2, lw, -20);
-      const t0 = x + Math.round(v * 0.2), t1 = p3.x + lw - Math.round(v * 0.22);
-      row(x + 7, -26, 2, 13);
-      row(p3.x + 7, -26, 2, 13);
+      const t0 = x + Math.round(v * 0.2), t1 = p3.x + lw - Math.round(v * 0.18);
       ob({ kind: 'thorns', x: t0, w: Math.round((t1 - t0) / 8) * 8, h: 3 });
       row(p2.x + 6, p2.top - 6, Math.max(2, Math.floor((lw - 8) / 12)));
       return p3.x + lw;
-    },
-    // Choose the gold on the upper shelf, or a chain of easy catches below.
-    cascade(x) {
-      const width = Math.round(w.speed * .72);
-      plat(x, width, -25);
-      row(x + 4, -6, Math.floor(width / 13), 13);
-      arc(x + width * .5, -39, 3, 28, 7);
-      tooth(x + width - 5, -32, true);
-      return x + width;
     },
     bonus(x) {
       const lw = Math.round(w.speed * 0.6);
@@ -150,7 +139,7 @@ export function createWorld(hooks = {}) {
   const POOL = {
     calm(x) {
       const len = Math.round(w.speed * 2.2), p = pool(x, len);
-      arc(p.x0 + len * 0.5, BED - 10, 5, 22, -12);
+      arc(p.x0 + len * 0.5, BED - 11, 5, 22, -5);
       return p.x1;
     },
     logs(x) {
@@ -179,7 +168,7 @@ export function createWorld(hooks = {}) {
       const len = Math.round(w.speed * 2.6), p = pool(x, len);
       const deep = Math.random() < 0.5;
       ob({ kind: 'catfish', x: p.x0 + len * 0.75, y: deep ? 30 : 16, w: 11, h: 5, vx: 24, sway: deep ? 3 : 2 });
-      if (!deep && tier() >= 2) ob({ kind: 'log', x: p.x0 + len * 0.35, w: 20, h: 3 });
+      if (tier() >= 2) ob({ kind: 'log', x: p.x0 + len * 0.35, w: 20, h: 3 });
       row(p.x0 + len * 0.3, deep ? 14 : 30, 3, 12);
       return p.x1;
     },
@@ -217,9 +206,9 @@ export function createWorld(hooks = {}) {
     let x = w.genX + gap;
     const land = {
       0: ['jar', 'jar', 'jars', 'bonus'],
-      1: ['jar', 'jars', 'cobra', 'scarab', 'ibisLow', 'ledges', 'bonus', 'cascade'],
-      2: ['jar', 'jars', 'cobra', 'scarab', 'ibisLow', 'ibisHigh', 'ledges', 'column', 'cascade'],
-      3: ['cascade', 'jars', 'cobra', 'scarab', 'ibisLow', 'ibisHigh', 'ledges', 'column'],
+      1: ['jar', 'jars', 'cobra', 'scarab', 'ibisLow', 'ledges', 'bonus'],
+      2: ['jar', 'jars', 'cobra', 'scarab', 'ibisLow', 'ibisHigh', 'ledges', 'column'],
+      3: ['jars', 'cobra', 'scarab', 'ibisLow', 'ibisHigh', 'ledges', 'column'],
     }[t];
     const water = {
       0: ['logs'],
@@ -237,12 +226,10 @@ export function createWorld(hooks = {}) {
       end = (w.firstPool ? POOL.calm : POOL[other(water)])(x);
       w.firstPool = false; end += 30;
     } else {
-      const pattern = w.count === 0 ? 'jar' : other(land);
-      w.lastPat = pattern;
-      end = LAND[pattern](x);
+      end = LAND[w.count < 2 && !w.known ? 'jar' : other(land)](x);
     }
     // now and then a pair of shades, up where a jump finds them
-    if (w.time > w.shadesAt && !w.croc.shades) { w.loot.push({ kind: 'shades', x: end + w.speed * 0.5, y: -26, t: 0, got: -1 }); w.shadesAt = w.time + rnd(18, 26); }
+    if (w.time > w.shadesAt && !w.croc.shades) { w.loot.push({ kind: 'shades', x: end + w.speed * 0.5, y: -26, t: 0, got: -1 }); w.shadesAt = w.time + rnd(40, 60); }
     w.genX = end; w.count++;
   }
 
@@ -252,14 +239,14 @@ export function createWorld(hooks = {}) {
   function crocBox() {
     const c = w.croc, x = w.cam + c.cx;
     const top = c.duck ? 3 : 6;
-    return { x: x + 8, y: c.y - top, w: CROC_W - 12, h: top };
+    return { x: x + 3, y: c.y - top, w: CROC_W - 4, h: top };
   }
 
   function stepCroc(dt) {
     const c = w.croc, x = w.cam + c.cx, mid = x + 16;
     c.dropT -= dt; c.chompT -= dt; c.hurtT -= dt; c.coyote -= dt; c.jumpBuf -= dt;
     // a press a moment too early still counts, and so does one just after walking off an edge
-    if (input.jump) c.jumpBuf = 0.18;
+    if (input.jump) c.jumpBuf = 0.13;
     const over = poolAt(mid);
     const prev = c.y;
     c.duck = false;
@@ -284,7 +271,12 @@ export function createWorld(hooks = {}) {
       if (input.down && c.vy > -80) g *= 2.2; // a quick drop
       c.vy = Math.min(c.vy + g * dt, 420);
       c.y += c.vy * dt;
-      // One-way ledges let a late jump land safely from below.
+      // a stone ledge stops a head coming up from below
+      if (c.vy < 0) for (const p of w.plats) {
+        if (p.kind !== 'stone' || x + 24 < p.x || x + 6 > p.x + p.w) continue;
+        const head = c.y - 7, under = p.top + 5;
+        if (prev - 7 >= under && head < under) { c.y = under + 7; c.vy = 40; fire('bonk'); }
+      }
       if (c.vy >= 0) {
         for (const p of w.plats) {
           if (c.dropT > 0 || mid + 9 < p.x || mid - 9 > p.x + p.w) continue;
@@ -300,7 +292,7 @@ export function createWorld(hooks = {}) {
       const bed = bedAt(mid);
       if (bed === null) {
         // up the bank and out
-        c.mode = 'air'; c.vy = -95; c.coyote = 0.2; fire('climb');
+        c.mode = 'air'; c.vy = -120; fire('climb');
       } else {
         const target = input.down ? bed : Math.min(FLOAT, bed);
         c.vy += ((target - c.y) * 32 - c.vy * 7.5) * dt;
@@ -317,8 +309,6 @@ export function createWorld(hooks = {}) {
         c.step += dt * (2 + Math.abs(c.vy) / 30);
       }
     }
-    const flying = c.mode === 'water' || c.duck;
-    c.flight += ((flying ? 1 : 0) - c.flight) * Math.min(1, dt * 14);
     c.under = c.mode === 'water' && c.y > FLOAT + 6;
     if (c.under !== c.wasUnder) { fire(c.under ? 'dive' : 'surface'); c.wasUnder = c.under; }
   }
@@ -353,25 +343,15 @@ export function createWorld(hooks = {}) {
           o.home = Math.min(o.x, river.x1 - BANK - 23);
         }
         o.x = o.home + Math.sin(o.t * 1.8) * 12;
+        o.yy = o.y + Math.sin(o.t * 2) * o.sway;
       } else if (o.x - w.cam - w.croc.cx < 128) o.x -= o.vx * dt;
       if (o.kind === 'cobra') { const k = (Math.sin(o.t * 2.2 + o.ph) + 1) / 2; o.rise = Math.min(1, Math.max(0, k * 1.6 - 0.3)); }
       if (o.kind === 'log') o.bob = Math.round(Math.sin(o.t * 2.4) * 0.6);
       if (o.kind === 'boat') o.hook = Math.round(18 + Math.sin(o.t * 1.3 + o.ph) * 8);
       if (o.kind === 'hippo') { const k = (Math.sin(o.t * 1.1 + o.ph) + 1) / 2; o.yawn = Math.max(0, k * 1.5 - 0.5); }
-      if (o.kind === 'catfish') o.yy = o.y + Math.round(Math.sin(o.t * 2) * o.sway);
     }
     for (const p of w.plats) if (p.kind === 'raft') { p.ph += dt * 2.2; p.top = p.base + Math.round(Math.sin(p.ph) * 0.6); }
-    // Golden smiles draw other teeth in along curved paths for five seconds.
-    w.glow = Math.max(0, w.glow - dt);
-    for (const l of w.loot) {
-      l.t += dt;
-      if (!w.glow || w.over || l.kind !== 'teeth' || l.got >= 0) continue;
-      const dx = w.cam + w.croc.cx + 24 - l.x, dy = w.croc.y - 5 - l.y;
-      if (Math.hypot(dx, dy) < 52) {
-        l.x += dx * Math.min(1, dt * 6);
-        l.y += dy * Math.min(1, dt * 10);
-      }
-    }
+    for (const l of w.loot) l.t += dt;
   }
 
   const overlap = (a, b) => a.x < b[0] + b[2] && a.x + a.w > b[0] && a.y < b[1] + b[3] && a.y + a.h > b[1];
@@ -379,21 +359,14 @@ export function createWorld(hooks = {}) {
   function collide() {
     const c = w.croc, cb = crocBox();
     // treasure: a little more generous than the bites
-    const grab = { x: cb.x - 2, y: cb.y - 7, w: cb.w + 10, h: cb.h + 13 };
+    const grab = { x: cb.x - 2, y: cb.y - 3, w: cb.w + 6, h: cb.h + 5 };
     for (const l of w.loot) {
       if (l.got >= 0) continue;
       const lw = l.kind === 'shades' ? 10 : 8, lh = l.kind === 'shades' ? 3 : 7;
       if (overlap(grab, [l.x - lw / 2, l.y - lh / 2, lw, lh])) {
         l.got = 0; c.chompT = 0.22;
         if (l.kind === 'shades') { c.shades = true; fire('shades'); }
-        else {
-          const n = l.kind === 'gold' ? 5 : 1;
-          if (n === 5) { w.gold++; w.glow = 5; }
-          const reward = !c.shades && (w.teeth % 12) + n >= 12;
-          w.teeth += n;
-          if (reward) { c.shades = true; fire('shades'); }
-          fire('teeth', l.kind, l.x, l.y);
-        }
+        else { const n = l.kind === 'gold' ? 5 : 1; w.teeth += n; fire('teeth', l.kind, l.x, l.y); }
       }
     }
     if (c.hurtT > 0) return;
@@ -401,7 +374,7 @@ export function createWorld(hooks = {}) {
       if (o.x > cb.x + cb.w + 40 || o.x + (o.w || 20) < cb.x - 10) continue;
       const hit = boxes(o).some((b) => overlap(cb, b));
       if (!hit) continue;
-      if (c.shades) { c.shades = false; c.hurtT = 2; fire('shadesLost', w.cam + c.cx + 22, c.y - 8); return; }
+      if (c.shades) { c.shades = false; c.hurtT = 1.4; fire('shadesLost', w.cam + c.cx + 22, c.y - 8); return; }
       w.over = true; c.mode = 'dead'; c.deadT = 0; c.vy = -170; fire('hit', o.kind);
       return;
     }
@@ -411,7 +384,7 @@ export function createWorld(hooks = {}) {
   function step(dt) {
     const c = w.croc;
     if (w.over) {
-      c.deadT += dt; c.flight = Math.min(1, c.flight + dt * 4);
+      c.deadT += dt;
       c.vy += G * 0.6 * dt; c.y += c.vy * dt;
       const bed = bedAt(w.cam + c.cx + 16);
       const floor = bed !== null && bed > 2 ? SURF + 2 : 0;
@@ -420,10 +393,10 @@ export function createWorld(hooks = {}) {
       return;
     }
     w.time += dt;
-    w.speed = 68 + Math.min(49, w.time * 0.78);
+    w.speed = 74 + Math.min(78, w.time * 1.05);
     const dx = w.speed * dt;
     w.cam += dx; w.dist += dx;
-    while (w.genX < w.cam + 600) nextPattern();
+    while (w.genX < w.cam + 900) nextPattern();
     stepCroc(dt);
     stepThings(dt);
     collide();

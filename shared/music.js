@@ -1,84 +1,76 @@
-// Background music from recorded tracks, made in Suno, one folder per game
-// (games/<name>/music/a.mp3, b.mp3).
-//
-//   import { RECORDED, musicLoop } from '../../../shared/music.js';
-//   if (RECORDED) musicLoop(ac, bg, ['../music/a.mp3', '../music/b.mp3'].map((u) => new URL(u, import.meta.url))).start();
-//   else ...the game's own music made in code...
-//
-// RECORDED switches every game back to its music made in code. That code is
-// still in each game's audio.js.
-//
-// The tracks play one after another, starting with a random one, and each
-// fades into the next over a few seconds. They stream through two <audio>
-// elements fed into the game's background gain, so the sound panel's music
-// level works as before and a phone never holds a whole decoded track in
-// memory. start() must be called from a tap or a key press: phones only let a
-// page start an <audio> element from one, and both elements are started there.
+// For the three games with an open soundscape. A low voice walks the scale;
+// the upper voice answers the last four moves, in the same key as the FX.
+// One clock per game, not per action. Fast cascades change the phrase rather
+// than queuing a pile of notes that would drown out the next move.
+export function counterpoint(ac, output, { root, scale, pulse, pattern, partial, enabled }) {
+  const motif = [0, 2, 4, 3];
+  let next = ac.currentTime + .08, step = 0, energy = 0, cursor = 0;
+  let last = -1, cadence = 0;
 
-// Mobile browsers may claim exclusive media playback even for a silent
-// <audio> element. Use the games' own Web Audio scores on touch devices.
-export const RECORDED = !navigator.maxTouchPoints && !matchMedia('(any-pointer: coarse)').matches;
-
-export function musicLoop(ac, dest, urls, { fade = 6, gain = 1 } = {}) {
-  const list = urls.map(String);
-  let at = (Math.random() * list.length) | 0, started = false, cur = null, timer = 0;
-  const players = [0, 1].map(() => {
-    const el = new Audio();
-    el.preload = 'auto'; el.crossOrigin = 'anonymous'; el.playsInline = true;
-    const g = ac.createGain(); g.gain.value = 0;
-    ac.createMediaElementSource(el).connect(g); g.connect(dest);
-    return { el, g, fading: false };
-  });
-
-  function begin(p, fadeIn) {
-    p.el.src = list[at]; at = (at + 1) % list.length;
-    p.fading = false;
-    const t = ac.currentTime;
-    p.g.gain.cancelScheduledValues(t); p.g.gain.setValueAtTime(0, t); p.g.gain.linearRampToValueAtTime(gain, t + fadeIn);
-    const go = p.el.play();
-    if (go && go.catch) go.catch(() => {});
-    cur = p;
-  }
-
-  // near the end of a track, the other player starts the next one
-  function tick() {
-    if (!cur || document.hidden) return;
-    const el = cur.el, left = el.duration - el.currentTime;
-    if (!cur.fading && el.duration && left < fade) {
-      const old = cur, t = ac.currentTime;
-      old.fading = true;
-      old.g.gain.cancelScheduledValues(t); old.g.gain.setValueAtTime(old.g.gain.value, t); old.g.gain.linearRampToValueAtTime(0, t + Math.max(0.5, left));
-      setTimeout(() => { if (old !== cur) old.el.pause(); }, Math.max(0.5, left) * 1000 + 200);
-      begin(players[players[0] === old ? 1 : 0], fade);
+  function voice(degree, time, peak, duration, attack) {
+    const f = root() * 2 ** (Math.floor(degree / 5) + scale[(degree % 5 + 5) % 5] / 12);
+    const envelope = ac.createGain();
+    envelope.gain.setValueAtTime(0, time);
+    envelope.gain.linearRampToValueAtTime(peak, time + attack);
+    envelope.gain.exponentialRampToValueAtTime(.0001, time + duration);
+    envelope.connect(output);
+    for (const [ratio, amount] of [[1, 1], [partial, .16]]) {
+      const osc = ac.createOscillator(), gain = ac.createGain();
+      osc.frequency.value = f * ratio;
+      gain.gain.value = amount;
+      osc.connect(gain).connect(envelope);
+      osc.start(time); osc.stop(time + duration + .02);
     }
   }
 
-  // a hidden page keeps quiet; the track carries on where it was
-  document.addEventListener('visibilitychange', () => {
-    if (!started || !cur) return;
-    if (document.hidden) players.forEach((p) => p.el.pause());
-    else { const go = cur.el.play(); if (go && go.catch) go.catch(() => {}); }
-  });
-
-  return {
-    start() {
-      if (started) {
-        // a later tap: wakes a track that the browser held back
-        if (cur && cur.el.paused && !document.hidden) { const go = cur.el.play(); if (go && go.catch) go.catch(() => {}); }
-        return;
+  function schedule() {
+    const now = ac.currentTime;
+    if (!enabled() || document.hidden || ac.state !== 'running') {
+      next = now + .08;
+      return;
+    }
+    if (next < now) next = now + .03;
+    while (next < now + .18) {
+      const i = step % pattern.length;
+      const bar = Math.floor(step / pattern.length);
+      const bass = [0, -2, -1, 0][bar % 4];
+      if (i === 0) voice(bass, next, .051, pulse * 7, .12);
+      const degree = pattern[i];
+      if (degree != null) voice(degree + (bar % 2 ? 1 : 0), next, .036, pulse * 4, .025);
+      if (cadence) {
+        voice([5, 7, 9, 10][4 - cadence], next, .039, pulse * 5, .07);
+        cadence--;
+      } else if (energy > .09 && (i % 2 || energy > .7)) {
+        voice(5 + motif[(cursor + step) % 4], next, .018 + .024 * energy, pulse * 3, .04);
+      } else if (i === pattern.length - 1 && bar % 2) {
+        voice(5 + motif[(cursor + 3) % 4], next, .025, pulse * 5, .11);
       }
-      started = true;
-      const spare = players[1].el;
-      // unlock the spare player inside this tap, so it may start later on its own
-      spare.src = list[(at + 1) % list.length];
-      const u = spare.play();
-      if (u && u.then) u.then(() => { if (cur !== players[1]) spare.pause(); }).catch(() => {});
-      begin(players[0], 2.5);
-      timer = setInterval(tick, 250);
+      step++;
+      next += pulse * (1 - .12 * energy);
+      energy *= .87;
+    }
+  }
+  setInterval(schedule, 90);
+  return {
+    answer(degree, strength = .3) {
+      if (!enabled()) return;
+      if (ac.currentTime - last >= .08) {
+        motif[cursor] = degree % 5;
+        cursor = (cursor + 1) % 4;
+        last = ac.currentTime;
+      }
+      energy = Math.min(1, energy + strength);
     },
-    stop() {
-      started = false; clearInterval(timer); cur = null;
-      players.forEach((p) => { p.el.pause(); p.g.gain.value = 0; });
-    },
+    resolve() { if (enabled()) cadence = 4; },
+    rest() { energy = 0; cadence = 0; },
   };
+}
+
+// Never start a new context when returning to the page. Only wake a mixer
+// that was already playing and hasn't been silenced in the meantime.
+export function quietWhenHidden(ac, enabled) {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) ac.suspend();
+    else if (enabled()) ac.resume().catch(() => {});
+  });
 }

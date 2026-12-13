@@ -1,6 +1,7 @@
-import { GAMES, record } from './games.js?v=b91137ff';
-import { animate } from './art.js?v=b91137ff';
-import { gameStorage } from '../shared/storage.js?v=b91137ff';
+import { GAMES, record } from './games.js?v=ed963e35';
+import { artFor } from './art.js?v=ed963e35';
+import { night } from './night.js?v=ed963e35';
+import { gameStorage } from '../shared/storage.js?v=ed963e35';
 
 const $ = id => document.getElementById(id);
 const site = gameStorage('collection');
@@ -21,11 +22,10 @@ const cards = GAMES.map(game => {
   item.innerHTML = `
     <a href="games/${id}/">
       <span class="paint">
-        <img alt="" src="assets/${id}.webp" width="555" height="344">
-        <canvas width="500" height="300" aria-hidden="true"></canvas>
+        <canvas aria-hidden="true"></canvas>
         <span class="best"></span>
       </span>
-      <span class="caption">${name}<span class="play"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#triangle"/></svg></span></span>
+      <span class="caption">${name}</span>
     </a>
     <button class="favorite" aria-label="Favorite ${name}"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#heart"/></svg></button>`;
   const link = item.querySelector('a');
@@ -69,7 +69,53 @@ for (const button of filters) button.onclick = () => {
   show();
 };
 refresh();
-animate(cards);
+
+// Draw immediately, independent of font loading. Only visible games keep
+// animating. A resize or filter change repaints even in reduced-motion mode.
+const sky = night($('stars'));
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const visible = new Set();
+let last = 0, clock = 1.25, frame;
+function draw(card) {
+  const {canvas, ctx} = card;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  const d = Math.min(2, devicePixelRatio || 1);
+  if (canvas.width !== Math.round(w*d) || canvas.height !== Math.round(h*d)) {
+    canvas.width = Math.round(w*d); canvas.height = Math.round(h*d);
+  }
+  ctx.setTransform(d,0,0,d,0,0);
+  card.paint(ctx,w,h,clock);
+}
+function tick(now) {
+  if (now-last >= 1000/30) {
+    clock += Math.min(.08,(now-last)/1000); last = now;
+    sky.draw(clock);
+    visible.forEach(draw);
+  }
+  if (!motion.matches) frame = requestAnimationFrame(tick);
+}
+function restart() {
+  cancelAnimationFrame(frame);
+  sky.size(); sky.draw(clock);
+  if (!motion.matches) frame = requestAnimationFrame(tick);
+}
+const resize = new ResizeObserver(entries => entries.forEach(({target}) => draw(cards.find(c => c.canvas === target))));
+const observer = new IntersectionObserver(entries => {
+  for (const {target,isIntersecting} of entries) {
+    const card = cards.find(c => c.canvas === target);
+    if (isIntersecting) { visible.add(card); draw(card); }
+    else visible.delete(card);
+  }
+});
+for (const card of cards) {
+  card.ctx = card.canvas.getContext('2d');
+  card.paint = artFor(card);
+  resize.observe(card.canvas); observer.observe(card.canvas);
+}
+restart();
+addEventListener('resize',restart);
+motion.addEventListener('change',restart);
 if (returning) {
   history.replaceState({filter}, '');
   scrollTo(0, returning.y);

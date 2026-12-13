@@ -5,10 +5,7 @@
 // The two go through separate gains: `bg` for the drone and the sea, `fx` for
 // everything the game plays. setLevels() sets both; see shared/sound-panel.js.
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=6930a590';
-// the recorded tracks; with RECORDED off, the music made below plays instead
-const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
-const MUSIC_GAIN = 0.55;
+import { counterpoint } from '../../../shared/music.js?v=5d8bfe8c';
 
 const SCALE = [0, 2, 4, 7, 9]; // D major pentatonic
 const ROOT = 146.83;           // D3
@@ -43,10 +40,11 @@ export class Sound {
   }
 
   startMusic() {
-    if (RECORDED) {
-      this.track ||= musicLoop(this.ctx, this.bg, MUSIC, { gain: MUSIC_GAIN });
-      this.track.start();
-    } else if (!this.sea) {
+    this.score ??= counterpoint(this.ctx, this.bg, {
+      root: () => ROOT, scale: SCALE, pulse: .48, partial: 2.002,
+      pattern: [null, 3, 5, null, 4, null, 2, 3], enabled: () => this.music,
+    });
+    if (!this.sea) {
       this.ambience();
       this.sea = true;
     }
@@ -54,7 +52,7 @@ export class Sound {
 
   // music: the drone and the sea. level: the game's own sounds. 0 is silent, 1 is normal.
   setLevels(music, level) {
-    if (!music && this.music) this.track?.stop();
+    if (!music) this.score?.rest();
     this.music = music; this.level = level;
     if (!this.ctx) return;
     if (!music && !level) {
@@ -115,11 +113,11 @@ export class Sound {
     n.connect(f); f.connect(g); g.connect(this.bus); n.start(t, Math.random()); n.stop(t + 0.25);
   }
 
-  merge(rank, i = 0) { this.pluck(rank + 1, 0.15, i * 0.07); if (rank >= 5) this.pluck(rank + 4, 0.06, i * 0.07 + 0.05); }
-  doubled(rank) { for (let i = 0; i < 4; i++) this.pluck(rank + 2 + i * 2, 0.1, 0.06 + i * 0.07); }
-  wish() { for (let i = 0; i < 6; i++) this.pluck(8 + i * 2, 0.08, i * 0.09, 1.4); }
+  merge(rank, i = 0) { this.score?.answer(rank + 1, rank * .07); this.pluck(rank + 1, 0.15, i * 0.07); if (rank >= 5) this.pluck(rank + 4, 0.06, i * 0.07 + 0.05); }
+  doubled(rank) { this.score?.answer(rank + 2, .8); for (let i = 0; i < 4; i++) this.pluck(rank + 2 + i * 2, 0.1, 0.06 + i * 0.07); }
+  wish() { this.score?.resolve(); for (let i = 0; i < 6; i++) this.pluck(8 + i * 2, 0.08, i * 0.09, 1.4); }
   gotWish() { this.pluck(12, 0.1); this.pluck(15, 0.1, 0.1); this.pluck(17, 0.1, 0.2, 1.5); }
   thud() { this.pluck(-5, 0.12, 0, 0.5); }
-  over() { [7, 5, 3, 0, -3].forEach((s, i) => this.pluck(s, 0.12, i * 0.28, 1.6)); }
-  win() { [0, 2, 4, 5, 7, 9, 10, 12, 14, 15].forEach((s, i) => this.pluck(s, 0.13, i * 0.16, 2)); [0, 4, 7].forEach((s) => this.pluck(s - 5, 0.1, 1.8, 3)); }
+  over() { this.score?.rest(); [7, 5, 3, 0, -3].forEach((s, i) => this.pluck(s, 0.12, i * 0.28, 1.6)); }
+  win() { this.score?.resolve(); [0, 2, 4, 5, 7, 9, 10, 12, 14, 15].forEach((s, i) => this.pluck(s, 0.13, i * 0.16, 2)); [0, 4, 7].forEach((s) => this.pluck(s - 5, 0.1, 1.8, 3)); }
 }

@@ -1,5 +1,11 @@
 /* Local Latin subsets. Browsers fetch only the faces used on the page. */
 @font-face {
+  font-family: 'Poiret One';
+  font-weight: 400;
+  src: url(poiret-one-latin-400-normal.woff2) format('woff2');
+  font-display: swap;
+}
+@font-face {
   font-family: Caveat;
   font-weight: 400 700;
   src: url(caveat-latin-wght-normal.woff2) format('woff2');

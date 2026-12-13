@@ -6,15 +6,6 @@
 // a scale while they are picked up in a row, and the hare's jumps and landings.
 //
 // The two go through separate gains, `bg` and `fx`; see shared/sound-panel.js.
-//
-// The other games play two recorded tracks from their music/ folder. This one
-// has none yet, so its music is the one made below. Put a.mp3 and b.mp3 into
-// games/harebell/music/ and set TRACKS to true, and they are played instead.
-
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=edbe8891';
-const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
-const MUSIC_GAIN = 0.55;
-const TRACKS = false;
 
 const BEAT = 0.27;   // one eighth note
 // D, B minor, G, A: bass note, then the notes the harp picks from (semitones above D2)
@@ -28,17 +19,10 @@ export class Sound {
     this.ctx = null; this.music = 0; this.level = 0; this.night = 0; this.running = false;
   }
 
-  startTrack() {
-    if (!this.music || !RECORDED || !TRACKS) return;
-    this.track ??= musicLoop(this.ctx, this.bg, MUSIC, { gain: MUSIC_GAIN });
-    this.track.start();
-  }
-
   start() {
     if ((!this.music && !this.level) || document.hidden) return;
     if (this.ctx) {
       if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') this.ctx.resume();
-      this.startTrack();
       return;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -58,16 +42,12 @@ export class Sound {
       src.connect(d); d.connect(lp); lp.connect(g); g.connect(d); lp.connect(dst);
     }
     this.ambience();
-    if (RECORDED && TRACKS) this.startTrack();
-    else {
-      this.stepAt = c.currentTime + 0.2; this.stepNo = 0;
-      this.timer = setInterval(() => this.schedule(), 90);
-    }
+    this.stepAt = c.currentTime + 0.2; this.stepNo = 0;
+    this.timer = setInterval(() => this.schedule(), 90);
     document.addEventListener('visibilitychange', () => { if (document.hidden) c.suspend(); else this.start(); });
   }
 
   setLevels(music, level) {
-    if (this.music && !music) this.track?.stop();
     this.music = music; this.level = level;
     if (!this.ctx) return;
     if (!music && !level) {
@@ -140,6 +120,11 @@ export class Sound {
     // the harp rocks up and down the chord; some notes are left out
     const shape = [0, 2, 1, 3, 2, 4][s], lilt = s === 1 || s === 4 ? 0.02 : 0;
     if (s !== 0 && Math.random() < (quiet ? 0.5 : this.running ? 0.92 : 0.75)) this.pluck(hz(notes[shape]), t + lilt, s === 3 ? 0.05 : 0.036, 1.5);
+    // A trail of bells draws a second harp above the running figure.
+    if (this.running && this.reply > 0) {
+      if (s % 2) this.pluck(hz(notes[4 - shape] + 12), t + lilt, .031, 1.25);
+      this.reply--;
+    }
     // a whistle phrase every few bars
     if (s === 0 && bar % 8 === 4 && !quiet) {
       let at = t, k = 5 + ((Math.random() * 4) | 0);
@@ -197,7 +182,7 @@ export class Sound {
   }
 
   // the bells climb a run of thirteen steps and then start again from the bottom
-  bell(run) { this.chime(run % 13, 0.085); }
+  bell(run) { this.reply = Math.min(12, 2 + run); this.chime(run % 13, 0.085); }
 
   jump() {
     if (!this.ok()) return;
@@ -244,7 +229,7 @@ export class Sound {
 
   saved() { if (!this.ok()) return; this.burst(this.ctx.currentTime, 'highpass', 3000, 0.5, 0.08, 0.3); [2, 4, 7].forEach((s, i) => this.chime(s + 5, 0.08, i * 0.06)); }
   gift() { [0, 2, 4, 7, 9, 12].forEach((s, i) => this.chime(s + 5, 0.075, i * 0.05, 1.3)); }
-  begin() { [0, 2, 4, 7].forEach((s, i) => this.chime(s, 0.07, i * 0.07)); }
+  begin() { this.reply = 0; [0, 2, 4, 7].forEach((s, i) => this.chime(s, 0.07, i * 0.07)); }
 }
 
 // the k-th note of the pentatonic scale, in semitones

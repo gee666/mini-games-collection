@@ -9,22 +9,16 @@
 const HIJAZ = [0, 1, 4, 5, 7, 8, 10];
 const hz = (deg, base = 146.83) => base * Math.pow(2, (HIJAZ[((deg % 7) + 7) % 7] + 12 * Math.floor(deg / 7)) / 12);
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=60708529';
-// the recorded tracks; with RECORDED off, the music made below plays instead
-const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
-const MUSIC_GAIN = 0.55;
+import { quietWhenHidden } from '../../../shared/music.js?v=d4e317f3';
 
 export function createSound() {
-  let ac = null, out = null, bg = null, noise = null, timer = 0, track = null;
+  let ac = null, out = null, bg = null, noise = null, timer = 0, submerged = false, flourish = 0;
   let suspendedByMute = false;
   let music = 0, level = 0, beat = 0, nextAt = 0, deg = 7, busy = 0.5;
 
   function startMusic() {
     if (!music) return;
-    if (RECORDED) {
-      track ??= musicLoop(ac, bg, MUSIC, { gain: MUSIC_GAIN });
-      track.start();
-    } else if (!timer) {
+    if (!timer) {
       backdrop();
       nextAt = ac.currentTime + 0.3;
       timer = setInterval(schedule, 90);
@@ -45,6 +39,7 @@ export function createSound() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
     ac = new AC();
+    quietWhenHidden(ac, () => music || level);
     out = ac.createGain(); out.gain.value = 0.8 * level;
     bg = ac.createGain(); bg.gain.value = 0.8 * music;
     const comp = ac.createDynamicsCompressor();
@@ -98,19 +93,23 @@ export function createSound() {
   const RHYTHM = [2, 1, 0, 1, 2, 0, 1, 0];
   function schedule() {
     if (!ac || ac.state !== 'running' || !music || document.hidden) { if (ac) nextAt = ac.currentTime + 0.2; return; }
-    const step = 0.21;
+    if (nextAt < ac.currentTime) nextAt = ac.currentTime + .02;
+    const step = submerged ? .255 : .21;
     while (nextAt < ac.currentTime + 0.3) {
       const b = beat % 64, bar = Math.floor(beat / 8) % 8;
       const r = RHYTHM[beat % 8];
       // the drum sits out every fourth pair of bars
-      if (bar < 6 && r) drum(nextAt, r === 2);
+      if (bar < 6 && r && (!submerged || r === 2)) drum(nextAt, r === 2);
       // the tune walks the scale, rests between phrases
       const phrase = (b % 16) < 11;
-      if (phrase && beat % 2 === 0 && Math.random() < busy) {
+      if (flourish) {
+        pluck(hz([7, 9, 11, 14][4 - flourish] - (submerged ? 7 : 0)), nextAt, .05, .6);
+        flourish--;
+      } else if (phrase && beat % 2 === 0 && Math.random() < busy) {
         deg += [-2, -1, -1, 0, 1, 1, 2][(Math.random() * 7) | 0];
         if (deg < 3) deg = 4; if (deg > 13) deg = 11;
-        pluck(hz(deg), nextAt, 0.05, 0.55);
-        if (Math.random() < 0.18) pluck(hz(deg + 1), nextAt + step * 0.5, 0.035, 0.3);
+        pluck(hz(deg - (submerged ? 7 : 0)), nextAt, 0.05, 0.55);
+        if (!submerged && Math.random() < 0.18) pluck(hz(deg + 1), nextAt + step * 0.5, 0.035, 0.3);
       }
       if (b % 16 === 15) busy = 0.35 + Math.random() * 0.45;
       if (b === 0) pluck(hz(0, 73.42), nextAt, 0.06, 1.6);
@@ -138,7 +137,6 @@ export function createSound() {
   return {
     start,
     setLevels(m, l) {
-      if (!m && music) track?.stop();
       music = m; level = l;
       if (!ac) return;
       if (!m && !l) {
@@ -158,22 +156,25 @@ export function createSound() {
     jump(from) { blip(from === 'water' ? 200 : 260, 520, 0.1, 0.06); },
     land(kind) { hiss(0.07, kind === 'raft' ? 700 : 400, 0.12, 'lowpass'); },
     splash(k = 1) { hiss(0.32 * k + 0.05, 1600, 0.16 * k, 'bandpass', 0, 0.6); blip(500, 150, 0.12, 0.03 * k, 'sine'); },
-    dive() { for (let i = 0; i < 4; i++) blip(260 + Math.random() * 200, 700 + Math.random() * 500, 0.05, 0.04, 'sine', i * 0.06 + Math.random() * 0.03); },
-    surface() { blip(380, 900, 0.06, 0.05, 'sine'); },
+    dive() { submerged = true; for (let i = 0; i < 4; i++) blip(260 + Math.random() * 200, 700 + Math.random() * 500, 0.05, 0.04, 'sine', i * 0.06 + Math.random() * 0.03); },
+    surface() { submerged = false; blip(380, 900, 0.06, 0.05, 'sine'); },
     kick() { blip(300, 650, 0.07, 0.04, 'sine'); },
     climb() { hiss(0.08, 900, 0.06); },
     // false teeth: clack-clack, then a little ring
     teeth(gold) {
+      if (gold) flourish = 4; else deg = Math.min(11, deg + 2);
       blip(2100, 1700, 0.018, 0.09, 'square'); blip(1900, 1500, 0.018, 0.09, 'square', 0.07);
       if (gold) [0, 2, 4, 7].forEach((d, i) => blip(hz(d + 14), hz(d + 14) * 1.01, 0.18, 0.05, 'triangle', 0.1 + i * 0.07));
       else blip(hz(11), hz(11) * 1.01, 0.18, 0.045, 'triangle', 0.1);
     },
     shades() { blip(220, 660, 0.25, 0.06, 'sawtooth'); [0, 4, 7].forEach((d, i) => blip(hz(d + 7), hz(d + 7), 0.3, 0.035, 'square', 0.18 + i * 0.05)); },
     shadesLost() { [9, 7, 4, 2].forEach((d, i) => blip(hz(d + 14), hz(d + 13), 0.08, 0.05, 'triangle', i * 0.05)); hiss(0.2, 4000, 0.05, 'highpass'); },
+    bonk() { blip(185, 95, .09, .07, 'triangle'); hiss(.08, 610, .06, 'lowpass'); },
     hit() {
+      submerged = false; flourish = 0;
       blip(160, 40, 0.3, 0.14, 'square'); hiss(0.25, 600, 0.18, 'lowpass');
       [4, 3, 1, 0].forEach((d, i) => blip(hz(d + 7), hz(d + 7) * 0.97, 0.22, 0.05, 'triangle', 0.35 + i * 0.16));
     },
-    start_() { [0, 2, 4, 7].forEach((d, i) => blip(hz(d + 7), hz(d + 7), 0.12, 0.05, 'triangle', i * 0.06)); },
+    start_() { submerged = false; flourish = 0; [0, 2, 4, 7].forEach((d, i) => blip(hz(d + 7), hz(d + 7), 0.12, 0.05, 'triangle', i * 0.06)); },
   };
 }

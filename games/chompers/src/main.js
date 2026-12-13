@@ -10,12 +10,12 @@
 //
 // world.js has the rules and the layout, draw.js the picture, audio.js the
 // sound. Add ?debug to the URL for helpers on window.__dbg.
-import { createWorld, SURF } from './world.js?v=60708529';
-import { createPainter } from './draw.js?v=60708529';
-import { createSound } from './audio.js?v=60708529';
-import { DAY_SECONDS } from './palette.js?v=60708529';
-import { gameStorage } from '../../../shared/storage.js?v=60708529';
-import { soundPanel } from '../../../shared/sound-panel.js?v=60708529';
+import { createWorld, SURF } from './world.js?v=d4e317f3';
+import { createPainter } from './draw.js?v=d4e317f3';
+import { createSound } from './audio.js?v=d4e317f3';
+import { DAY_SECONDS } from './palette.js?v=d4e317f3';
+import { gameStorage } from '../../../shared/storage.js?v=d4e317f3';
+import { soundPanel } from '../../../shared/sound-panel.js?v=d4e317f3';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -42,18 +42,19 @@ const world = createWorld({
       store.set('taught', taught);
     }
   },
+  bonk() { sound.bonk?.(); },
   surface() { sound.surface(); },
   kick() { sound.kick(); bubbles(3); },
   climb() { sound.climb(); },
   teeth(kind, x, y) {
     sound.teeth(kind === 'gold');
-    if (kind === 'gold') teach('gold', 'Gold pulls teeth closer!');
+    if (kind === 'gold') teach('gold', 'Gold counts as five');
     const el = $('teeth'); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
     for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; fx({ x, y, vx: Math.cos(a) * 40, vy: Math.sin(a) * 40 - 20, g: 60, life: 0.45, col: kind === 'gold' ? 'gold' : 'bone' }); }
   },
   shades() { sound.shades(); teach('shades', 'Shades save one hit'); },
-  shadesLost(x, y) { sound.shadesLost(); teach('refill', '12 teeth earn new shades'); fx({ kind: 'shades', x, y, vx: -30, vy: -90, g: 300, life: 1, flip: true }); },
-  hit() { sound.hit(); },
+  shadesLost(x, y) { sound.shadesLost(); fx({ kind: 'shades', x, y, vx: -30, vy: -90, g: 300, life: 1, flip: true }); },
+  hit(kind) { sound.hit(kind); },
 });
 
 function fx(f) { f.max = f.life; world.fx.push(f); }

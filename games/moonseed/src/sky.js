@@ -50,21 +50,21 @@ void main(){
   vec3 col;
   if (uv.y < uHor){
     float k = uv.y / uHor;
-    col = mix(vec3(.052, .12, .21), vec3(.13, .27, .38), smoothstep(0., .7, k));
-    col = mix(col, vec3(.41, .68, .65), pow(k, 3.1));
+    col = mix(vec3(.035, .064, .156), vec3(.09, .22, .33), smoothstep(0., .7, k));
+    col = mix(col, vec3(.56, .79, .73), pow(k, 4.2));
     col *= .78 + .5 * wash;
     float mw = fbm(vec2(uv.x * asp * 3. + uv.y * 4., uv.y * 3. - uv.x * 2.));
     col += vec3(.09, .10, .2) * smoothstep(.5, .9, mw) * (1. - k) * .7;
     col += aurora(vec2(uv.x * asp, 1. - k)) * uAur * smoothstep(.02, .25, 1. - k) * .6;
   } else {
     float d = clamp((uv.y - uHor) / max(uShore - uHor, .001), 0., 1.2);
-    col = mix(vec3(.13, .4, .48), vec3(.07, .22, .29), d);
+    col = mix(vec3(.17, .45, .5), vec3(.04, .14, .225), d);
     col *= .85 + .3 * wash;
     col += aurora(vec2(uv.x * asp, d * .5 + .08)) * uAur * .16;
     float n = noise(vec2(uv.x * asp * 16. + uT * .2, d * d * 46. - uT * .7));
     float wd = .03 + d * .13;
     float dx = (uv.x - uMoon.x) * asp;
-    col += vec3(1., .93, .72) * smoothstep(.45, .9, n) * exp(-dx * dx / (wd * wd)) * (.22 + .78 * uLit) * .85;
+    col += vec3(1., .93, .72) * smoothstep(.45, .9, n) * exp(-dx * dx / (wd * wd)) * (.36 + .52 * uLit) * .85;
     col += vec3(.5, .8, .85) * smoothstep(.72, .95, n) * .05;
   }
   vec2 dm = (uv - uMoon) * vec2(asp, 1.);

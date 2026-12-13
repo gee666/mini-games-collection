@@ -1,12 +1,12 @@
-// Everything in front of the sky, drawn every frame on a 2D canvas: the pier,
+// Everything in front of the sky, drawn every frame on a 2D canvas: the roof,
 // the two poles and their hoops, the string of bulbs, the pigeons, the ball.
 // The context is scaled so that one unit here is one game unit (see game.js).
 //
 // Nothing has a fixed colour. palette(day) gives the light for the moment and
-// every shape is mixed from it, so the pier goes from afternoon to night with
+// every shape is mixed from it, so the roof goes from afternoon to night with
 // the sky behind it.
 
-import { R, WALL, BOARD, RIM, NC, NR } from './game.js?v=ec11d64a';
+import { R, WALL, BOARD, RIM, NC, NR } from './game.js?v=600f6289';
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -38,7 +38,7 @@ export function palette(d) {
   };
 }
 
-const BULBS = [[255, 210, 122], [255, 150, 110], [255, 236, 190], [255, 122, 140], [150, 226, 208]];
+const BULBS = [[255, 201, 128], [255, 170, 112], [255, 231, 181]];
 
 export function wirePoint(v, u, t) {
   const k = 4 * u * (1 - u);
@@ -48,7 +48,8 @@ export function wirePoint(v, u, t) {
 export function drawScene(c, v, g, fx, P, t) {
   c.lineCap = 'round'; c.lineJoin = 'round';
   farLanterns(c, fx, P);
-  pier(c, v, P, t);
+  props(c, v, P, t);
+  roof(c, v, fx, P);
   wire(c, v, fx, P, t);
   for (const h of g.hoops) hoopBack(c, g, h, P);
   if (g.lantern) lantern(c, g.lantern, P);
@@ -62,68 +63,97 @@ export function drawScene(c, v, g, fx, P, t) {
   pops(c, v, fx);
 }
 
-// The pier is a strip of sun-bleached boards with a painted centre circle.
-// Sea pinks and reeds grow between the stones at either end.
-function pier(c, v, P, t) {
-  const {left:L,right:H,gy:y,VW} = v;
-  const timber = mix([160,94,68],P.sil,.16+.65*P.night);
-  c.fillStyle=css(P.sil); c.fillRect(L,y,H-L,v.VH-y);
-  for (let i=Math.floor(L/1.35); i*1.35<H; i++) {
-    const x=i*1.35, grain=Math.sin(i*177);
-    c.fillStyle=css(mix(timber,P.sun,.35+grain*.055)); c.fillRect(x,y,1.33,.48);
-    c.fillStyle=css(mix(timber,P.sil,.35+grain*.13)); c.fillRect(x,y+.5,1.33,.28);
-    c.fillStyle=css(P.sil,.58);
-    c.fillRect(x+.08,y+.61,.06,.06); c.fillRect(x+1.19,y+.61,.06,.06);
-    c.fillStyle=css(P.sun,.16);
-    c.fillRect(x+.14,y+.12,.6+.25*grain,.021); c.fillRect(x+.48,y+.32,.76,.026);
-    c.fillStyle=css(mix(P.sil,P.roof,.4)); c.fillRect(x+.08,y+.88,.23,v.VH-y);
-    c.strokeStyle=css(P.roof,.42); c.lineWidth=.065;
-    c.beginPath(); c.moveTo(x+.26,y+1.4); c.lineTo(x+.93,y+.85); c.stroke();
+// ------------------------------------------------------------------ the roof
+function roof(c, v, fx, P) {
+  const { gy } = v, L = v.left, W = v.right - v.left, lip = gy + 0.42, bot = v.VH + 0.2;
+  let gr = c.createLinearGradient(0, gy, 0, lip);
+  gr.addColorStop(0, css(mix(P.roof, P.sun, 0.2))); gr.addColorStop(1, css(P.roof));
+  c.fillStyle = gr; c.fillRect(L, gy, W, lip - gy);
+  // the sun lies on the wet roof
+  const sx = fx.sun.x, a = 0.6 * P.glow * (0.4 + 0.6 * P.low) + 0.3 * fx.flash;
+  gr = c.createLinearGradient(sx - 3.4, 0, sx + 3.4, 0);
+  gr.addColorStop(0, css(P.sun, 0)); gr.addColorStop(0.5, css(P.sun, a)); gr.addColorStop(1, css(P.sun, 0));
+  c.fillStyle = gr; c.fillRect(sx - 3.4, gy, 6.8, lip - gy);
+  // painted lines, seen almost edge on
+  c.strokeStyle = css(mix(P.roof, WHITE, 0.5), 0.5); c.lineWidth = 0.05;
+  c.beginPath(); c.ellipse(v.VW / 2, gy + 0.21, 1.5, 0.13, 0, 0, TAU);
+  c.moveTo(WALL + 0.1, gy + 0.3); c.lineTo(2.9, gy + 0.3); c.lineTo(2.6, gy + 0.1);
+  c.moveTo(v.VW - WALL - 0.1, gy + 0.3); c.lineTo(v.VW - 2.9, gy + 0.3); c.lineTo(v.VW - 2.6, gy + 0.1);
+  c.stroke();
+  c.fillStyle = css(P.sun, 0.1 + 0.5 * P.rim); c.fillRect(L, gy - 0.025, W, 0.05);
+  // the front of the house: cornice, a row of teeth, brick
+  gr = c.createLinearGradient(0, lip, 0, bot);
+  gr.addColorStop(0, css(mix(P.sil, P.roof, 0.22))); gr.addColorStop(1, css(mix(P.sil, BLACK, 0.35)));
+  c.fillStyle = gr; c.fillRect(L, lip, W, bot - lip);
+  c.fillStyle = css(mix(P.sil, P.roof, 0.62)); c.fillRect(L, lip, W, 0.15);
+  c.fillStyle = css(mix(P.sil, BLACK, 0.3), 0.6); c.fillRect(L, lip + 0.15, W, 0.07);
+  c.fillStyle = css(mix(P.sil, P.roof, 0.45));
+  for (let x = Math.floor(L / 0.42) * 0.42; x < v.right; x += 0.42) c.fillRect(x, lip + 0.27, 0.24, 0.17);
+  c.strokeStyle = 'rgba(0,0,0,.16)'; c.lineWidth = 0.02;
+  c.beginPath();
+  for (let y = lip + 0.66, row = 0; y < bot; y += 0.21, row++) {
+    c.moveTo(L, y); c.lineTo(v.right, y);
+    for (let x = Math.floor(L / 0.6) * 0.6 + (row % 2) * 0.3; x < v.right; x += 0.6) { c.moveTo(x, y); c.lineTo(x, y + 0.21); }
   }
-  c.strokeStyle=css(P.amb,.74); c.lineWidth=.04;
-  c.beginPath(); c.ellipse(VW/2,y+.24,1.48,.18,0,0,TAU); c.stroke();
-  c.beginPath(); c.moveTo(VW/2,y); c.lineTo(VW/2,y+.48); c.stroke();
-  c.fillStyle=css(P.sun,.67); c.fillRect(L,y,H-L,.052);
-  for (const dir of [1,-1]) {
-    c.save(); c.translate(dir===1?L:H,y+.04); c.scale(dir,1);
-    const width=-L+.94;
-    for(let i=0;i<14+width*8;i++) {
-      const x=width*((i*.618)%1), a=1-x/width;
-      const z=(.24+.71*a)*(1+.57*Math.sin(i*134));
-      c.save(); c.translate(x,0); c.rotate(.46*Math.sin(i*7)+.085*Math.sin(t+i));
-      c.fillStyle=css(mix([33,93,86],P.sil,P.night*.7+.16*(i%3)));
-      c.beginPath(); c.moveTo(-.1,0); c.quadraticCurveTo(-.12,-z*.68,0,-z);
-      c.quadraticCurveTo(.18,-z*.4,.07,0); c.fill();
-      c.fillStyle=css(P.sun,.32); c.fillRect(-.01,-z*.8,.017,z*.74);
-      if(i%4===0) {
-        c.fillStyle=css(mix(i%8?[250,147,102]:[255,223,139],P.sil,P.night*.4));
-        for(let j=0;j<5;j++) {
-          c.beginPath(); c.arc(.066*Math.cos(j*1.257),-z+.066*Math.sin(j*1.257),.059,0,TAU); c.fill();
-        }
-        c.fillStyle=css(P.sil); c.beginPath(); c.arc(0,-z,.037,0,TAU); c.fill();
-      }
-      c.restore();
-    }
-    c.restore();
+  c.stroke();
+}
+
+// A water tower and some rooftop clutter, where the screen is wider than the court.
+function props(c, v, P, t) {
+  const m = -v.left;
+  if (m < 1.3) return;
+  const s = clamp(m / 2.5, 0.55, 1.3), fill = css(mix(P.sil, P.roof, 0.12)), light = css(P.sun, 0.55 * P.rim);
+  c.save(); c.translate(v.left / 2 - 0.1, v.gy); c.scale(s, s);
+  c.fillStyle = fill; c.strokeStyle = fill; c.lineWidth = 0.09;
+  c.beginPath();
+  for (const x of [-0.6, -0.2, 0.2, 0.6]) { c.moveTo(x, 0); c.lineTo(x * 0.9, -1.6); }
+  c.moveTo(-0.6, -0.1); c.lineTo(0.56, -1.5); c.moveTo(0.6, -0.1); c.lineTo(-0.56, -1.5);
+  c.stroke();
+  c.fillRect(-0.8, -1.72, 1.6, 0.13); c.fillRect(-0.7, -3.25, 1.4, 1.55);
+  c.beginPath(); c.moveTo(-0.82, -3.22); c.lineTo(0, -3.95); c.lineTo(0.82, -3.22); c.fill();
+  c.fillRect(-0.03, -4.15, 0.06, 0.25);
+  c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 0.035;
+  c.beginPath(); for (const y of [-2.1, -2.6, -3.0]) { c.moveTo(-0.7, y); c.lineTo(0.7, y); } c.stroke();
+  c.fillStyle = light; c.fillRect(0.6, -3.25, 0.1, 1.55);
+  c.strokeStyle = light; c.lineWidth = 0.06; c.beginPath(); c.moveTo(0.05, -3.9); c.lineTo(0.8, -3.24); c.stroke();
+  c.restore();
+
+  c.save(); c.translate((v.VW + v.right) / 2 + 0.1, v.gy); c.scale(s, s);
+  c.fillStyle = fill; c.strokeStyle = fill; c.lineWidth = 0.07;
+  c.beginPath(); c.moveTo(0.3, 0); c.lineTo(0.3, -3.7);
+  for (const [y, w] of [[-3.4, 0.42], [-3.05, 0.3], [-2.7, 0.5], [-2.35, 0.36]]) { c.moveTo(0.3 - w, y); c.lineTo(0.3 + w, y); }
+  c.stroke();
+  c.fillRect(-0.95, -0.75, 0.95, 0.75); c.fillRect(0.62, -1.3, 0.42, 1.3); c.fillRect(0.56, -1.4, 0.54, 0.12);
+  // Backlit steam from the chimney drifts with the cloud layer.
+  c.save();
+  c.translate(0.83, -1.4);
+  for (let i = 0; i < 9; i++) {
+    const age = (t * 0.28 + i / 9) % 1;
+    const x = -age * age * 1.25 + age * 0.16 * Math.sin(2 * t - age * 8);
+    const y = -age * 1.9, r = 0.12 + age * 0.55;
+    const plume = c.createRadialGradient(x, y, 0, x, y, r);
+    plume.addColorStop(0, css(P.amb, 0.19 * (1 - age)));
+    plume.addColorStop(1, css(P.amb, 0));
+    c.fillStyle = plume; c.fillRect(x - r, y - r, r * 2, r * 2);
   }
+  c.restore();
+  // a little vent that turns in the wind
+  c.beginPath(); c.arc(-0.48, -0.98, 0.24, 0, TAU); c.fill();
+  c.strokeStyle = css(P.sun, 0.25 + 0.4 * P.rim); c.lineWidth = 0.035; c.beginPath();
+  for (let i = 0; i < 4; i++) { const x = Math.sin(t * 2.2 + i * 1.57) * 0.22; c.moveTo(-0.48 + x, -1.18); c.lineTo(-0.48 + x, -0.78); }
+  c.stroke();
+  c.fillStyle = light; c.fillRect(-0.95, -0.75, 0.08, 0.75); c.fillRect(0.62, -1.3, 0.07, 1.3);
+  c.restore();
 }
 
 function poles(c, v, P) {
-  for (const s of [-1,1]) {
-    c.save(); c.translate(s<0?0:v.VW,v.gy); c.scale(-s,1);
-    const y=v.wireY-v.gy-.35;
-    c.fillStyle=css(mix(P.sil,P.roof,.35)); c.fillRect(0,y,WALL,-y);
-    c.fillStyle=css(P.sun,.43); c.fillRect(WALL-.044,y,.044,-y);
-    c.fillStyle=css(P.sil); c.fillRect(-.075,y,.4,.12);
-    c.fillRect(-.07,-.6,.4,.6);
-    c.fillStyle=css(mix(P.sun,P.amb,.32)); c.beginPath(); c.arc(.125,y-.13,.145,0,TAU); c.fill();
-    for(const knot of [y+.25,-.9]) {
-      c.strokeStyle=css(mix(P.amb,P.roof,.42)); c.lineWidth=.052;
-      for(let j=0;j<4;j++) {
-        c.beginPath(); c.moveTo(-.026,knot+j*.065); c.lineTo(.27,knot+j*.065+.04); c.stroke();
-      }
-    }
-    c.restore();
+  for (const s of [-1, 1]) {
+    const x = s < 0 ? 0 : v.VW - WALL;
+    c.fillStyle = css(P.sil); c.fillRect(x, -1, WALL, v.gy + 1);
+    c.fillStyle = css(P.sun, 0.6 * P.rim); c.fillRect(s < 0 ? WALL - 0.05 : v.VW - WALL, -1, 0.05, v.gy + 1);
+    c.fillStyle = css(mix(P.sil, P.roof, 0.3));
+    for (let y = v.gy - 2.6; y > 0; y -= 2.6) c.fillRect(x - 0.04, y, WALL + 0.08, 0.13);
+    c.fillRect(x - 0.14, v.gy - 0.2, WALL + 0.28, 0.2);
   }
 }
 
@@ -140,21 +170,14 @@ function wire(c, v, fx, P, t) {
     const pulse = age < 1.6 ? Math.exp(-((uu - age * 1.3) ** 2) * 30) : 0;
     const on = clamp(P.bulb * (0.86 + 0.14 * Math.sin(t * 3 + i * 2.4)) + pulse, 0, 1.3);
     const y = p.y + 0.16;
-    if (i%2===0) {
-      c.save(); c.translate(p.x,p.y);
-      c.rotate(Math.atan((1-2*u)*4*v.sag/v.VW));
-      const sway=.09*Math.sin(t*1.85+i*.4);
-      c.fillStyle=css(mix([[211,80,67],[255,191,88],[49,123,125]][(i/2)%3],P.sil,P.night*.53));
-      c.beginPath(); c.moveTo(-.29,0); c.lineTo(.29,0); c.lineTo(sway,.6); c.fill();
-      c.fillStyle=css(P.amb,.86); c.beginPath(); c.arc(.4*sway,.19,.069,0,TAU); c.fill();
-      c.restore();
-      if (on<.02) continue;
-    }
     c.fillStyle = css(mix(P.sil, BLACK, 0.2)); c.fillRect(p.x - 0.035, p.y, 0.07, 0.09);
     if (on > 0.02) {
       c.globalCompositeOperation = 'lighter';
-      c.fillStyle = css(col, 0.1 * on); c.beginPath(); c.arc(p.x, y, 0.48, 0, TAU); c.fill();
-      c.fillStyle = css(col, 0.22 * on); c.beginPath(); c.arc(p.x, y, 0.24, 0, TAU); c.fill();
+      const halo = c.createRadialGradient(p.x, y, 0, p.x, y, 0.62);
+      halo.addColorStop(0, css(col, 0.6 * on));
+      halo.addColorStop(0.32, css(col, 0.16 * on));
+      halo.addColorStop(1, css(col, 0));
+      c.fillStyle = halo; c.fillRect(p.x - 0.62, y - 0.62, 1.24, 1.24);
       c.globalCompositeOperation = 'source-over';
     }
     c.fillStyle = css(mix(mix(col, P.sil, 0.55), mix(col, WHITE, 0.45), clamp(on, 0, 1)));
@@ -189,7 +212,6 @@ function rr(c, x, y, w, h, r) {
 }
 
 function rimHalf(c, g, h, P, front) {
-  if(h.fold>=.99) return;
   const a = g.hinge(h), t = g.tip(h), ang = Math.atan2(t.y - a.y, t.x - a.x);
   const flip = Math.cos(ang) < 0, ry = 0.17 * (1 - 0.45 * h.fold);
   // the half nearer to us is the lower one on screen
@@ -211,7 +233,6 @@ function rimHalf(c, g, h, P, front) {
 }
 
 function net(c, h, P, alpha) {
-  if(alpha<=0) return;
   const n = h.net, at = (i, j) => n[j * NC + i];
   c.strokeStyle = css(mul([252, 247, 236], P.amb), alpha); c.lineWidth = 0.042;
   c.beginPath();
@@ -221,15 +242,10 @@ function net(c, h, P, alpha) {
   }
   for (const i of [0, NC - 1]) { c.moveTo(at(i, 0).x, at(i, 0).y); for (let j = 1; j < NR; j++) c.lineTo(at(i, j).x, at(i, j).y); }
   c.moveTo(at(0, NR - 1).x, at(0, NR - 1).y); for (let i = 1; i < NC; i++) c.lineTo(at(i, NR - 1).x, at(i, NR - 1).y);
-  if (alpha > .5) {
-    c.strokeStyle = css(P.sil,.54*alpha); c.lineWidth=.085; c.stroke();
-    c.strokeStyle = css([255,249,227],alpha); c.lineWidth=.041;
-  }
   c.stroke();
 }
 
 function hoopBack(c, g, h, P) {
-  if(h.fold>=.99) return;
   const s = h.side, VW = g.VW, a = g.hinge(h);
   const bx = s < 0 ? WALL : VW - WALL - BOARD, face = s < 0 ? bx + BOARD : bx;
   // the board, edge on
@@ -242,28 +258,14 @@ function hoopBack(c, g, h, P) {
   c.strokeStyle = css(mix(mul([200, 70, 44], P.amb), P.sil, 0.3)); c.lineWidth = 0.11;
   c.beginPath(); c.moveTo(face, h.y + 0.1); c.lineTo(a.x, a.y + 0.03); c.stroke();
   rimHalf(c, g, h, P, false);
-  net(c, h, P, 0.42 * (1-h.fold));
+  net(c, h, P, 0.42);
 }
 
 function hoopFront(c, g, h, P) {
   // the collar that rides on the pole
   const s = h.side;
   c.fillStyle = css(mix(P.sil, P.roof, 0.4)); rr(c, s < 0 ? -0.06 : g.VW - WALL - 0.06, h.y - 0.6, WALL + 0.12, 0.95, 0.06); c.fill();
-  if(h.fold >= .99) {
-    const x=s<0?.16:g.VW-.16;
-    c.fillStyle=css(P.sun); c.beginPath(); c.arc(x,h.y-.13,.105,0,TAU); c.fill();
-    return;
-  }
-  if(h.fold < .95) {
-    c.save(); c.translate(.022,.024);
-    const knots=h.net;
-    c.beginPath();
-    for(const j of [0,NC-1]) for(let i=0;i<NR;i++) {
-      const n=knots[i*NC+j]; if(!i)c.moveTo(n.x,n.y); else c.lineTo(n.x,n.y);
-    }
-    c.strokeStyle=css(P.sil,.72*(1-h.fold)); c.lineWidth=.081; c.stroke(); c.restore();
-  }
-  net(c, h, P, .92*(1-h.fold));
+  net(c, h, P, 0.6);
   rimHalf(c, g, h, P, true);
 }
 
@@ -303,7 +305,7 @@ function farLanterns(c, fx, P) {
 // ------------------------------------------------------------------ the ball
 function ball(c, v, g, fx, P, t) {
   const b = g.ball, hgt = v.gy - R - b.y;
-  // its shadow on the pier
+  // its shadow on the roof
   const k = clamp(1 - hgt / 9, 0.2, 1);
   c.fillStyle = `rgba(0,0,0,${0.36 * k})`;
   c.beginPath(); c.ellipse(b.x, v.gy + 0.2, R * k + 0.12, 0.1 * k + 0.02, 0, 0, TAU); c.fill();
@@ -334,17 +336,6 @@ function ball(c, v, g, fx, P, t) {
   }
 
   const sq = b.squash;
-  // A small moving chevron marks the receiving basket.
-  const goal=g.hoops[g.target];
-  if(goal.open && goal.fold<.05 && g.state!=='title') {
-    const cx=(g.hinge(goal).x+g.tip(goal).x)/2;
-    if(Math.abs(b.x-cx)>1.55) {
-      c.save(); c.translate(cx,goal.y-.93+.1*Math.sin(t*5));
-      c.beginPath(); c.moveTo(-.25,-.17); c.lineTo(0,.025); c.lineTo(.25,-.17);
-      c.lineWidth=.17; c.strokeStyle=css(P.sil,.8); c.stroke();
-      c.lineWidth=.085; c.strokeStyle='#ffdf85'; c.stroke(); c.restore();
-    }
-  }
   c.save(); c.translate(b.x, b.y + sq * R); c.scale(1 + sq * 0.7, 1 - sq);
   // light comes from the sun
   let lx = fx.sun.x - b.x, ly = fx.sun.y - b.y; const ll = Math.hypot(lx, ly) || 1; lx /= ll; ly /= ll;
@@ -352,7 +343,6 @@ function ball(c, v, g, fx, P, t) {
   const gr = c.createRadialGradient(lx * R * 0.4, ly * R * 0.4, R * 0.05, 0, 0, R);
   gr.addColorStop(0, css(mul([255, 186, 110], P.amb))); gr.addColorStop(0.55, css(mul([236, 118, 44], P.amb))); gr.addColorStop(1, css(mul([160, 62, 26], mix(P.amb, P.sil, 0.35))));
   c.fillStyle = gr; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.fill();
-  c.lineWidth=.048; c.strokeStyle='#ffefba'; c.stroke();
   c.save(); c.clip(); c.rotate(b.rot);
   c.strokeStyle = css(mul([52, 22, 16], P.amb), 0.9); c.lineWidth = 0.05;
   c.beginPath(); c.moveTo(-R, 0); c.lineTo(R, 0); c.moveTo(0, -R); c.lineTo(0, R);

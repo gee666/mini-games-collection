@@ -2,90 +2,110 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mini Games Collection</title>
-<meta name="description" content="Play eight illustrated puzzles and arcade games on your phone or computer.">
-<meta name="theme-color" content="#ffefcd">
+<meta name="description" content="Eight illustrated games for your phone or computer.">
+<meta name="theme-color" content="#101320">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Mini Games">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="preload" href="assets/fraunces.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/valley.webp" as="image">
+<link rel="preload" href="assets/cormorant-garamond-latin-wght-italic.woff2" as="font" crossorigin>
+<link rel="preload" href="assets/caveat-latin-wght-normal.woff2" as="font" crossorigin>
+<link rel="stylesheet" href="assets/type.css">
 <style>
-@font-face{font-family:Fraunces;font-style:normal;font-weight:600;src:url(assets/fraunces.woff2) format('woff2');font-display:optional}
-*{box-sizing:border-box}
-:root{--ink:#173f3b;--paper:#fff7e2;--gold:#c27430;--title:Fraunces,Georgia,serif;--gap:clamp(14px,1.8vw,26px)}
-body{margin:0;color:var(--ink);background:#ffefcd url(assets/paper.webp);font:16px/1.3 system-ui,sans-serif;min-height:100vh;-webkit-tap-highlight-color:transparent}
-button,a{color:inherit;touch-action:manipulation;cursor:pointer}
-button{font:inherit;padding:0;border:0;background:none}
-:focus-visible{outline:3px solid #9d431c;outline-offset:4px}
-header{position:relative;isolation:isolate;height:clamp(230px,24vw,390px);overflow:hidden;text-align:center;display:grid;justify-items:center;align-content:start;padding-top:max(min(1.6vw,32px),env(safe-area-inset-top))}
-#valley{position:absolute;inset:0;width:100%;height:100%;z-index:-1;mask-image:linear-gradient(#000 85%,transparent 100%)}
-#light{position:absolute;left:91.1%;top:40.5%;width:6%;aspect-ratio:1;transform:translate(-50%,-50%);background:radial-gradient(#fffbd4 2%,#ffdd6e99 13%,transparent 66%);animation:beacon 6s ease-in-out infinite;pointer-events:none}
-@keyframes beacon{0%,55%,100%{opacity:.1}70%{opacity:1}}
-#leaves{position:absolute;inset:0;pointer-events:none;z-index:-1}
-#leaves i{position:absolute;top:11%;width:clamp(6px,1vw,18px);aspect-ratio:2.1;border-radius:100% 0;background:#a88724;animation:drift 11s linear infinite;opacity:0}
-#leaves i:nth-child(2n){background:#799751;animation-duration:9s}
-@keyframes drift{0%{transform:translate(0,0) rotate(0);opacity:0}15%,76%{opacity:.8}38%{transform:translate(4vw,6vh) rotate(108deg)}68%{transform:translate(1vw,11vh) rotate(184deg)}100%{transform:translate(6vw,min(16vw,220px)) rotate(340deg);opacity:0}}
-#sun{width:clamp(100px,10vw,160px);height:auto;color:#bc681f;overflow:visible}
-h1{margin:.02em 0 .18em;font:600 clamp(56px,6vw,102px)/1.03 var(--title);letter-spacing:-.052em;text-shadow:0 2px 0 #fff5da}
-nav{display:flex;gap:clamp(3px,.65vw,12px);align-items:center}
-nav button,#install{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 clamp(12px,1.3vw,24px);border-radius:40px;font-size:clamp(14px,1.1vw,18px);font-weight:600}
-nav svg,#install svg{width:1.2em;height:1.2em;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;fill:none}
-nav button[aria-pressed=true],#install{background:var(--ink);color:var(--paper);box-shadow:0 2px 3px #51320f30}
-main{padding:0 max(env(safe-area-inset-right),4vw) max(40px,env(safe-area-inset-bottom)) max(env(safe-area-inset-left),4vw);max-width:calc(1210px + 8vw);margin:0 auto}
-#games{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap);list-style:none;padding:0;margin:0}
-li{position:relative;border-radius:21px;background:var(--paper);box-shadow:0 1px 1px #583a1733,0 5px 15px #70441124,0 0 0 1px #98572627;transition:transform .25s,box-shadow .25s}
-a{display:block;border-radius:inherit;text-decoration:none;padding:6px}
-.paint{position:relative;display:block;overflow:hidden;border-radius:16px 16px 5px 5px;aspect-ratio:1.66;background:#ead9b6;isolation:isolate}
-.paint img,.paint canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .65s}
-.caption{display:flex;align-items:center;justify-content:space-between;gap:3px;padding:0 4% 0 3%;min-height:clamp(56px,4.6vw,72px);font:600 clamp(19px,1.65vw,26px)/1.1 var(--title);letter-spacing:-.03em}
-.play{flex:none;display:grid;place-items:center;border:1px solid #ae753d88;border-radius:50%;width:1.36em;aspect-ratio:1;color:#a85a26;transition:background .2s,color .2s}
-.play svg{width:49%;margin-left:8%;fill:currentColor}
-.favorite{position:absolute;top:6px;right:6px;display:grid;place-items:center;width:50px;height:50px;border-radius:50%}
-.favorite svg{box-sizing:content-box;width:19px;height:19px;padding:7px;background:#fff9e9ed;border-radius:50%;stroke:var(--ink);fill:none;stroke-width:1.9;box-shadow:0 1px 5px #332a1540}
-.favorite[aria-pressed=true] svg{fill:#c64834;stroke:#c64834}
-.best{position:absolute;bottom:7px;left:7px;background:#123b3ae8;color:#fff6d8;font:600 13px/1.4 system-ui,sans-serif;padding:3px 9px;border-radius:16px}
-.best:empty,#install,#hint{display:none}
-#install.on{display:flex;margin:24px auto 0}#hint.on{display:block;margin:12px auto;max-width:320px;text-align:center}
-#empty{text-align:center;padding:2rem 0;font:600 21px/1.35 var(--title)}
-@media(hover:hover){li:hover{transform:translateY(-4px);box-shadow:0 10px 20px #70441135}a:hover img{transform:scale(1.045)}a:hover .play{background:var(--ink);color:var(--paper)}.favorite:hover svg{stroke:#c64834}nav button[aria-pressed=false]:hover{background:#a867211a}}
-@media(max-width:960px){#games{grid-template-columns:repeat(3,minmax(0,1fr))}header{padding-top:12px}nav button{padding:0 10px}}
-@media(max-width:720px){#games{grid-template-columns:repeat(2,minmax(0,1fr))}header{height:215px;padding-top:max(14px,env(safe-area-inset-top))}#valley{height:calc(100% - 49px);mask-image:linear-gradient(#000 85%,transparent)}#light{top:31%}h1{font-size:clamp(38px,8.5vw,54px)}nav{position:absolute;bottom:7px;gap:0}nav button{font-size:14px;padding:0 11px;gap:5px}#sun{width:88px}.caption{font-size:clamp(16px,3.8vw,21px);min-height:45px}.favorite{width:44px;height:44px;right:2px;top:2px}.favorite svg{width:16px;height:16px;padding:6px}a{padding:4px}li{border-radius:15px}.paint{border-radius:12px 12px 4px 4px;aspect-ratio:1.45}}
-@media(max-width:490px){:root{--gap:11px}main{padding-inline:3vw}.caption{font-size:4.1vw;padding:0 2%}nav button{font-size:3.45vw;padding:0 2.2vw}.best{font-size:11px;padding:2px 6px}.paint{aspect-ratio:1.32}h1{font-size:9.6vw}#sun{width:75px}header{height:calc(194px + env(safe-area-inset-top));padding-top:calc(12px + env(safe-area-inset-top))}#valley{top:env(safe-area-inset-top);height:143px}#light{top:calc(58px + env(safe-area-inset-top))}}
-@media(max-height:500px) and (min-width:721px){header{height:158px;padding-top:8px}#sun{display:none}h1{font-size:44px}#games{grid-template-columns:repeat(4,minmax(0,1fr))}.caption{font-size:1.95vw;min-height:42px}nav button{font-size:13px}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+:root {
+  --ink:#101320; --paper:#f3ead7; --light:#ffdb95;
+  --serif:'Cormorant Garamond',Georgia,serif; --hand:Caveat,'Segoe Print',cursive;
+  color-scheme:dark; background:var(--ink); color:var(--paper);
+}
+* {box-sizing:border-box}
+body {margin:0; font:500 22px/1.15 var(--hand); min-height:100dvh; -webkit-tap-highlight-color:transparent}
+#night {position:fixed; inset:0; z-index:-2; background:radial-gradient(ellipse 65% 42% at 72% 2%,#28475488,transparent),radial-gradient(ellipse 70% 66% at 9% 38%,#56395d80,transparent),linear-gradient(#15192c,#0d101e 78%)}
+#stars {position:absolute; inset:0; width:100%; height:100%}
+#grain {position:fixed; inset:0; z-index:3; pointer-events:none; opacity:.26; mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.78' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+button,a {color:inherit; cursor:pointer; font:inherit; text-decoration:none; touch-action:manipulation}
+button {background:none; border:0; padding:0; min-height:44px}
+:focus-visible {outline:2px dashed var(--light); outline-offset:3px}
+header {text-align:center; padding:calc(env(safe-area-inset-top) + clamp(24px,4vh,48px)) 0 21px}
+.kicker {display:inline-block; transform:rotate(-3deg); font-size:clamp(21px,2vw,28px); color:#e9dbbf}
+h1 {font:italic 600 clamp(62px,10vw,128px)/.9 var(--serif); margin:0; letter-spacing:-.025em; color:#efe5cb;
+  background:linear-gradient(110deg,#f5eddb 10%,#f7dca2 35%,#d7c5ec 60%,#b3e0de 83%,#f4e6c7); background-size:180% 100%;
+  -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; animation:shine 17s ease-in-out infinite alternate; filter:drop-shadow(0 3px 19px #090a1f99)}
+@keyframes shine {to{background-position:100% 0}}
+.swash {display:block; width:min(330px,60vw); margin:7px auto 4px; color:#f1d897}
+nav {display:flex; gap:clamp(12px,3vw,42px); justify-content:center; font-size:clamp(19px,2vw,26px)}
+nav button {position:relative; color:#e2deed; min-width:44px}
+nav button[aria-pressed=true] {color:var(--light)}
+nav button[aria-pressed=true]::after {content:''; position:absolute; bottom:1px; left:0; width:100%; height:4px; border-top:2px solid currentColor; border-radius:50%; transform:rotate(-3deg)}
+main {max-width:1330px; margin:auto; padding:0 max(4vw,env(safe-area-inset-right)) calc(38px + env(safe-area-inset-bottom)) max(4vw,env(safe-area-inset-left))}
+#games {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:clamp(16px,2vw,30px); list-style:none; margin:0; padding:0}
+li {position:relative; transform:rotate(-.55deg); border:1px solid #fbe5b044; border-radius:22px 28px 23px 19px / 25px 20px 26px 22px; background:linear-gradient(155deg,#e8e5ff13,#ede6ff06); box-shadow:0 12px 30px #06071366; transition:transform .35s,border-color .3s}
+li:nth-child(even) {transform:rotate(.48deg)}
+li:nth-child(3n) {transform:rotate(-.18deg)}
+li a {display:block; border-radius:inherit; padding:9px 9px 0}
+.paint {display:block; position:relative; aspect-ratio:4/3; border-radius:15px 20px 15px 13px; overflow:hidden; isolation:isolate}
+.paint canvas {display:block; width:100%; height:100%; position:absolute; inset:0; transition:transform .5s}
+.caption {font:italic 600 clamp(23px,2.32vw,34px)/1 var(--serif); display:flex; align-items:center; min-height:60px; padding:0 36px 3px 5px; letter-spacing:-.03em}
+.favorite {position:absolute; bottom:8px; right:4px; width:44px; height:44px; display:grid; place-items:center}
+.favorite svg {width:21px; height:21px; stroke:#e4dac6a8; stroke-width:1.6; fill:none; transform:rotate(-8deg)}
+.favorite[aria-pressed=true] svg {stroke:var(--light); fill:var(--light); filter:drop-shadow(0 0 5px #ffd99366)}
+.best {position:absolute; bottom:0; left:0; right:0; font:600 19px/1 var(--hand); padding:18px 10px 7px; background:linear-gradient(transparent,#090b1dd9); text-shadow:0 1px 3px #000; color:#fff0cf}
+.best:empty,#install,#hint {display:none}
+#install.on {display:block; margin:22px auto 0; color:var(--light); text-decoration:underline; text-underline-offset:6px}
+#hint.on,#empty:not([hidden]) {display:block; margin:18px auto; max-width:340px; text-align:center}
+@media(hover:hover) {
+  li:hover {transform:translateY(-5px); border-color:#f6debbaa}
+  a:hover canvas {transform:scale(1.045)}
+  .favorite:hover svg {stroke:var(--light)}
+  nav button:hover {color:var(--light)}
+}
+@media(max-width:1030px) {#games {grid-template-columns:repeat(3,minmax(0,1fr))} .caption {font-size:3.15vw}}
+@media(max-width:740px) {
+  main {padding-inline:max(3.5vw,env(safe-area-inset-left)) max(3.5vw,env(safe-area-inset-right))}
+  #games {grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 12px}
+  header {padding-bottom:13px}
+  h1 {font-size:15vw}
+  .caption {font-size:clamp(19px,4.8vw,31px); min-height:48px; padding:0 29px 1px 2px}
+  li a {padding:6px 6px 0}
+  .favorite {right:0; bottom:2px; width:40px}
+  .favorite svg {width:17px; height:17px}
+  .best {font-size:16px}
+}
+@media(max-width:370px) {.caption{font-size:5vw; letter-spacing:-.045em}nav {gap:9px;font-size:18px}}
+@media(orientation:landscape) and (max-height:500px) {
+  header {padding:8px 0 10px} h1 {font-size:54px} .kicker,.swash {display:none}
+  #games {grid-template-columns:repeat(3,minmax(0,1fr))} .caption {font-size:3.3vw}
+}
+@media(prefers-reduced-motion:reduce) {* {animation:none!important; transition:none!important}}
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-<path id="heart" d="M12 21C9 18 2 14 2 8.5A5.5 5.5 0 0 1 12 5.4 5.5 5.5 0 0 1 22 8.5C22 14 15 18 12 21Z"/>
-<path id="triangle" d="M4 3Q4 0 7 2L21 10Q24 12 21 14L7 22Q4 24 4 21Z"/>
-</defs></svg>
+<div id="night"><canvas id="stars" aria-hidden="true"></canvas></div><div id="grain"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><path id="heart" d="M12 21C9 18 2 14 2 8.5A5.5 5.5 0 0 1 12 5.4 5.5 5.5 0 0 1 22 8.5C22 14 15 18 12 21Z"/></defs></svg>
 <header>
-<img id="valley" src="assets/valley.webp" alt="" fetchpriority="high"><div id="light"></div>
-<svg id="sun" viewBox="0 0 150 40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
-<g id="sprig"><path d="M3 29Q30 34 53 23M28 30Q22 29 17 20Q27 21 28 30M37 28Q32 31 29 37Q38 35 37 28M45 26Q39 23 39 16Q46 19 45 26" fill="currentColor"/><circle cx="10" cy="23" r="1.5"/></g><use href="#sprig" transform="translate(150) scale(-1 1)"/>
-<path d="M58 34H92M75 3V10M58 9L63 15M92 9L87 15M52 18L57 21M98 18L93 21"/><path d="M60 32A15 15 0 0 1 90 32" fill="#e6a23a"/><path d="M66 32C62 19 85 16 84 29C84 36 71 35 72 28Q74 22 79 28" stroke="#fff1cd"/>
-</svg>
-<div id="leaves" aria-hidden="true"><i style="left:4%"></i><i style="left:10%;animation-delay:-6s"></i><i style="left:88%;animation-delay:-3s"></i><i style="left:93%;animation-delay:-8s"></i></div>
-<h1>Mini Games</h1>
-<nav aria-label="Filter games">
-<button data-filter="all" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z"/></svg>All games</button>
-<button data-filter="puzzles" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 5H9A3 3 0 1 1 15 5H19V10A3 3 0 1 1 19 16V21H14A3 3 0 1 0 8 21H3V15A3 3 0 1 0 3 9Z"/></svg>Puzzles</button>
-<button data-filter="arcade" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M7 6H17Q20 6 21 11L22 17Q21 22 17 17L15 15H9L7 17Q3 22 2 17L3 11Q4 6 7 6ZM6 11H10M8 9V13M15 12H15.2M18 10H18.2"/></svg>Arcade</button>
-<button data-filter="favorites" aria-pressed="false"><svg viewBox="0 0 24 24"><use href="#heart"/></svg>Favorites</button>
-</nav>
+  <span class="kicker">a collection of</span>
+  <h1>Mini Games</h1>
+  <svg class="swash" viewBox="0 0 330 21" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true">
+    <path d="M2 14Q55 4 146 12M184 12Q267 4 328 14" opacity=".65"/>
+    <path d="M165 1Q165 10 175 11Q165 11 165 20Q165 11 155 11Q165 10 165 1" fill="currentColor"/>
+  </svg>
+  <nav aria-label="Filter games">
+    <button data-filter="all" aria-pressed="true">All games</button>
+    <button data-filter="puzzles" aria-pressed="false">Puzzles</button>
+    <button data-filter="arcade" aria-pressed="false">Arcade</button>
+    <button data-filter="favorites" aria-pressed="false">Favorites</button>
+  </nav>
 </header>
 <main>
-<ul id="games" aria-label="Games"></ul>
-<p id="empty" hidden>Tap the heart on a game to keep it here.</p>
-<noscript>Turn on JavaScript to play.</noscript>
-<button id="install"><svg viewBox="0 0 16 16"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13.5h10"/></svg>Install Mini Games</button>
-<p id="hint" role="status"></p>
+  <ul id="games" aria-label="Games"></ul>
+  <p id="empty" hidden>Tap the heart on a game to keep it here.</p>
+  <noscript>Turn on JavaScript to play.</noscript>
+  <button id="install">Install Mini Games</button>
+  <p id="hint" role="status"></p>
 </main>
-<script type="module" src="src/main.js?v=b91137ff"></script>
+<script type="module" src="src/main.js?v=ed963e35"></script>
 </body>
 </html>

@@ -30,12 +30,12 @@
 // painted after that is also cut out of the sheet. So a stone in front of a
 // lit window hides it, and a firefly passes behind a tree.
 
-import { butterfly } from './characters.js?v=edbe8891';
-import { clearing } from './meadow.js?v=edbe8891';
-import { LW, BH, RAMP, makeRng } from './rules.js?v=edbe8891';
-import { makeTextures, makeSprites, makeHills, paperOver, rgb, mix, tone, vivid, TAU, CREAM, INK } from './paint.js?v=edbe8891';
-import { drawGirl, step } from './girl.js?v=edbe8891';
-import { drawHare, stride } from './hare.js?v=edbe8891';
+import { butterfly } from './characters.js?v=ffba6efa';
+import { clearing } from './meadow.js?v=ffba6efa';
+import { LW, BH, RAMP, makeRng } from './rules.js?v=ffba6efa';
+import { makeTextures, makeSprites, makeHills, paperOver, rgb, mix, tone, vivid, TAU, CREAM, INK } from './paint.js?v=ffba6efa';
+import { drawGirl, step } from './girl.js?v=ffba6efa';
+import { drawHare, stride } from './hare.js?v=ffba6efa';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const D = 5;            // the eye is this far behind the hare

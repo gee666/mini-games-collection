@@ -1,6 +1,6 @@
 // Character paint, in hundredths of a pace. The same ears, scarf and
 // colours carry from the little choice portraits into the run.
-import { TAU, paperOver } from './paint.js?v=edbe8891';
+import { TAU, paperOver } from './paint.js?v=ffba6efa';
 
 export const fur = '#ffefd0';
 export const shade = '#d4b495';

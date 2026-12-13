@@ -1,10 +1,7 @@
 // Sound, all of it made in the browser: a slow harp lullaby, the hush of deep
 // water, small wet noises for the stones and the long call of the whale.
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=556c969c';
-// the recorded tracks; with RECORDED off, the music made below plays instead
-const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
-const MUSIC_GAIN = 0.55;
+import { quietWhenHidden } from '../../../shared/music.js?v=6cb7dd07';
 
 const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 // one bar each, six plucks to a bar: D minor, B flat, F, C
@@ -20,14 +17,11 @@ const STEP = 0.34;
 
 export function createSound() {
   // out carries the game sounds, music the lullaby and the water; each has its own level
-  let ac = null, out = null, music = null, bus = null, on = false, lvMusic = 0, lvFx = 0, quiet = false, step = 0, nextAt = 0, tune = 3, timer = 0, calm = 1, track = null, stopWater = null;
+  let ac = null, out = null, music = null, bus = null, on = false, lvMusic = 0, lvFx = 0, quiet = false, step = 0, nextAt = 0, tune = 3, timer = 0, calm = 1, swell = 0, stopWater = null;
 
   function startBackground() {
     if (!(lvMusic > 0)) return;
-    if (RECORDED) {
-      if (!track) track = musicLoop(ac, music, MUSIC, { gain: MUSIC_GAIN * 2 });
-      track.start();
-    } else if (!stopWater) {
+    if (!stopWater) {
       stopWater = water();
       nextAt = ac.currentTime + 0.4;
       timer = setInterval(schedule, 180);
@@ -35,7 +29,6 @@ export function createSound() {
   }
 
   function stopBackground() {
-    if (track) track.stop();
     if (stopWater) {
       clearInterval(timer);
       stopWater();
@@ -56,6 +49,7 @@ export function createSound() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
     ac = new AC();
+    quietWhenHidden(ac, () => lvMusic || lvFx);
     const comp = ac.createDynamicsCompressor();
     comp.connect(ac.destination);
     bus = ac.createGain(); bus.connect(comp);
@@ -87,9 +81,15 @@ export function createSound() {
 
   function schedule() {
     if (!ac || ac.state !== 'running' || document.hidden || lvMusic <= 0) { if (ac) nextAt = Math.max(nextAt, ac.currentTime + 0.2); return; }
+    if (nextAt < ac.currentTime) nextAt = ac.currentTime + .03;
     while (nextAt < ac.currentTime + 0.5) {
       const bar = BARS[((step / 6) | 0) % 4], i = step % 6, t = nextAt + (Math.random() - 0.5) * 0.012;
       pluck(midi(bar[i]), t, i === 0 ? 0.11 : 0.06, i === 0 ? 2.6 : 1.7);
+      // Each row adds a bar of higher counter-melody. A whale call clears space.
+      if (swell > 0 && !quiet) {
+        if (i % 2) chime(midi(bar[5 - i] + 12), t, .042, 1.9, music);
+        swell--;
+      }
       // a tune wanders over the top, never far from the note before
       if ((i === 0 || i === 3) && Math.random() < 0.62 * calm) {
         tune = Math.max(0, Math.min(TUNE.length - 1, tune + ((Math.random() * 5) | 0) - 2));
@@ -189,6 +189,7 @@ export function createSound() {
     land(k) { blip(190, 90, 0.12, 0.2); swish(300, 120, 0.16, 0.08); bell(k % 6, 0.02, 0.035, 0.5); },
     slam(k) { blip(160, 55, 0.2, 0.3); swish(900, 140, 0.26, 0.16); bell(k % 6, 0.03, 0.05, 0.7); },
     clear(n, combo) {
+      swell = Math.min(24, 6 * n + 2 * Math.max(0, combo - 1));
       const base = Math.min(Math.max(combo, 0), 4);
       for (let i = 0; i < n + 2; i++) bell(base + i * (n === 4 ? 2 : 1), i * 0.085, 0.13, 1.5);
       if (n === 4) { [2, 4, 6, 9, 10].forEach((b, i) => bell(b, 0.5 + i * 0.05, 0.1, 2.4)); swish(400, 2400, 0.7, 0.07); }
@@ -196,11 +197,13 @@ export function createSound() {
     level() { [0, 2, 4, 5, 7, 9].forEach((b, i) => bell(b, i * 0.11, 0.1, 1.8)); },
     ready() { bell(5, 0, 0.09, 1.6); bell(8, 0.14, 0.09, 2); },
     whale() {
+      swell = 0;
+      if (ac) nextAt = ac.currentTime + 2.4;
       if (!ac || !on) return;
       call(92, 0.05, 2.5, 0.2); call(138, 1.5, 2.1, 0.13); call(74, 2.9, 2.8, 0.14);
     },
     settle(i) { blip(240 - i * 6, 120, 0.1, 0.07, i * 0.035); },
     no() { blip(200, 150, 0.08, 0.1); },
-    over() { [9, 7, 5, 4, 2, 0].forEach((b, i) => bell(b, i * 0.24, 0.12, 2.2)); },
+    over() { swell = 0; [9, 7, 5, 4, 2, 0].forEach((b, i) => bell(b, i * 0.24, 0.12, 2.2)); },
   };
 }
