@@ -17,13 +17,14 @@
 //
 // Add ?debug to the URL for a few helpers on window.__dbg.
 
-import * as R from './rules.js?v=5d8bfe8c';
-import { kind, stoneSprite, STONE_PAD, glow, spiral, TAU } from './glyphs.js?v=5d8bfe8c';
-import { makeSky } from './sky.js?v=5d8bfe8c';
-import { paintLand, makeHeaven, makeScene } from './world.js?v=5d8bfe8c';
-import { Sound } from './audio.js?v=5d8bfe8c';
-import { gameStorage } from '../../../shared/storage.js?v=5d8bfe8c';
-import { soundPanel } from '../../../shared/sound-panel.js?v=5d8bfe8c';
+import * as R from './rules.js?v=b8463963';
+import { kind, stoneSprite, STONE_PAD, glow, spiral, TAU } from './glyphs.js?v=b8463963';
+import { makeSky } from './sky.js?v=b8463963';
+import { paintLand, makeHeaven, makeScene } from './world.js?v=b8463963';
+import { moonflower } from './moonflower.js?v=b8463963';
+import { Sound } from './audio.js?v=b8463963';
+import { gameStorage } from '../../../shared/storage.js?v=b8463963';
+import { soundPanel } from '../../../shared/sound-panel.js?v=b8463963';
 
 const $ = (id) => document.getElementById(id);
 const PI = Math.PI;
@@ -76,6 +77,7 @@ let ended = false;        // the game-over panel is up
 let prog = state.top, progTarget = state.top; // the world follows this, see world.js
 let flash = 0, veil = 0, shownScore = state.score;
 let birdTime = -10;
+let garden = moonflower(state.top);
 const nudge = { x: 0, y: 0, t0: -9 };
 
 // ------------------------------------------------------------- layout
@@ -402,6 +404,7 @@ function frame(ms) {
   drawParts(g, dt);
   drawWisp(g, t, dt);
   scene.front(g, t, prog, t - birdTime);
+  garden.draw(g, L, t);
   if (!$('note').classList.contains('show')) moonTrail(g, t);
 
   if (Math.abs(shownScore - state.score) > 0.5) {
@@ -511,6 +514,7 @@ function mergeFx(m, i) {
 
 function newTop(rank, won, m) {
   birdTime = clock;
+  if (m) garden.grow(m.at, rank, clock);
   if (won && m) { moonComesHome(m); return; }
   progTarget = Math.max(progTarget, Math.min(rank, R.MOON));
 }
@@ -601,6 +605,7 @@ function reset(next) {
   ended = cheering = false;
   $('actions').inert = false;
   state = next;
+  garden = moonflower(state.top);
   flash = 0; birdTime = -10;
   previous = null;
   store.remove('undo');
@@ -652,7 +657,9 @@ addEventListener('pointerup', (e) => {
   const tap = !down.done; down = null;
   if (!tap) return;
   if (!wishing) {
-    if (scene.pet(e.clientX, e.clientY)) {
+    if (garden.visit(e.clientX, e.clientY, clock)) {
+      sound.pluck(state.top + 4, .11); sound.pluck(state.top + 6, .07, .18);
+    } else if (scene.pet(e.clientX, e.clientY)) {
       birdTime = clock; sound.pluck(9); sound.pluck(12, .12, .13);
     }
     return;
@@ -720,7 +727,7 @@ if (new URLSearchParams(location.search).has('debug')) {
     // __dbg.set([1,2,3,...]) lays out stones by rank, row by row; 0 leaves a cell empty
     set(ranks, o = {}) {
       settle(); state.grid = Array.from({ length: 16 }, (_, i) => (ranks[i] ? { id: state.nextId++, r: ranks[i] } : null));
-      state.top = Math.max(1, ...ranks); Object.assign(state, o); progTarget = Math.min(state.top, R.MOON); ended = false; dealIn(); hud();
+      state.top = Math.max(1, ...ranks); Object.assign(state, o); garden = moonflower(state.top); progTarget = Math.min(state.top, R.MOON); ended = false; dealIn(); hud();
     },
     prog(p) { progTarget = p; },
     time(s) { clock += s; },

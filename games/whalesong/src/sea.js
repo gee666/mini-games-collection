@@ -1,3 +1,5 @@
+import { createReef } from './reef.js?v=3369926f';
+
 // The sea around the well.
 //
 // The water and the sky are one fragment shader on its own canvas, drawn at a
@@ -129,6 +131,7 @@ function whaleProfile(s, j) {
 }
 
 export function createSea(bgCanvas) {
+  const reef = createReef();
   let L = null, W = 0, H = 0, dpr = 1, time = 0;
   let back = null, front = null, frontY = 0, moonSprite = null, glowSprite = null;
   let carvings = [], lamps = [], kelpBack = [], kelpFront = [], jellies = [], fish = [], plankton = [], bubbles = [], motes = [], rings = [], stars = [], clouds = [];
@@ -219,31 +222,6 @@ export function createSea(bgCanvas) {
     wash(g, path, far ? 'rgba(96,140,170,.16)' : 'rgba(18,34,60,.94)', rng, [x - w / 2, base - h, w, h], { a: 0.07, lit: far ? 0.07 : 0.18, edge: far ? null : 'rgba(150,215,225,.16)' });
   }
 
-  function coral(g, rng, x, base, h, hue) {
-    // round heads on thin stalks
-    const n = 2 + ((rng() * 3) | 0);
-    for (let i = 0; i < n; i++) {
-      const hh = h * (0.5 + rng() * 0.5), dx = (i - (n - 1) / 2) * h * 0.3 + (rng() - 0.5) * h * 0.1, r = h * (0.13 + rng() * 0.09), tx = x + dx * 1.3, ty = base - hh;
-      g.strokeStyle = `hsla(${hue},40%,42%,.85)`; g.lineWidth = Math.max(1.2, h * 0.035); g.lineCap = 'round';
-      g.beginPath(); g.moveTo(x + dx * 0.4, base + 3); g.quadraticCurveTo(x + dx * 0.4, base - hh * 0.5, tx, ty); g.stroke();
-      g.fillStyle = `hsla(${hue},48%,46%,.92)`; g.beginPath(); g.arc(tx, ty, r, 0, TAU); g.fill();
-      g.strokeStyle = `hsla(${hue},70%,78%,.45)`; g.lineWidth = Math.max(0.8, r * 0.12);
-      g.beginPath(); g.arc(tx, ty, r * 0.62, 0, TAU); g.stroke();
-      g.beginPath(); g.arc(tx, ty, r * 0.25, 0, TAU); g.stroke();
-    }
-  }
-
-  function fan(g, rng, x, base, h, hue) {
-    g.strokeStyle = `hsla(${hue},45%,48%,.8)`; g.lineCap = 'round';
-    const twig = (px, py, a, len, d) => {
-      const ex = px + Math.sin(a) * len, ey = py - Math.cos(a) * len;
-      g.lineWidth = Math.max(0.8, h * 0.012 * (5 - d)); g.beginPath(); g.moveTo(px, py); g.quadraticCurveTo(px + Math.sin(a) * len * 0.5 + Math.cos(a) * len * 0.12, py - Math.cos(a) * len * 0.5, ex, ey); g.stroke();
-      if (d < 4) { twig(ex, ey, a - 0.3 - rng() * 0.25, len * 0.72, d + 1); twig(ex, ey, a + 0.3 + rng() * 0.25, len * 0.72, d + 1); }
-      else { g.fillStyle = `hsla(${hue},70%,74%,.7)`; g.beginPath(); g.arc(ex, ey, Math.max(1, h * 0.018), 0, TAU); g.fill(); }
-    };
-    twig(x, base + 3, (rng() - 0.5) * 0.2, h * 0.36, 1);
-  }
-
   function shell(g, x, y, r, a) {
     g.fillStyle = 'rgba(232,206,176,.8)'; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
     g.strokeStyle = 'rgba(90,60,70,.7)'; g.lineWidth = Math.max(0.8, r * 0.16); g.lineCap = 'round';
@@ -280,12 +258,6 @@ export function createSea(bgCanvas) {
       else if (kind === 1) cairn(g, rng, x, floor + 2, U * (1.2 + rng() * 0.3), 4 + ((rng() * 2) | 0), false);
       else arch(g, rng, x, floor, U * 2.6, U * 2.5, false);
     });
-    // growth on the sea bed behind the well
-    const hues = [350, 20, 290, 168, 44];
-    for (let i = 0; i < (L.land ? 16 : 9); i++) {
-      const x = W * (0.03 + 0.94 * rng()), h = U * (0.7 + rng() * 0.9), hue = hues[(rng() * hues.length) | 0];
-      if (rng() < 0.55) coral(g, rng, x, floor, h, hue); else fan(g, rng, x, floor, h * 1.5, hue);
-    }
     // lamp flowers: their light is drawn every frame
     for (let i = 0; i < (L.land ? 7 : 4); i++) {
       const x = W * (0.05 + 0.9 * (i + rng() * 0.7) / (L.land ? 7 : 4)), h = U * (0.8 + rng() * 0.8), bend = (rng() - 0.5) * U * 0.5, r = U * (0.1 + rng() * 0.05);
@@ -324,6 +296,14 @@ export function createSea(bgCanvas) {
     g.translate(0, -frontY);
     const dune = (y0, amp, f, ph) => (c) => { c.beginPath(); c.moveTo(-5, H + 5); for (let x = -5; x <= W + 20; x += 16) c.lineTo(x, y0 + Math.sin(x / W * f + ph) * amp + Math.sin(x / W * f * 2.6 + ph) * amp * 0.3); c.lineTo(W + 20, H + 5); c.closePath(); };
     const bedH = H - floor;
+    // Low overlapping faces bury the roots and their cut ends.
+    for (let j=0; j<32; j++) {
+      const x = W*(j+rng()*.65)/31, r = W*(.02+rng()*.043);
+      const h = cs*(.13+rng()*.26);
+      g.beginPath(); g.ellipse(x,floor+h*.52,r,h*1.44,0,0,TAU);
+      g.fillStyle = j%2 ? '#12273d' : '#172e48'; g.fill();
+      g.strokeStyle = '#78b6c344'; g.lineWidth = .7; g.stroke();
+    }
     wash(g, dune(floor + bedH * 0.1, bedH * 0.08, 6, 1), '#122a45', rng, [0, floor, W, bedH], { a: 0.08, n: 9, lit: 0.12, edge: 'rgba(150,215,225,.28)' });
     wash(g, dune(floor + bedH * 0.5, bedH * 0.1, 9, 3), '#0b1930', rng, [0, floor + bedH * 0.4, W, bedH * 0.6], { a: 0.07, n: 6, edge: 'rgba(140,200,215,.14)' });
     for (let i = 0; i < W / 26; i++) {
@@ -336,7 +316,7 @@ export function createSea(bgCanvas) {
     kelpBack = []; kelpFront = [];
     const room = (L.W - L.bw) / 2;
     for (let i = 0; i < (L.land ? 12 : 6); i++) kelpBack.push({ x: W * (0.02 + 0.96 * rng()), len: (floor - L.surf) * (0.25 + rng() * 0.4), w: cs * (0.3 + rng() * 0.25), ph: rng() * TAU, sp: 0.4 + rng() * 0.3, hue: 150 + rng() * 40, a: 0.5 });
-    if (room > cs * 3) for (let i = 0; i < 6; i++) {
+    if (room > cs * 3) for (let i = 0; i < 2; i++) {
       const left = i % 2 === 0, x = left ? rng() * (room - cs * 2.2) * 0.6 : W - rng() * (room - cs * 2.2) * 0.6;
       kelpFront.push({ x, len: (H - L.surf) * (0.3 + rng() * 0.35), w: cs * (0.45 + rng() * 0.35), ph: rng() * TAU, sp: 0.35 + rng() * 0.25, hue: 165 + rng() * 30, a: 0.95 });
     }
@@ -533,6 +513,7 @@ export function createSea(bgCanvas) {
   const waveY = (x, t) => L.surf + Math.sin(x / H * 9 + t * 0.6) * H * 0.0035 + Math.sin(x / H * 23 - t * 0.9) * H * 0.0018;
 
   return {
+    reef,
     calf() {
       const len = clamp(L.bw * .73, 135, 300);
       farWhale = {x: -4, y: L.by + L.bh * .32, len, dir: -1, v: (W + len) / 7, alpha: 0, glow: .95, ph: 0, age: 0};
@@ -547,7 +528,7 @@ export function createSea(bgCanvas) {
       // the shader canvas stays near half a million pixels
       const k = Math.min(1, Math.sqrt(480000 / (W * H)));
       bgCanvas.width = Math.max(2, Math.round(W * k)); bgCanvas.height = Math.max(2, Math.round(H * k));
-      paint(); populate();
+      paint(); populate(); reef.resize(L,dpr,L.cover);
     },
     setLevel(n, now) {
       level = n; creatures = n;
@@ -567,9 +548,9 @@ export function createSea(bgCanvas) {
     },
     ring(x, y, r, color = '190,245,235', life = 0.9) { rings.push({ x, y, r, t: 0, life, color }); },
     // a light leaves the well, climbs to the surface and stays in the sky
-    mote(x, y, hue, delay = 0) {
+    mote(x, y, hue, delay = 0, crown = null) {
       const fx = 0.04 + Math.random() * 0.92, fy = 0.08 + Math.random() * 0.72;
-      motes.push({ x0: x, y0: y, x, y, fx, fy, hue, t: -delay, dur: 1.5 + Math.random() * 0.9, side: (Math.random() - 0.5) * L.cs * 5, trail: [], crossed: false });
+      motes.push({ x0: x, y0: y, x, y, fx, fy, hue, crown, t: -delay, dur: (crown ? 2.6 : 1.5) + Math.random() * 0.9, side: (Math.random() - 0.5) * L.cs * 5, trail: [], crossed: false });
     },
     restoreStars(n) {
       earned.length = 0;
@@ -619,6 +600,12 @@ export function createSea(bgCanvas) {
         const u = Math.min(1, m.t / m.dur), e = ease(u), tx = m.fx * W, ty = m.fy * L.surf;
         m.x = lerp(m.x0, tx, e) + Math.sin(u * Math.PI) * m.side + Math.sin(u * 9 + m.side) * L.cs * 0.5 * (1 - u);
         m.y = lerp(m.y0, ty, Math.pow(u, 1.5) * 0.4 + e * 0.6);
+        // The light bows out of the well, touches the new crown, then rises.
+        if (m.crown) {
+          const a = ease(Math.min(1,u*2)), b = ease(Math.max(0,u*2-1));
+          m.x = lerp(lerp(m.x0,m.crown.x,a),tx,b) + Math.sin(u*Math.PI*4)*m.side*.36;
+          m.y = lerp(lerp(m.y0,m.crown.y,a*a),ty,Math.sqrt(b)) - Math.sin(u*Math.PI*2)*L.cs*.54;
+        }
         m.trail.push(m.x, m.y); if (m.trail.length > 28) m.trail.splice(0, 2);
         if (!m.crossed && m.y < L.surf) { m.crossed = true; this.ring(m.x, L.surf, L.cs * 0.8, '255,236,180', 0.8); }
         if (u >= 1) { earned.push({ fx: m.fx, fy: m.fy, x: tx, y: ty, ph: Math.random() * TAU, born: t }); if (earned.length > 160) earned.shift(); motes.splice(i, 1); }
@@ -681,6 +668,7 @@ export function createSea(bgCanvas) {
       }
       g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
       for (const k of kelpBack) drawKelp(g, k, t, true);
+      reef.draw(g,t,song);
       if (whale) drawWhale(g, whale, t);
       const schools = Math.min(fish.length, 1 + ((creatures / 2) | 0));
       for (let i = 0; i < schools; i++) drawFish(g, fish[i], t);

@@ -66,6 +66,21 @@
   .panel button.quiet { color:#fff4cd; background:#061935a1; font:17px Georgia,serif; box-shadow:none; outline:none;}
   #actions button {margin:0;}
   #endText {font-size:36px;}
+  .gallery { background:linear-gradient(#041028d6,transparent 34%); justify-content:flex-start; padding-top:calc(env(safe-area-inset-top) + 16px); }
+  .gallery :is(h2,#endText,#endBest) { font-size:clamp(19px,4.8vh,40px); margin:0; }
+  .gallery #endBest {font-size:16px;}
+  .gallery button { font-size:20px; margin:10px 0 0; }
+  .gallery button.quiet { margin-top:6px; }
+  @media (max-width:680px) {
+    .gallery {padding-top:calc(env(safe-area-inset-top) + 57px);}
+  }
+  @media (max-height:520px) {
+    .gallery {padding-top:calc(env(safe-area-inset-top) + 6px);}
+    .gallery :is(h2,#endText,#endBest) {font-size:17px;}
+    .gallery button {margin-top:5px; font-size:17px; min-height:44px;}
+    .gallery button.quiet {margin-top:4px;}
+  }
+  body.gallery-open #stats {display:none;}
   @media(max-height:650px) {
     #actions {top:75%; transform:translateY(-30%); grid-template-columns:auto auto; gap:10px;}
     #actions p {grid-column:1/-1; margin:0;}
@@ -125,7 +140,7 @@
 <div id="title" class="panel on">
   <h1><span>Classic</span> Tetris</h1>
   <div id="actions">
-    <p>Clear rows to call the whale.</p>
+    <p>Clear rows to grow the reef.</p>
     <button id="begin">Play</button>
     <button id="fresh" class="quiet" hidden>New game</button>
   </div>
@@ -146,7 +161,7 @@
 
 <div id="upd">A newer version is out. Tap to load it.</div>
 
-<script type="module" src="src/main.js?v=6cb7dd07"></script>
+<script type="module" src="src/main.js?v=3369926f"></script>
 <script>
 // Loads the new game after a deployment. tools/stamp.mjs writes the same hash
 // into the module URL above and into version.json. The page asks for

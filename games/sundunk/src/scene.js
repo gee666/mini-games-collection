@@ -6,7 +6,9 @@
 // every shape is mixed from it, so the roof goes from afternoon to night with
 // the sky behind it.
 
-import { R, WALL, BOARD, RIM, NC, NR } from './game.js?v=600f6289';
+import { R, WALL, BOARD, RIM, NC, NR } from './game.js?v=64cd249a';
+
+import { express, reflectedLight } from './express.js?v=64cd249a';
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -48,8 +50,12 @@ export function wirePoint(v, u, t) {
 export function drawScene(c, v, g, fx, P, t) {
   c.lineCap = 'round'; c.lineJoin = 'round';
   farLanterns(c, fx, P);
+  for (const flock of fx.city.flocks) murmuration(c, v, P, fx.sun, flock, t - flock.t);
+  express(c, v, fx.city, t, css(mix(P.sil, P.roof, .15)), css(mix(P.sil, P.roof, .42)),
+    css(mix(P.roof, P.sun, .47)), css(mix([255, 204, 123], P.amb, .49)));
   props(c, v, P, t);
   roof(c, v, fx, P);
+  reflectedLight(c, v, fx.city, t);
   wire(c, v, fx, P, t);
   for (const h of g.hoops) hoopBack(c, g, h, P);
   if (g.lantern) lantern(c, g.lantern, P);
@@ -61,6 +67,36 @@ export function drawScene(c, v, g, fx, P, t) {
   for (const h of g.hoops) hoopFront(c, g, h, P);
   particles(c, fx);
   pops(c, v, fx);
+}
+
+// A clean basket flushes starlings from that block. Rather than animating
+// the flock as one sprite, let the turn pass down the line, with the birds
+// furthest from the viewer banking and folding their wings first.
+function murmuration(c, v, P, sun, flock, age) {
+  if (age > 4) return;
+  const width = v.right - v.left, h = Math.min(3.5, v.gy * .21);
+  const start = v.gy - Math.min(flock.height, v.gy * .53);
+  const crest = Math.min(sun.y, v.gy * .62);
+  c.save(); c.translate(v.VW / 2, 0); c.scale(flock.side, 1);
+  c.fillStyle = css(mix(P.sil, P.roof, .22));
+  for (let i = 0; i < 116; i++) {
+    const depth = (i * .618034) % 1, phase = i * 2.13 + flock.height;
+    const u = (age - i * .009 + .12 * depth) / 3;
+    if (u <= 0 || u >= 1) continue;
+    const bank = Math.sin(8 * u + depth * .8);
+    const spread = .25 + .82 * Math.sin(Math.PI * u);
+    const x = width * (.5 - u + .066 * Math.sin(2 * TAU * u)) + spread * (Math.sin(phase * 4) + depth - .5);
+    const y = start + (crest - start) * ss(0, .53, u) + h * (.55 * bank + .34 - 1.3 * ss(.66, 1, u))
+      + spread * (1.1 * Math.cos(phase) + .73 * Math.sin(i * .73 + u * 9));
+    const wing = Math.sin(u * 56 + phase) * .62 - .25;
+    const size = (.052 + .16 * depth ** 3) * spread;
+    c.save(); c.translate(x, y); c.rotate(bank * .45);
+    c.scale(size, size); c.globalAlpha = (.32 + .55 * depth) * ss(0, .11, u) * ss(1, .83, u);
+    c.beginPath(); c.moveTo(-1, wing); c.quadraticCurveTo(-.35, wing * .8 - .37, 0, -.1);
+    c.quadraticCurveTo(.35, wing * .8 - .37, 1, wing); c.quadraticCurveTo(.4, wing * .48, 0, .37);
+    c.quadraticCurveTo(-.4, wing * .48, -1, wing); c.fill(); c.restore();
+  }
+  c.restore();
 }
 
 // ------------------------------------------------------------------ the roof

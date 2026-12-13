@@ -261,45 +261,6 @@ export class Game {
 
   get colLane() { return Math.max(-1, Math.min(1, Math.round(this.x / LW))); }
 
-  // The next useful action, in quarter turns from an upward arrow.
-  // Prefer a clear path to one that also requires a jump. Two adjacent
-  // standing stones can require a second swipe before reaching the row.
-  waymark() {
-    if (this.state !== 'run' || this.fly || this.y > 1.65) return;
-    let obstacle, ahead = 1.3;
-    for (const it of this.items) {
-      if (it.gone || (it.type !== 'brook' && it.lane !== this.lane)) continue;
-      const t = (it.z - this.z) / this.speed;
-      if (t > 0 && t < ahead && t > this.safe) { obstacle = it; ahead = t; }
-    }
-    if (!obstacle || obstacle.ramp) return;
-    const type = obstacle.type;
-    if (type === 'dolmen') {
-      if (this.slide <= ahead + .04) return { obstacle, ahead, active: ahead < .81, direction: 2 };
-      return;
-    }
-    if (type === 'wall' || type === 'brook') {
-      const when = type === 'wall' ? .54 : .62 - BROOK / this.speed;
-      if (!this.air) return { obstacle, ahead, active: ahead < when, direction: 0 };
-      return;
-    }
-    const rank = lane => {
-      if (Math.abs(lane)>1 || this.floorAt(lane,this.z+.4)-this.y>.5 ||
-          this.floorAt(lane,this.z-.4)-this.y>.5) return 0;
-      for (const it of this.items) {
-        if (it.gone || it.lane!==lane || it.z>obstacle.z+.4 || it.z+it.len<obstacle.z-.4) continue;
-        if (it.type==='stone' || (it.type==='barrow' && !it.ramp)) return 0;
-        if (!it.ramp) return 1;
-      }
-      return 2;
-    };
-    const left=rank(this.lane-1), right=rank(this.lane+1);
-    if (left || right) return { obstacle, ahead, active:ahead<1.05, direction:left>right ? -1 : 1 };
-    if (this.lane && rank(-this.lane) && !this.floorAt(0,this.z+.4)) {
-      return { obstacle, ahead, active:true, direction:-this.lane };
-    }
-  }
-
   move(dir) {
     if (this.state !== 'run') return false;
     const to = this.lane + dir;

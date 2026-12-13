@@ -1,8 +1,8 @@
 // The panel behind the ball button: one row per set, each showing its eight
 // balls turning. A tap on a row picks that set. It looks like the sound panel
 // (it borrows its .sp class) and closes the same way, on a tap anywhere else.
-import { SKINS } from './skins.js?v=7c17d1e0';
-import { createWisps } from './wisps.js?v=7c17d1e0';
+import { SKINS } from './skins.js?v=9236f985';
+import { createWisps } from './wisps.js?v=9236f985';
 
 const CSS = `
 .sp.lk { width: 300px; max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 8px 10px 10px; }

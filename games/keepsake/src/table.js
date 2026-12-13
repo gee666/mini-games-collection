@@ -12,7 +12,9 @@
 // place is stamped onto `board`, a canvas the size of the picture, and costs
 // nothing after that.
 
-import { makeCut, pieceOutline, seamsOutline, REACH } from './cut.js?v=6840f854';
+import { makeCut, pieceOutline, seamsOutline, REACH } from './cut.js?v=4e5d7ab6';
+
+import { painting } from './paintings.js?v=4e5d7ab6';
 
 const TRAY = 0, LOOSE = 1, HOME = 2, HELD = 3;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -44,7 +46,7 @@ export function createTable(canvas, hooks) {
   let held = null, gest = null, lastTap = null;
   let selected = -1, hinted = -1, miss = null;
   const pts = new Map();
-  const glides = [], fx = [], sparks = [];
+  const glides = [], fx = [];
   let need = true, lastT = 0;
 
   // ------------------------------------------------------------------ layout
@@ -207,7 +209,8 @@ export function createTable(canvas, hooks) {
     selected = hinted = -1; lastTap = miss = null;
     for (let id = 0; id < n; id++) if (P.st[id] === HOME) bake(id);
     listOld = true; edgesOnly = false; scroll = 0; scrollV = 0; gone = 0; fin = null; held = null; gest = null; pts.clear();
-    glides.length = fx.length = sparks.length = 0;
+    glides.length = fx.length = 0;
+    P.film = painting(opts.scene, img);
     arrange();
     Object.assign(cam, fitCam()); camTo = null;
     if (P.placed === P.n) requestAnimationFrame(now => { if (P === Q && !fin) finish(now); });
@@ -217,9 +220,10 @@ export function createTable(canvas, hooks) {
   function unload() {
     if (!P) return;
     for (const pg of P.pages) pg.width = pg.height = 0;
+    P.film?.dispose();
     P.board.width = P.board.height = 0;
     P = null; held = null; gest = null; fin = null; pts.clear();
-    glides.length = fx.length = sparks.length = 0;
+    glides.length = fx.length = 0;
     need = true;
   }
 
@@ -343,19 +347,17 @@ export function createTable(canvas, hooks) {
   function settle(id, now) {
     bake(id);
     fx.push({ id, t0: now });
-    const small = Math.min(P.pw, P.ph), cx = homeX(id) + P.pw / 2, cy = homeY(id) + P.ph / 2;
-    for (let i = 0; i < 9; i++) {
-      const a = Math.random() * 6.283, v = small * (0.6 + Math.random() * 1.4);
-      sparks.push({ x: cx + Math.cos(a) * small * 0.3, y: cy + Math.sin(a) * small * 0.3, vx: Math.cos(a) * v, vy: Math.sin(a) * v - small * 0.4, t0: now, life: 500 + Math.random() * 500, r: 0.6 + Math.random() });
-    }
+    if (fx.length > 8) fx.shift();
     if (hooks.snap) hooks.snap(P.placed, P.n);
-    if (P.placed === P.n && !fin) finish(now);
+    if (P.placed === P.n && !fin) finish(now,id);
   }
 
   // The last piece is in: the tape slides away, the seams melt into the
-  // picture and a band of light crosses it.
-  function finish(now) {
-    fin = { t0: now, told: false };
+  // picture and the movement crosses the last cut.
+  function finish(now, id = 0) {
+    const x = (homeX(id)+P.pw/2)/P.W, y = (homeY(id)+P.ph/2)/P.H;
+    fin = { t0: now, told: false, x, y };
+    fx.length = 0;
     const was = gone; gone = 1; arrange(); camTo = fitCam(); gone = was; arrange();
     if (hooks.win) hooks.win();
   }
@@ -544,7 +546,8 @@ export function createTable(canvas, hooks) {
       }
       ctx.restore();
     }
-    ctx.drawImage(P.board, ox, oy, bw, bh);
+    if (!fin || now-fin.t0 < 1400) ctx.drawImage(P.board, ox, oy, bw, bh);
+    if (!fin && fx.length) impressions(now, ox, oy, z);
 
     // loose pieces, oldest first; the ones off screen are skipped
     const o = P.order, mz = P.mw * z, shade1 = Math.max(pw, ph) * z > 13;
@@ -579,33 +582,6 @@ export function createTable(canvas, hooks) {
       const g = glides[i], k = clamp((now - g.t0) / g.dur, 0, 1), e = ease(k);
       if (k >= 1) { glides.splice(i, 1); settle(g.id, now); continue; }
       sprite(ctx, g.id, ox + (g.x0 + (homeX(g.id) - g.x0) * e) * z, oy + (g.y0 + (homeY(g.id) - g.y0) * e) * z, z);
-    }
-
-    // the light a piece gives off when it lands
-    if (fx.length || sparks.length) {
-      ctx.globalCompositeOperation = 'lighter';
-      for (let i = fx.length - 1; i >= 0; i--) {
-        const f = fx[i], k = (now - f.t0) / 720;
-        if (k >= 1) { fx.splice(i, 1); continue; }
-        const q = 1 - k;
-        ctx.save();
-        ctx.translate(ox + homeX(f.id) * z, oy + homeY(f.id) * z); ctx.scale(z, z);
-        ctx.globalAlpha = q * q * 0.62; ctx.fillStyle = '#fff1c8'; ctx.fill(P.paths[f.id]);
-        ctx.globalAlpha = q; ctx.strokeStyle = '#ffdf9a'; ctx.lineWidth = (1.5 + 5 * k) / z; ctx.shadowColor = '#ffc860'; ctx.shadowBlur = 16 * dpr; ctx.stroke(P.paths[f.id]);
-        ctx.restore();
-        // a ring opening out from the middle of the piece
-        const cx = ox + (homeX(f.id) + pw / 2) * z, cy = oy + (homeY(f.id) + ph / 2) * z, rr = Math.max(pw, ph) * z * (0.4 + 1.3 * ease(k));
-        ctx.globalAlpha = q * q * 0.5; ctx.lineWidth = 1 + 3 * q; ctx.strokeStyle = '#ffe9b8';
-        ctx.beginPath(); ctx.arc(cx, cy, rr, 0, 6.2832); ctx.stroke();
-      }
-      for (let i = sparks.length - 1; i >= 0; i--) {
-        const s = sparks[i], k = (now - s.t0) / s.life;
-        if (k >= 1) { sparks.splice(i, 1); continue; }
-        const t = (now - s.t0) / 1000, x = ox + (s.x + s.vx * t * (1 - k * 0.5)) * z, y = oy + (s.y + s.vy * t) * z;
-        ctx.globalAlpha = (1 - k) * 0.9; ctx.fillStyle = '#ffe6ae';
-        ctx.beginPath(); ctx.arc(x, y, s.r * (1.4 - k) + 0.4, 0, 6.2832); ctx.fill();
-      }
-      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     }
 
     if (fin) finale(now, ox, oy, bw, bh);
@@ -678,36 +654,44 @@ export function createTable(canvas, hooks) {
     }
   }
 
+  // Briefly open a window through the bevel to the moving painting.
+  // A line of gold follows the actual tabs, drawing itself back into the cut.
+  function impressions(now, ox, oy, z) {
+    const { pw, ph, paths, film } = P;
+    const cel = film?.frame(now, z*dpr) || P.img;
+    for (let i = fx.length-1; i >= 0; i--) {
+      const { id, t0 } = fx[i], age = now-t0;
+      if (age >= 1900) { fx.splice(i,1); continue; }
+      const x = homeX(id), y = homeY(id);
+      ctx.save();
+      ctx.translate(ox+x*z, oy+y*z); ctx.scale(z,z);
+      ctx.save();
+      ctx.clip(paths[id]);
+      ctx.globalAlpha = smooth(0,290,age)*(1-smooth(1290,1900,age));
+      ctx.drawImage(cel,-x,-y,P.W,P.H);
+      ctx.restore();
+      const k = smooth(0,1050,age);
+      if (k < 1) {
+        const len = (pw+ph)*2.65;
+        ctx.lineCap = 'round';
+        ctx.setLineDash([len*(1-k),len]);
+        ctx.lineDashOffset = -len*k*.46;
+        ctx.lineWidth = (2.2-k)/z; ctx.strokeStyle = '#ffdf91';
+        ctx.stroke(paths[id]);
+        ctx.setLineDash([.001,len]);
+        ctx.lineWidth = (4-2*k)/z; ctx.strokeStyle = '#fff6cc';
+        ctx.stroke(paths[id]);
+      }
+      ctx.restore();
+    }
+  }
+
   function finale(now, ox, oy, bw, bh) {
     const t = (now - fin.t0) / 1000;
-    ctx.globalAlpha = smooth(0.3, 1.9, t); ctx.drawImage(P.img, ox, oy, bw, bh); ctx.globalAlpha = 1;
-    ctx.save();
-    ctx.beginPath(); ctx.rect(ox, oy, bw, bh); ctx.clip();
-    ctx.globalCompositeOperation = 'lighter';
-    // one bright band at the start, then a faint one every few seconds for as long as the picture is looked at
-    const band = (k, a) => {
-      if (k <= 0 || k >= 1) return;
-      const d = bw + bh, c = -0.3 * d + k * 1.6 * d, wd = d * 0.22;
-      const g = ctx.createLinearGradient(ox + c - wd, oy, ox + c + wd, oy + wd * 0.6);
-      g.addColorStop(0, 'rgba(255,236,190,0)'); g.addColorStop(0.5, `rgba(255,240,205,${a})`); g.addColorStop(1, 'rgba(255,236,190,0)');
-      ctx.fillStyle = g; ctx.fillRect(ox, oy, bw, bh);
-    };
-    band((t - 0.5) / 1.7, 0.5);
-    if (t > 4) band(((t - 4) % 8) / 2.6, 0.13);
-    ctx.restore();
-    const glow = smooth(0, 1, t) * (0.55 + 0.25 * Math.sin(t * 1.3));
-    ctx.save();
-    ctx.shadowColor = 'rgba(255,205,120,.9)'; ctx.shadowBlur = 26 * dpr; ctx.lineWidth = 2; ctx.strokeStyle = `rgba(255,226,160,${glow})`;
-    ctx.strokeRect(ox - 4, oy - 4, bw + 8, bh + 8);
-    ctx.restore();
-    // motes of light lift off the frame
-    if (t < 3.2 && sparks.length < 90) {
-      for (let i = 0; i < 2; i++) {
-        const u = Math.random(), sidePick = Math.random() < bw / (bw + bh), sm = Math.min(P.pw, P.ph);
-        const x = sidePick ? u * P.W : Math.random() < 0.5 ? 0 : P.W, y = sidePick ? (Math.random() < 0.5 ? 0 : P.H) : u * P.H;
-        sparks.push({ x, y, vx: (Math.random() - 0.5) * sm * 2, vy: -sm * (0.5 + Math.random() * 2) * (fitZ / cam.z), t0: now, life: 900 + Math.random() * 900, r: 0.8 + Math.random() * 1.4 });
-      }
-    }
+    ctx.globalAlpha = smooth(.12,P.film ? .72 : 1.4,t);
+    const cel = P.film?.frame(now,cam.z*dpr,fin) || P.img;
+    ctx.drawImage(cel,ox,oy,bw,bh);
+    ctx.globalAlpha = 1;
     if (!fin.told && t > 2.3) { fin.told = true; if (hooks.shown) hooks.shown(); }
   }
 
@@ -729,7 +713,7 @@ export function createTable(canvas, hooks) {
     }
     if (fin && gone < 1) { gone = Math.min(1, gone + dt / 700); const c = camTo; arrange(); camTo = c; busy = true; }
     if (held) { heldStep(dt); busy = true; }
-    if (busy || need || miss || glides.length || fx.length || sparks.length || fin) { need = false; draw(now); }
+    if (busy || need || miss || glides.length || fx.length || (fin && (!fin.told || P.film?.ready(now)))) { need = false; draw(now); }
   }
   measure();
   requestAnimationFrame(frame);

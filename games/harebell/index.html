@@ -42,7 +42,7 @@
   #hud button.off { opacity: .5; text-decoration: line-through; }
   body:not(.busy) #pause { visibility: hidden; opacity: 0; pointer-events: none; }
 
-  #note { position: fixed; left: 50%; top:max(calc(var(--sat) + 85px),13%); z-index: 2; transform: translate(-50%, 8px); max-width: calc(100vw - 32px); box-sizing: border-box; padding: 4px 18px 7px; font: italic 600 clamp(16px,4.7vw,21px)/1.15 var(--serif); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  #note { position: fixed; left: 50%; bottom:calc(6vh + var(--sab)); z-index: 2; transform: translate(-50%, 8px); max-width: calc(100vw - 32px); box-sizing: border-box; padding: 4px 18px 7px; font: italic 600 clamp(16px,4.7vw,21px)/1.15 var(--serif); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     color: var(--ink); background: rgba(248,238,212,.93); border-radius: 22px; box-shadow: 0 5px 20px rgba(40,34,70,.28); opacity: 0; pointer-events: none; transition: opacity .16s, transform .16s; }
   #note.show { opacity: 1; transform: translate(-50%, 0); }
 
@@ -75,21 +75,10 @@
   .who [data-r=hare] { order:-1; }
   .who button[data-r].sel { background:#f7cd80; border-color:#fff6cd; box-shadow:0 0 0 3px #164953,0 0 0 5px #ffdd89,0 6px 20px #14383d; }
   .who canvas { position:static; width:100%; height:100%; }
-  #pad { display:none; position:fixed; z-index:1; pointer-events:none; left:calc(var(--sal) + 4vw); right:calc(var(--sar) + 4vw);
-    bottom:calc(var(--sab) + 4vh); gap:clamp(7px,2vw,16px); }
-  #pad button { pointer-events:auto; touch-action:none; display:grid; place-items:center; padding:0;
-    background:#103c48a8; color:#ffefcb; width:clamp(52px,15vw,70px); aspect-ratio:1; border-radius:50%;
-    border:1.5px solid #fff2c9cc; box-shadow:0 3px 10px #24374845; }
-  #pad [data-act=down] { margin-left:auto; }
-  #pad svg { width:54%; height:54%; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-  #pad button:active { background:#fde1a6; color:var(--ink); transform:scale(.93); }
-  @media (any-pointer:coarse), (max-width:720px) { body.busy:not(.paused) #pad { display:flex; } }
   body.paused #pause svg { display:none; }
   body.paused #pause::after { content:"▶"; font-size:16px; }
   #bells { display:flex; gap:4px; align-items:center; font:italic 600 16px/1 var(--serif); }
   body:not(.busy) .fade { opacity:0; }
-  #how { display:inline-block; padding:4px 16px 6px; color:var(--ink);
-    text-shadow:none; background:#fff4d9dc; border-radius:40px; }
   .panel button:not([data-r]) {
     background:#f7cd7b; color:#283e43; border-color:#fff0bb;
     box-shadow:0 3px 0 #a47340,0 7px 14px #11293988;
@@ -117,20 +106,18 @@
     .who button[data-r] { width:46px; }
   }
   @media(orientation:landscape) {
-    #pad { bottom:calc(6vh + var(--sab)); }
-    #pad button { width:clamp(48px,15vh,68px); }
     .go { bottom:max(4vh,var(--sab)); }
     #title { padding-top:calc(4vh + var(--sat)); }
     .panel h1 { font-size:min(9vw,12.3vh,116px); }
     #over { padding-top:calc(3vh + var(--sat)); }
     #over .result { padding:max(15px,4vh) 5vw max(12px,3vh); }
-    #note { top:calc(15px + var(--sat)); max-width:calc(100vw - 342px); }
+    #note { bottom:calc(2vh + var(--sab)); }
   }
   @media(max-width:720px) and (orientation:landscape) {
     .panel h1 { font-size:min(7.3vw,11vh); }
     #title { padding-top:calc(5vh + var(--sat)); }
     #hud > div:last-child {gap:3px}
-    #note { max-width:calc(100vw - 302px); padding:4px 9px; font-size:15px; }
+    #note { padding:4px 9px; font-size:15px; }
     #tally { gap:0 4px;padding:4px 9px 5px 4px; }
     #luck { width:34px;height:34px; }
   }
@@ -141,18 +128,11 @@
     #luck { width:34px;height:34px; }
   }
   @media(max-width:580px) {
-    #note { top:calc(82px + var(--sat)); max-width:90vw; }
     .panel button:not([data-r]) { min-width:128px; }
-    #how { font-size:clamp(14px,4.4vw,18px); }
-  }
-  @media(max-width:580px) and (orientation:landscape) {
-    #note { top:calc(10px + var(--sat)); max-width:calc(100vw - 300px); }
   }
   @media(max-width:520px) and (orientation:landscape) {
-    #note { top:calc(60px + var(--sat)); max-width:90vw; }
     #over { padding-top:calc(54px + var(--sat)); }
     #title { padding-top:calc(49px + var(--sat)); }
-    #how { font-size:14px; }
   }
   #upd { position: fixed; left: 50%; top: calc(62px + var(--sat)); transform: translateX(-50%); display: none; font: italic 500 18px/1.2 var(--serif); padding: 5px 16px 7px; color: var(--ink); background: var(--cream); border-radius: 18px; cursor: pointer; box-shadow: 0 3px 14px rgba(0,0,0,.4); white-space: nowrap; z-index: 3; }
   #upd.on { display: block; }
@@ -179,17 +159,10 @@
   <div><button id="pause" title="Pause" aria-label="Pause"><svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor"><rect x="4.5" y="3.5" width="3.6" height="13" rx="1.6"/><rect x="11.9" y="3.5" width="3.6" height="13" rx="1.6"/></svg></button><button id="home" title="All games" aria-label="All games"><svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor"><circle cx="5.5" cy="5.5" r="3.4"/><circle cx="14.5" cy="5.5" r="3.4"/><circle cx="5.5" cy="14.5" r="3.4"/><circle cx="14.5" cy="14.5" r="3.4"/></svg></button><button id="snd" title="Sound" aria-label="Sound">&#9834;</button></div>
 </div>
 
-<div id="pad" role="group" aria-label="Run">
-  <button data-act="left" aria-label="Left"><svg viewBox="0 0 24 24"><path d="M12 5 5 12 12 19 M5 12H20"/></svg></button>
-  <button data-act="right" aria-label="Right"><svg viewBox="0 0 24 24"><path d="M12 5 19 12 12 19 M19 12H4"/></svg></button>
-  <button data-act="down" aria-label="Slide"><svg viewBox="0 0 24 24"><path d="M5 10 12 17 19 10 M12 17V3 M5 21H19"/></svg></button>
-  <button data-act="up" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M5 12 12 5 19 12 M12 5V20"/></svg></button>
-</div>
 <div id="note" role="status"></div>
 
 <div id="title" class="panel on">
   <h1><svg aria-hidden="true" class="sprig" viewBox="0 0 76 84"><g fill="currentColor"><path d="M72 67Q31 65 20 17Q24 64 72 69 M43 58Q23 58 12 40Q35 43 43 58 M53 62Q44 49 51 37Q61 52 53 62 M33 45Q25 32 35 22Q41 33 33 45 M24 32Q12 30 8 16Q23 20 24 32"/><circle cx="58" cy="30" r="2.5"/></g><path fill="#fff0bb" d="M19 17Q10 9 15 1Q26 9 19 17M34 63Q27 55 19 63Q25 69 34 63M50 36Q36 26 48 18Q60 24 50 36"/></svg>Hare Runner<svg aria-hidden="true" class="sprig" viewBox="0 0 76 84"><g fill="currentColor"><path d="M72 67Q31 65 20 17Q24 64 72 69 M43 58Q23 58 12 40Q35 43 43 58 M53 62Q44 49 51 37Q61 52 53 62 M33 45Q25 32 35 22Q41 33 33 45 M24 32Q12 30 8 16Q23 20 24 32"/><circle cx="58" cy="30" r="2.5"/></g><path fill="#fff0bb" d="M19 17Q10 9 15 1Q26 9 19 17M34 63Q27 55 19 63Q25 69 34 63M50 36Q36 26 48 18Q60 24 50 36"/></svg></h1>
-  <p id="how">Tap to jump · Swipe to steer or slide</p>
   <div class="go"><button id="begin">Play</button>
   <div class="who" role="group" aria-label="Runner"><button data-r="hare" aria-label="Hare"><canvas width="116" height="116"></canvas></button><button data-r="girl" aria-label="Girl"><canvas width="116" height="116"></canvas></button></div></div>
 </div>
@@ -204,7 +177,7 @@
 
 <div id="upd">A newer version is out. Tap to load it.</div>
 
-<script type="module" src="src/main.js?v=ffba6efa"></script>
+<script type="module" src="src/main.js?v=7cac4873"></script>
 <script>
 // Loads the new game after a deployment. tools/stamp.mjs writes the same hash
 // into the module URL above and into version.json. The page asks for

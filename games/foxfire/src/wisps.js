@@ -8,7 +8,7 @@
 // moving wisp is drawn as a stream: a run of overlapping discs along its path,
 // and a piece that leaves the board goes up as light (vanish).
 
-import { skinById, buildSkin, flatMap, DEFAULT_SKIN } from './skins.js?v=7c17d1e0';
+import { skinById, buildSkin, flatMap, DEFAULT_SKIN } from './skins.js?v=9236f985';
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;

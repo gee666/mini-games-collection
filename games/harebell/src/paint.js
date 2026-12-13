@@ -6,7 +6,7 @@
 // Shapes are given as functions that trace a path. Sprites are painted once
 // into small canvases, in paces, with the origin at the foot of the thing.
 
-import { makeRng } from './rules.js?v=ffba6efa';
+import { makeRng } from './rules.js?v=7cac4873';
 
 export const TAU = Math.PI * 2;
 export const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
@@ -466,7 +466,8 @@ function dolmen(P, r) {
   for (const s of [-1, 1]) P.wash(blob([[s * 0.36, 0.04], [s * 0.37, -0.5], [s * 0.4, -0.86], [s * 0.62, -0.86], [s * 0.64, -0.4], [s * 0.6, 0.04], [s * 0.48, 0.07]]), leg, { box: [-0.86, 0], ew: 0.06 });
   P.wash(blob([[-0.8, -0.98], [-0.74, -1.42], [-0.32, -1.68], [0.3, -1.72], [0.74, -1.5], [0.8, -1.04], [0.42, -0.8], [-0.42, -0.78]]), col, { box: [-1.72, -0.78], ew: 0.08, light: 0.2 });
   P.wash(blob([[-.69,-1.48],[-.37,-1.77],[.26,-1.78],[.7,-1.52],[.3,-1.42],[.15,-1.54],[-.33,-1.41]]),[124,163,93],{ew:.04,lw:.015});
-  P.stroke(poly([[-.2,-1.29],[0,-1.05],[.2,-1.29]],false),[255,222,142],1,.065);
+  P.stroke(circ(0,-1.22,.114),CREAM,.78,.025);
+  P.dot(0,-1.22,.052,GOLD);
   P.stroke(spiral(-0.4, -1.24, 0.2, 2.4, 1, 0), CREAM, 0.62, 0.026);
   P.stroke(spiral(0.4, -1.25, 0.2, 2.4, -1, Math.PI), CREAM, 0.62, 0.026);
 }

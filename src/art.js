@@ -642,7 +642,10 @@ function sundunk() {
 // go in one at a time, each with a flash of light. When the picture is whole
 // a band of light crosses it, and then the pieces slide back out.
 function keepsake() {
-  const COLS = 6, ROWS = 4, N = COLS * ROWS, STEP = 0.75, HOLD = 4.5, OUT = 1.2, LOOP = N * STEP + HOLD + OUT;
+  const COLS = 5, ROWS = 3, N = COLS * ROWS, STEP = 0.64, HOLD = 3, OUT = 1.2, LOOP = N * STEP + HOLD + OUT;
+  // Sample only the built-in prints. Never put a player's photos on the shelf.
+  const prints = ['whale','village','fox','lighthouse','stag','heron'];
+  let image, print = -1;
   let rng = 23;
   const rand = () => ((rng = (rng * 16807) % 2147483647) / 2147483647);
   // which way the tab on each seam points
@@ -679,6 +682,10 @@ function keepsake() {
   function picture(W, Hh) {
     const cv = document.createElement('canvas'); cv.width = W; cv.height = Hh;
     const g = cv.getContext('2d');
+    if (image?.naturalWidth) {
+      g.drawImage(image,0,0,W,Hh);
+      return cv;
+    }
     const sky = g.createLinearGradient(0, 0, 0, Hh);
     sky.addColorStop(0, '#3f8f9a'); sky.addColorStop(0.42, '#f3c98a'); sky.addColorStop(0.7, '#f08d5e'); sky.addColorStop(1, '#c25a5c');
     g.fillStyle = sky; g.fillRect(0, 0, W, Hh);
@@ -704,7 +711,7 @@ function keepsake() {
   }
 
   function build(w, h, dpr) {
-    bw = w * 0.56; bh = (bw * ROWS) / COLS; bx = (w - bw) / 2; by = h * 0.13; pw = bw / COLS; ph = bh / ROWS; pad = Math.ceil(Math.max(pw, ph) * 0.34);
+    bw = w * 0.74; bh = (bw * ROWS) / COLS; bx = (w - bw) / 2; by = h * 0.1; pw = bw / COLS; ph = bh / ROWS; pad = Math.ceil(Math.max(pw, ph) * 0.34);
     const pic = picture(Math.round(bw * dpr), Math.round(bh * dpr));
     sprites = [];
     for (let id = 0; id < N; id++) {
@@ -724,11 +731,19 @@ function keepsake() {
     for (let id = 0; id < N; id++) {
       const s = sprites[id], q = wait[id], low = by + bh + h * 0.05;
       if (q.z === 0) { s.wx = w * 0.04 + q.u * (w * 0.92 - pw); s.wy = low + q.v * Math.max(0, h * 0.97 - low - ph); }
-      else { s.wx = q.z === 1 ? w * 0.02 + q.u * (bx - pw - w * 0.05) : bx + bw + w * 0.03 + q.u * (w * 0.95 - bx - bw - pw); s.wy = h * 0.1 + q.v * (h * 0.8 - ph); }
+      else { s.wx = q.z === 1 ? w * .009 : w * .991 - pw; s.wy = h * 0.1 + q.v * (h * 0.8 - ph); }
     }
   }
 
   return function draw(ctx, w, h, t) {
+    t += STEP * (N - 7);
+    const index = Math.floor(t / LOOP) % prints.length;
+    if (print !== index) {
+      print = index;
+      const img = new Image();
+      img.onload = () => { if (index === print) { image = img; key = ''; } };
+      img.src = `games/keepsake/pics/${prints[index]}-s.jpg`;
+    }
     const dpr = Math.min(window.devicePixelRatio || 1, 2), k2 = w + 'x' + h + 'x' + dpr;
     if (k2 !== key) { key = k2; build(w, h, dpr); }
     // the cloth, and window light wandering over it

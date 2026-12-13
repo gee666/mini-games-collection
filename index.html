@@ -22,22 +22,41 @@
 }
 * {box-sizing:border-box}
 body {margin:0; font:500 22px/1.15 var(--hand); min-height:100dvh; -webkit-tap-highlight-color:transparent}
-#night {position:fixed; inset:0; z-index:-2; background:radial-gradient(ellipse 65% 42% at 72% 2%,#28475488,transparent),radial-gradient(ellipse 70% 66% at 9% 38%,#56395d80,transparent),linear-gradient(#15192c,#0d101e 78%)}
-#stars {position:absolute; inset:0; width:100%; height:100%}
+#night {position:absolute; inset:0; z-index:-2; height:100svh; overflow:hidden; background:radial-gradient(ellipse 65% 42% at 72% 2%,#28475488,transparent),radial-gradient(ellipse 70% 66% at 9% 38%,#56395d80,transparent),linear-gradient(#15192c,#0d101e 78%)}
+#stars,#tide {position:absolute; inset:0; width:100%; height:100%}
+body:not(.listening) #night {mask-image:linear-gradient(#000 70%,transparent)}
+body {background:radial-gradient(ellipse at 80% 76%,#2a233c88,transparent 60%)}
+header, main {transition:opacity .55s ease}
+.explore {position:absolute; z-index:1; min-width:44px; transform:translate(-50%,-50%); border-radius:50%}
+#moon {left:13.6%; width:min(12vw,150px); aspect-ratio:1}
+#fish {left:84.7%; width:23vw; height:36%}
+.explore:hover {box-shadow:0 0 32px #ffdda312; background:#ffe9b405}
+.listening {overflow:hidden}
+.listening #night {position:fixed; height:100dvh; z-index:0}
+.listening main,.listening header {opacity:0; pointer-events:none}
+#crossing {position:fixed; inset:0; touch-action:none; z-index:4; cursor:crosshair}
+#crossing div {position:absolute; top:max(14px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right)); display:flex; gap:10px}
+#crossing button {border-radius:50%; width:48px; height:48px; border:1px solid #fff0c15c; background:#11172987; display:grid; place-items:center}
+#crossing svg {width:23px; height:23px; fill:none;stroke:var(--paper);stroke-width:1.6;stroke-linecap:round}
+#chorus.off svg {opacity:.5}
+#chorus:not(.off) .mute {display:none}
+#crossing p {position:absolute; bottom:max(5vh,env(safe-area-inset-bottom)); left:0; right:0; text-align:center; pointer-events:none; text-shadow:0 1px 5px #0d101e; transition:opacity .7s}
+#crossing.played p {opacity:0}
 #grain {position:fixed; inset:0; z-index:3; pointer-events:none; opacity:.26; mix-blend-mode:overlay;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.78' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
 button,a {color:inherit; cursor:pointer; font:inherit; text-decoration:none; touch-action:manipulation}
 button {background:none; border:0; padding:0; min-height:44px}
 :focus-visible {outline:2px dashed var(--light); outline-offset:3px}
-header {text-align:center; padding:calc(env(safe-area-inset-top) + clamp(24px,4vh,48px)) 0 21px}
+header {position:relative; overflow:clip; text-align:center; padding:calc(env(safe-area-inset-top) + clamp(24px,4vh,48px)) 0 29px}
 .kicker {display:inline-block; transform:rotate(-3deg); font-size:clamp(21px,2vw,28px); color:#e9dbbf}
 h1 {font:italic 600 clamp(62px,10vw,128px)/.9 var(--serif); margin:0; letter-spacing:-.025em; color:#efe5cb;
   background:linear-gradient(110deg,#f5eddb 10%,#f7dca2 35%,#d7c5ec 60%,#b3e0de 83%,#f4e6c7); background-size:180% 100%;
   -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; animation:shine 17s ease-in-out infinite alternate; filter:drop-shadow(0 3px 19px #090a1f99)}
 @keyframes shine {to{background-position:100% 0}}
 .swash {display:block; width:min(330px,60vw); margin:7px auto 4px; color:#f1d897}
-nav {display:flex; gap:clamp(12px,3vw,42px); justify-content:center; font-size:clamp(19px,2vw,26px)}
-nav button {position:relative; color:#e2deed; min-width:44px}
+nav {position:relative; isolation:isolate; display:flex; gap:clamp(12px,3vw,42px); justify-content:center; font-size:clamp(19px,2vw,26px)}
+nav::before {content:''; position:absolute; z-index:-1; inset:-17px 0; background:radial-gradient(ellipse 55% 51% at center,#080e21bb,transparent); width:min(920px,118%); left:50%; transform:translateX(-50%); pointer-events:none}
+nav button {text-shadow:0 1px 4px #071523,0 0 9px #061425; position:relative; color:#f3ebee; min-width:44px}
 nav button[aria-pressed=true] {color:var(--light)}
 nav button[aria-pressed=true]::after {content:''; position:absolute; bottom:1px; left:0; width:100%; height:4px; border-top:2px solid currentColor; border-radius:50%; transform:rotate(-3deg)}
 main {max-width:1330px; margin:auto; padding:0 max(4vw,env(safe-area-inset-right)) calc(38px + env(safe-area-inset-bottom)) max(4vw,env(safe-area-inset-left))}
@@ -66,7 +85,8 @@ li a {display:block; border-radius:inherit; padding:9px 9px 0}
 @media(max-width:740px) {
   main {padding-inline:max(3.5vw,env(safe-area-inset-left)) max(3.5vw,env(safe-area-inset-right))}
   #games {grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 12px}
-  header {padding-bottom:13px}
+  header {padding-top:calc(37px + env(safe-area-inset-top));padding-bottom:33px}
+  #moon {left:11.2%}
   h1 {font-size:15vw}
   .caption {font-size:clamp(19px,4.8vw,31px); min-height:48px; padding:0 29px 1px 2px}
   li a {padding:6px 6px 0}
@@ -83,9 +103,18 @@ li a {display:block; border-radius:inherit; padding:9px 9px 0}
 </style>
 </head>
 <body>
-<div id="night"><canvas id="stars" aria-hidden="true"></canvas></div><div id="grain"></div>
+<div id="night" aria-hidden="true"><canvas id="stars"></canvas><canvas id="tide"></canvas></div><div id="grain"></div>
+<div id="crossing" role="dialog" aria-label="The lantern fish" aria-modal="true" hidden>
+  <div>
+    <button id="chorus" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M8 17V6L20 3V15M8 17a3 2.5 0 1 1-6 0a3 2.5 0 1 1 6 0M20 15a3 2.5 0 1 1-6 0a3 2.5 0 1 1 6 0"/><path class="mute" d="M3 2L21 22"/></svg></button>
+    <button id="shore" aria-label="Back to games"><svg viewBox="0 0 24 24"><path d="M5 5L19 19M19 5L5 19"/></svg></button>
+  </div>
+  <p>Draw a tune across the sky</p>
+</div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><path id="heart" d="M12 21C9 18 2 14 2 8.5A5.5 5.5 0 0 1 12 5.4 5.5 5.5 0 0 1 22 8.5C22 14 15 18 12 21Z"/></defs></svg>
 <header>
+  <button class="explore" id="moon" aria-label="Explore the moonlit bay" title="Explore the moonlit bay"></button>
+  <button class="explore" id="fish" aria-label="Follow the lantern fish" title="Follow the lantern fish"></button>
   <span class="kicker">a collection of</span>
   <h1>Mini Games</h1>
   <svg class="swash" viewBox="0 0 330 21" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true">
@@ -106,6 +135,6 @@ li a {display:block; border-radius:inherit; padding:9px 9px 0}
   <button id="install">Install Mini Games</button>
   <p id="hint" role="status"></p>
 </main>
-<script type="module" src="src/main.js?v=ed963e35"></script>
+<script type="module" src="src/main.js?v=c042d142"></script>
 </body>
 </html>

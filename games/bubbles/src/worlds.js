@@ -1,11 +1,13 @@
-// Five worlds. Each one is a set of sky numbers (the sky itself is a shader),
+import { whaleRoad } from './whale-road.js?v=0c5db885';
+
+// Six worlds. Each one is a set of sky numbers (the sky itself is a shader),
 // a set of orb style numbers (the orbs are a shader too), and a build() that
 // paints scenery layers with code and registers little animations for them.
 //
 // Positions are in view units: x and y run from -1 to 1 across a 3:2 frame
 // centred on the board, z is depth in world units (negative is further away).
 
-import { hsl } from './paint.js?v=6fcee84b';
+import { hsl } from './paint.js?v=0c5db885';
 
 const TAU = Math.PI * 2;
 
@@ -17,7 +19,7 @@ function K(h, s, l) {
 }
 
 const ORB0 = { stem: 0, gloss: 0, glow: 0, fuzz: 0, ribs: 0, crater: 0, clear: 0 };
-const SKY0 = { hor: -0.4, stars: 0, moon: 0, moonR: 0.13, moonPos: [0.5, 0], water: 0, mist: 0, rays: 0, milky: 0, cloud: 0, glowAmt: 0, glowPos: [0, -0.4], aurora: 0 };
+const SKY0 = { deep: 0, hor: -0.4, stars: 0, moon: 0, moonR: 0.13, moonPos: [0.5, 0], water: 0, mist: 0, rays: 0, milky: 0, cloud: 0, glowAmt: 0, glowPos: [0, -0.4], aurora: 0 };
 
 // ------------------------------------------------------------ painters
 
@@ -494,5 +496,12 @@ export const WORLDS = [
     sky: { ...SKY0, top: K(232, 32, 13), mid: K(255, 24, 24), hor: -0.36, water: 1, glow: K(22, 70, 58), glowAmt: 0.6, glowPos: [-0.35, -0.36], stars: 0.25, cloud: 0.5, low: K(222, 36, 10) },
     skyHorCol: K(340, 30, 42),
     orb: { ...ORB0, crater: 1, gloss: 0.3 },
+  },
+  {
+    name: 'The whale road', note: 'pearls', build: whaleRoad, root: 98, form: 5,
+    tint: [0.52, 0.94, 1.24],
+    sky: { ...SKY0, deep: 1, top: K(184, 48, 44), mid: K(195, 62, 22), hor: -0.86, low: K(229, 55, 8), glow: K(166, 58, 67), glowAmt: 0.5, glowPos: [0.18, -0.19] },
+    skyHorCol: K(214, 58, 14),
+    orb: { ...ORB0, gloss: 0.65, clear: 0.13 },
   },
 ];

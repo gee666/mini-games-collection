@@ -1,3 +1,5 @@
+import { createCrown } from './crown.js?v=9236f985';
+
 const TAU = Math.PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -35,10 +37,11 @@ export function glowSprite(color) {
 }
 
 // Twilight in the hills. Cache the washes and pen work at screen resolution.
-// Only the foxes, drifting lights, sparks and chimney smoke change each frame.
+// Keep the moving lights and the white hart between the washes and the foxes.
 export function createForest() {
   let E, scene, house, moon;
   const flies = [];
+  const crown = createCrown(glowSprite);
   const gold = '#ffdc91';
   function oval(g,x,y,a,b,color,angle=0) {
     g.fillStyle=color; g.beginPath(); g.ellipse(x,y,a,b,angle,0,TAU); g.fill();
@@ -92,7 +95,7 @@ export function createForest() {
     moon=null;
     if(!title){
       const x=wide?w-board.x*.5:w*.43;
-      const y=wide?Math.max(E.stack?177:143,hz*.36):Math.max(24,(board.y-89)*.5);
+      const y=wide?Math.max((E.stack?158:116)+h*.105,hz*.36):Math.max(24,(board.y-89)*.5);
       const a=Math.min(edge*.18,y*.47,h*.06);
       moon={x,y,r:a};
       g.save(); g.translate(x,y);
@@ -123,9 +126,19 @@ export function createForest() {
       }
       if(j>=1)for(let x=0;x<w;x+=unit*.012)fir(g,x,ridge(x)+4,unit*(.01+r()**2*.027*j),color);
     }
+    // On short screens the winter moon sits low over the hills.
+    if(wide&&moon&&moon.y+moon.r>hz*.68){
+      const {x,y,r:a}=moon;
+      g.save();g.shadowColor=gold;g.shadowBlur=a*.7;
+      oval(g,x,y,a,a,'#ffe9b9');g.restore();
+    }
     for(const sign of [-1,1]){
       g.save();if(sign===1){g.translate(w,0);g.scale(-1,1)}
-      for(let i=0;i<8;i++)fir(g,r()*edge*.8,hz*1.07,unit*(.12+r()*.27),'#163344');
+      for(let i=0;i<8;i++){
+        const x=r()*edge*.8, ht=unit*(.12+r()*.27);
+        const cap=wide&&sign===1&&Math.abs(x-edge*.5)<edge*.23?hz*1.07-moon.y-moon.r*1.48:ht;
+        fir(g,x,hz*1.07,Math.min(ht,cap),'#163344');
+      }
       // Crooked trunk with curling boughs and pendant leaves.
       const a=Math.min(unit*.42,edge);
       g.scale(a/100,hz/220);
@@ -150,28 +163,55 @@ export function createForest() {
     const homeX=wide?w-edge*.48:w*.76;
     cottage(g,homeX,floor,Math.min(edge*.34,unit*.15,(h-floor)*.48));
     const lawn=g.createLinearGradient(0,floor,0,h);
-    lawn.addColorStop(0,'#2c6361');lawn.addColorStop(1,'#0f2435');
+    lawn.addColorStop(0,'#316d65');lawn.addColorStop(.44,'#194857');lawn.addColorStop(1,'#0d2136');
     g.fillStyle=lawn;g.beginPath();g.moveTo(0,h);g.lineTo(0,floor-6);
     g.quadraticCurveTo(w*.43,floor+22,w,floor-12);g.lineTo(w,h);g.fill();
-    for(let i=0;i<620;i++)oval(g,w*r(),floor+r()*(h-floor),unit*r()*.1,r()*5,i%3?'#95d4920c':'#031b320f');
-    for(let i=0;i<w*.8;i++) {
-      const x=r()*w,y=floor+10+r()*(h-floor),a=(.003+r()*.013)*unit;
-      for(const d of [-.7,0,.7])oval(g,x-d*a*.6,y,a*.13,a*.67,'#7eb38845',d);
-      if(i%9===0)oval(g,x,y-a,1.4,1.6,i%2?'#f8b16a':'#fee5b3');
+    // Lamplight on the path down the slope.
+    const walk=h-floor;
+    g.save();g.translate(homeX,floor);g.scale(house.s/100,walk/100);
+    fill(g,'M-5 0C-97 18 105 12 35 27C-28 41 -124 40 -290 100H-175C-125 49 74 44 69 24C66 11 -59 15 5 0','#e8d89126');
+    pen(g,'M-2 2C-72 16 97 14 42 28C-8 41 -155 58 -197 81','#eece845c',.7);
+    g.restore();
+    for(let i=0;i<1100;i++){
+      const y=floor+5+r()*walk;
+      oval(g,w*r(),y,unit*r()**3*.09+1,r()*walk*.025,i%3?'#90d3a40e':'#07162c19',.065*Math.sin(y/15));
+    }
+    for(let i=0;i<w*.23;i++){
+      const x=r()*w,y=floor+9+r()*walk,a=(.004+r()*.021)*unit;
+      pen(g,`M${x} ${y}q-1 -${a*.44} ${a*.33} -${a}`,'#95cb9c72',.65);
+      oval(g,x-a*.11,y-a*.5,a*.12,a*.37,'#72bda464',-.56);
+      if(i%4===0)oval(g,x+a*.33,y-a,1.1,1.8,i%8?'#ffcb80':'#fff3bf',.64);
     }
     for(const side of [-1,1]) {
       g.save();if(side>0){g.translate(w,0);g.scale(-1,1)}
       g.translate(0,h);g.scale(unit/420,unit/420);
-      for(let i=0;i<44;i++){
-        const x=r()*155,y=-r()*94*(1-x/180);
-        oval(g,x,y,10,27,['#122639','#133444','#194253'][i%3],r()*2);
+      for(let i=0;i<40;i++){
+        const x=r()*150,y=-r()*60*(1-x/180);
+        oval(g,x,y,10,26,['#091d30','#133444','#194253'][i%3],r()*2);
       }
-      for(let j=0;j<14;j++){
-        const x=r()*158,a=r()*85*(1-x/190)+12;
-        pen(g,`M${x} 0q-12 -${a/2} 0 -${a}`,'#679487',1.3);
-        for(let i=0;i<6;i++)oval(g,x-5+(i%2?6:-6),-a*.8+i*a*.13,3.6,9,i%2?'#386459':'#568575',i%2?.96:-.96);
-        for(let i=0;i<5;i++)oval(g,x+Math.cos(i*TAU/5)*4,-a+Math.sin(i*TAU/5)*4,3,3,j%3?'#ef925d':'#ffd99b');
-        oval(g,x,-a,2,2,'#ffe9ad');
+      // Maidenhair ferns with still unopened tips.
+      for(let i=0;i<9;i++){
+        const x=7+i*16+r()*8, a=(.73+r()*.48)*(1-x/194);
+        g.save();g.translate(x,4);g.rotate(r()*.86-.34);g.scale(a,a);
+        const c=['#348077','#2b6568','#498d7d'][i%3];
+        pen(g,'M0 0C-39 -69 18 -65 6 -91C-1 -107 -22 -92 -10 -83Q-4 -79 -4 -88',c,2.7);
+        pen(g,'M-2 0C-38 -67 15 -66 5 -91Q1 -100 -8 -96','#b0cf93aa',1);
+        for(let j=0;j<11;j++){
+          const v=j/11, x=-14*Math.sin(v*4.1)-3, y=-8-j*5.95;
+          g.save();g.translate(x,y);g.rotate(.85*v-.43);g.scale((j%2?1:-1)*(1-v*.53),1-v*.35);
+          fill(g,'M0 0Q-6 -14 -27 -13Q-23 -1 0 0',c);
+          pen(g,'M0 0Q-9 -5 -20 -10','#c9dba177',.8);g.restore();
+        }
+        g.restore();
+      }
+      for(let i=0;i<7;i++){
+        const x=14+i*17+r()*11, a=(32+r()*51)*(1-x/165);
+        pen(g,`M${x-10} 0q-2 -${a*.64} 10 -${a}`,'#8c9b66',1);
+        for(let j=0;j<3;j++){
+          const xx=x-j*4, yy=-a+j*6;
+          oval(g,xx,yy,3.8-j*.55,5-j*.75,i%3?'#d97843':'#eda850',.56);
+          oval(g,xx-.9,yy-1.8,1.2,1.9,'#ffe7a6',.48);
+        }
       }
       g.restore();
     }
@@ -180,9 +220,10 @@ export function createForest() {
     flies.push({x,y,col,age:x==null?3:0,p:Math.random()*TAU});
     if(flies.length>46)flies.shift();
   }
-  function drawBack(g,t,dt){
+  function drawBack(g,t,palette){
     const {w,h,hz}=E;
     g.drawImage(scene,0,0,w,h);
+    if(!E.title) crown.draw(g,t,E,moon,palette);
     // Puffs curl into the evening sky.
     const {x,y,s}=house;
     for(let i=0;i<18;i++){
@@ -211,5 +252,10 @@ export function createForest() {
     }
     g.restore();
   }
-  return {layout,drawBack,drawFront,release,reset(){flies.length=0},get moon(){return moon}};
+  const {remember, awaken, saveCrown, restoreCrown} = crown;
+  return {
+    layout, drawBack, drawFront, release, remember, awaken, saveCrown, restoreCrown,
+    reset(){ flies.length=0; restoreCrown(); },
+    get moon(){ return moon; }
+  };
 }

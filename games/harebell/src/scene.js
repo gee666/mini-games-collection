@@ -30,12 +30,13 @@
 // painted after that is also cut out of the sheet. So a stone in front of a
 // lit window hides it, and a firefly passes behind a tree.
 
-import { butterfly } from './characters.js?v=ffba6efa';
-import { clearing } from './meadow.js?v=ffba6efa';
-import { LW, BH, RAMP, makeRng } from './rules.js?v=ffba6efa';
-import { makeTextures, makeSprites, makeHills, paperOver, rgb, mix, tone, vivid, TAU, CREAM, INK } from './paint.js?v=ffba6efa';
-import { drawGirl, step } from './girl.js?v=ffba6efa';
-import { drawHare, stride } from './hare.js?v=ffba6efa';
+import { butterfly, brushes } from './characters.js?v=7cac4873';
+import { migration } from './migration.js?v=7cac4873';
+import { clearing } from './meadow.js?v=7cac4873';
+import { LW, BH, RAMP, FLY_T, makeRng } from './rules.js?v=7cac4873';
+import { makeTextures, makeSprites, makeHills, paperOver, rgb, mix, tone, vivid, TAU, CREAM } from './paint.js?v=7cac4873';
+import { drawGirl, step } from './girl.js?v=7cac4873';
+import { drawHare, stride } from './hare.js?v=7cac4873';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const D = 5;            // the eye is this far behind the hare
@@ -151,7 +152,8 @@ export function makeScene(cv, skyCv, seed = 1) {
   const drawClearing = clearing(tex,sp);
   const v = { dTurn: 0, W: 0, H: 0, dpr: 1, cx: 0, cyv: 0, f: 1, camH: 1, c: 0, e: 0, crestY: 0, hareY: 0, camX: 0, xMax: 10, drop: 0, camH0: 1, c0: 0, lift: 0, B: 0, tilt: 0, far: FAR, turn: 0 };
   let dome = null, strips = [], stripW = 0, stripH = 0, hareCv = document.createElement('canvas'), hg = hareCv.getContext('2d'), hs = 1;
-  const stars = [], clouds = [], motes = [], parts = [], birds = { t: 6, list: [] };
+  const stars = [], clouds = [], motes = [], parts = [];
+  const flock = migration(ctx, tex, { brushes, paperOver, TAU, FLY_T });
   const R = makeRng(seed + 99);
   for (let i = 0; i < 90; i++) stars.push({ x: R(), y: R() ** 1.4, r: 0.5 + R() * 1.1, ph: R() * TAU, big: R() < 0.12 });
   for (let i = 0; i < 7; i++) clouds.push({ x: R() * 1.5, y: 0.04 + R() * 0.22, k: 0.6 + R() * 0.7, sp: 0.004 + R() * 0.006, v: i % 4 });
@@ -371,7 +373,7 @@ export function makeScene(cv, skyCv, seed = 1) {
     sky.globalAlpha = 1;
   }
 
-  function drawFar(P, time, dt) {
+  function drawFar(P, time, dt, game) {
     const W = v.W, H = v.H;
     for (const c of clouds) {
       c.x += c.sp * dt - v.dTurn * 0.35; if (c.x > 1.45) c.x -= 1.9; else if (c.x < -0.45) c.x += 1.9;
@@ -380,24 +382,12 @@ export function makeScene(cv, skyCv, seed = 1) {
       ctx.drawImage(s.cv, c.x * W - w / 2, c.y * H, w, h);
     }
     ctx.globalAlpha = 1;
-    // birds, now and then
-    if ((birds.t -= dt) < 0 && P.night < 0.5) {
-      birds.t = 14 + Math.random() * 16;
-      const dir = Math.random() < 0.5 ? -1 : 1, y = H * (0.08 + Math.random() * 0.16);
-      for (let i = 0; i < 5 + ((Math.random() * 3) | 0); i++) birds.list.push({ x: dir > 0 ? -30 - i * 22 : W + 30 + i * 22, y: y + Math.abs(i - 2) * 9 + Math.random() * 6, dir, ph: Math.random() * TAU, s: 5 + Math.random() * 2 });
-    }
-    ctx.strokeStyle = rgb(INK, 0.55); ctx.lineWidth = 1.2; ctx.lineCap = 'round';
-    for (let i = birds.list.length - 1; i >= 0; i--) {
-      const b = birds.list[i];
-      b.x += b.dir * 34 * dt; b.y += Math.sin(time + b.ph) * 2 * dt;
-      if (b.x < -60 || b.x > W + 60) { birds.list.splice(i, 1); continue; }
-      const f = Math.sin(time * 7 + b.ph) * 0.5;
-      ctx.beginPath(); ctx.moveTo(b.x - b.s, b.y - b.s * f); ctx.quadraticCurveTo(b.x - b.s * 0.4, b.y - b.s * (0.5 + f * 0.4), b.x, b.y); ctx.quadraticCurveTo(b.x + b.s * 0.4, b.y - b.s * (0.5 + f * 0.4), b.x + b.s, b.y - b.s * f); ctx.stroke();
-    }
+    flock.crossing(v, game, time, P.night, land.seed);
     // three bands of hills, each paler than the one in front of it
     const foot = v.crestY + v.drop + 10;
     for (let i = 0; i < 3; i++) {
       const y = foot - stripH + (i - 2) * stripH * 0.2, off = (((time * (2.5 + i * 3.5) + v.camX * (5 + i * 9) + v.turn * W * (0.75 + i * 0.12)) % stripW) + stripW) % stripW;
+      if (i === 2) flock.mist(v, time, P.night, false);
       // the horizon tips with the turn
       ctx.setTransform(v.dpr, v.tilt * v.dpr, 0, v.dpr, 0, -v.cx * v.tilt * v.dpr);
       for (let x = -off; x < W; x += stripW) ctx.drawImage(strips[i], x, y, stripW, stripH + 40);
@@ -585,7 +575,7 @@ export function makeScene(cv, skyCv, seed = 1) {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, cv.width, cv.height);
     base();
-    drawFar(P, time, dt);
+    drawFar(P, time, dt, game);
 
     if(game.calm) {
       drawClearing(ctx,v,time,P,api.runner==='girl');
@@ -611,6 +601,13 @@ export function makeScene(cv, skyCv, seed = 1) {
       const sh = t.sway ? Math.sin(time * 1.2 + t.ph) * 0.016 * t.sway : 0;
       const ky = t.key === 'sheep' ? t.k * (1 + 0.025 * Math.sin(time * 2.6 + t.ph)) : t.k;
       add(d, s, t.x, 0, t.k * t.flip, ky, sh, clamp((d-1.1)/1.3,0,1)*clamp(((small?28:72)-d)/(small?10:34),0,1), s.lit || null, s.smoke ? t : null);
+    }
+    // A fisher stands in the shallows. Sort her with the reeds and trees.
+    for (const brook of brooks) {
+      const d = brook.z + brook.len*.5 - camZ;
+      if (d < 3 || d > 30) continue;
+      const side = Math.sin(brook.z*25 + land.seed) > 0 ? 1 : -1;
+      add(d, null, side*2.72, 0, side, 1, 0, clamp((30-d)/8,0,1), null, 'fisher');
     }
     for (const it of game.items) {
       const d = it.z - camZ;
@@ -655,6 +652,7 @@ export function makeScene(cv, skyCv, seed = 1) {
       if (m.d < 1.6) { m.d = 36 + Math.random() * 14; m.x = (Math.random() - 0.5) * 16; m.y = 0.2 + Math.random() * 3.4; }
       add(m.d, null, m.x + Math.sin(time * 0.9 + m.ph) * 0.5, m.y + Math.sin(time * 1.3 + m.ph * 2) * 0.3, 1, 1, 0, 1, null, 'mote').m = m;
     }
+    if (game.fly) add(D + 1.3, null, 0, 0, 1, 1, 0, 1, null, 'escort');
     add(D + 0.05, null, game.x, game.y, 1, 1, 0, 1, null, 'hare');
     list.sort((a, b) => b.d - a.d);
 
@@ -663,6 +661,13 @@ export function makeScene(cv, skyCv, seed = 1) {
     lit = false;
     let i = 0;
     const drawOne = (o) => {
+      if (o.extra === 'fisher') {
+        const dx = o.x-v.camX+bend(o.d);
+        base();
+        ctx.globalAlpha = o.al;
+        flock.fisher(gx(dx,o.d), gy(dx,o.d), v.f/o.d, o.kx, o.d, time);
+        return;
+      }
       if(o.extra==='butterfly'){
         const dx=o.x-v.camX+bend(o.d);
         base();ctx.save();ctx.translate(gx(dx,o.d),gy(dx,o.d,o.y));
@@ -672,6 +677,10 @@ export function makeScene(cv, skyCv, seed = 1) {
       }
       if (o.extra === 'turf') { drawTurf(o); return; }
       if (o.extra === 'mote') { mote(o, night, time); return; }
+      if (o.extra === 'escort') {
+        base(); flock.escort(v, game, time);
+        return;
+      }
       if (o.extra === 'hare') {
         drawHareAt(game, time);
         if (lit) { toLights(true); lctx.globalAlpha = hareAt.a; lctx.drawImage(hareCv, hareAt.x, hareAt.y, hareAt.w, hareAt.w); toPicture(); }
@@ -700,6 +709,7 @@ export function makeScene(cv, skyCv, seed = 1) {
     const haze=ctx.createLinearGradient(0,horizon-H*.11,0,horizon+H*.12);
     haze.addColorStop(0,rgb(P.low,0));haze.addColorStop(.47,rgb(P.low,.32));haze.addColorStop(1,rgb(P.low,0));
     ctx.fillStyle=haze;ctx.fillRect(0,horizon-H*.11,W,H*.23);
+    flock.mist(v, time, night, true);
     for (; i < list.length; i++) drawOne(list[i]);
     base();
 
@@ -717,7 +727,6 @@ export function makeScene(cv, skyCv, seed = 1) {
     ctx.globalAlpha = 1;
 
     drawAir(game, P, time, dt);
-    signpost(game,time);
     if (game.safe > 0 && game.rescuedAt != null) {
       const age = game.time - game.rescuedAt;
       if (age < 1.45) {
@@ -735,27 +744,6 @@ export function makeScene(cv, skyCv, seed = 1) {
         ctx.restore();
       }
     }
-  }
-
-  // A single waymark, on the current path only. Light it when the
-  // input will clear the obstacle, then let the artwork speak for itself.
-  function signpost(game,time) {
-    const cue = game.waymark();
-    if (!cue) return;
-    const { obstacle:o, ahead, active, direction } = cue;
-    const angle = direction * Math.PI / 2;
-    const d=D+o.z-game.z, dx=game.lane*LW-v.camX+bend(d);
-    const r=clamp(v.H*.026,11,21)*(active?1.06+.065*Math.sin(15*time):.89);
-    const h={stone:2.35,barrow:1.86,wall:.78,dolmen:1.7,brook:.1}[o.type];
-    ctx.save();
-    ctx.translate(gx(dx,d),gy(dx,d,h)-r-4);
-    ctx.globalAlpha=clamp((1.3-ahead)*5,0,1)*clamp((ahead-.06)*8,0,1);
-    ctx.fillStyle=active?'#ffe093':'#184551';
-    ctx.strokeStyle=active?'#5c4635':'#fff1cb';
-    ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.fill();ctx.stroke();
-    ctx.rotate(angle);ctx.scale(r,r);ctx.lineWidth=.17;ctx.lineJoin=ctx.lineCap='round';
-    ctx.beginPath();ctx.moveTo(-.44,-.08);ctx.lineTo(0,-.54);ctx.lineTo(.44,-.08);
-    ctx.moveTo(0,-.5);ctx.lineTo(0,.48);ctx.stroke();ctx.restore();
   }
 
   function drawTurf(o){
@@ -783,11 +771,6 @@ export function makeScene(cv, skyCv, seed = 1) {
     ctx.globalAlpha*=.85;
     ctx.drawImage(tex.bloom,30,(o.index*19)%380,100,90,Math.min(p[0],q[0]),Math.min(p[1],q[1]),Math.abs(q[0]-p[0])+1,Math.abs(q[1]-p[1])+1);
     ctx.restore();
-    if(o.ramp && o.index<3){
-      ctx.strokeStyle='#fff1ab';ctx.lineWidth=Math.max(1,.05*v.f/b);
-      ctx.beginPath();ctx.moveTo(...point(-.18,a,h0));ctx.lineTo(...point(0,a+.43,height(o.index+.43)));
-      ctx.lineTo(...point(.18,a,h0));ctx.stroke();
-    }
     ctx.globalAlpha=1;
   }
 

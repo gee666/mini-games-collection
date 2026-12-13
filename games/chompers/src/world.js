@@ -158,6 +158,20 @@ export function createWorld(hooks = {}) {
       tooth(bx + 13, BED - 4);
       return p.x1;
     },
+    // Follow the teeth under the hook, surface, then clear the hippo.
+    // Space the two by travel time. Allow for acceleration since generation.
+    crossing(x) {
+      const v = Math.min(152, w.speed + 9);
+      const bx = x + v, hx = bx + 26 + v * 1.22;
+      const p = pool(x, hx + 26 + v - x);
+      ob({ kind: 'boat', x: bx, w: 26, h: 34, hook: 14, ph: Math.random() * 6 });
+      ob({ kind: 'hippo', x: hx, w: 26, h: BED, ph: Math.random() * 6 });
+      tooth(bx + 17, BED - 4);
+      tooth(bx + 26 + v * .24, 27);
+      tooth(bx + 26 + v * .48, 11);
+      arc(hx + 13, -29, 3, 21, 6);
+      return p.x1;
+    },
     hippo(x) {
       const len = Math.round(w.speed * 2.4), p = pool(x, len), hx = p.x0 + len * 0.5;
       ob({ kind: 'hippo', x: hx, w: 26, h: BED, ph: Math.random() * 6 });
@@ -221,7 +235,10 @@ export function createWorld(hooks = {}) {
     // never the same thing twice running
     const other = (list) => { let k; do k = pick(list); while (k === w.lastPat && list.length > 1); return (w.lastPat = k); };
     let end;
-    if (wantPool) {
+    if (w.count === 4 || (t >= 2 && w.count % 8 === 4)) {
+      end = POOL.crossing(x + 20) + 30;
+      w.lastPat = 'crossing';
+    } else if (wantPool) {
       x += 20;
       end = (w.firstPool ? POOL.calm : POOL[other(water)])(x);
       w.firstPool = false; end += 30;

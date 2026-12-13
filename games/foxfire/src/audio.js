@@ -4,7 +4,7 @@
 // The night goes through one gain (`bg`) and the game's own sounds through
 // another (`out`). setLevels() sets both; see shared/sound-panel.js.
 
-import { counterpoint, quietWhenHidden } from '../../../shared/music.js?v=7c17d1e0';
+import { counterpoint, quietWhenHidden } from '../../../shared/music.js?v=9236f985';
 
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 const note = (i, base = 392) => base * Math.pow(2, SCALE[Math.max(0, Math.min(SCALE.length - 1, i))] / 12);

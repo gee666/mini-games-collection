@@ -2,7 +2,7 @@
 export function createRoom(cloth, dust) {
   const g = cloth.getContext('2d'), d = dust.getContext('2d');
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  let w, h, seed, last = 0, wonAt = 0;
+  let w, h, seed, last = 0;
   const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const tau = Math.PI * 2;
   const stars = [];
@@ -93,8 +93,7 @@ export function createRoom(cloth, dust) {
   function light(now) {
     const t=now/1000;
     d.clearRect(0,0,w,h);
-    const won=document.body.classList.contains('won'), playing=document.body.classList.contains('playing');
-    if(!won) wonAt=0; else if(!wonAt) wonAt=t;
+    const playing=document.body.classList.contains('playing');
     for(const p of stars) {
       const x=p.x+12*Math.sin(p.t+t*.36),y=p.y+18*Math.cos(t*.23+p.t);
       if (playing && x>w*.11 && x<w*.89) continue;
@@ -104,10 +103,6 @@ export function createRoom(cloth, dust) {
     }
     d.globalAlpha=1;
     if(!playing) moth(w*.08+Math.sin(.7*t)*w*.045,h*(.63+.09*Math.cos(t*.48)),t,10);
-    if(won) for(let i=0;i<13;i++) {
-      const a=(t-wonAt-i*.09)/3.2;
-      if(a>0 && a<1) moth(w*(.5+Math.sin(i*4)*(.23+a*.28)),h*(.77-a+.06*Math.sin(i+t*4)),t+i,6+i%7);
-    }
   }
   function frame(now) {
     if(now-last>40) { light(now); last=now; }

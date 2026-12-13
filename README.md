@@ -6,17 +6,21 @@ Filter by Puzzles or Arcade, or tap a heart to save a favorite. Tap a card to pl
 
 You can install the collection on a phone. On Android, Chrome shows an Install button on the front page. On an iPhone or iPad, open the site in Safari, tap Share, then Add to Home Screen. It opens full screen from its own icon. Once installation finishes, the menu works offline. Open a game while online to cache its files.
 
+Tap the crescent moon or golden fish on the home page. Drag across the sky to play the glass harp. When you lift your finger the fish follows the constellation you drew, playing the phrase back an octave lower. Use the close button, Escape or Back to return to your games.
+
 ## The games
 
 ### Bubble Shooter
 
-A bubble shooter in five painted worlds. The rules come from the old Bubble Shooter. Three or more of a colour pop, and anything left hanging falls. A shot that pops nothing uses up a firefly. When the fireflies run out, new rows come down from the ceiling. Clear all six colours to win. Let the orbs reach the dashed line and you lose.
+A bubble shooter in six painted worlds. In The whale road, a little harbour rides on the back of a whale. The rules come from the old Bubble Shooter. Three or more of a colour pop, and anything left hanging falls. A shot that pops nothing uses up a firefly. When the fireflies run out, new rows come down from the ceiling. Clear all six colours to win. Let the orbs reach the dashed line and you lose.
 
 The score runs backwards. You start with 1,000,000 points. A popped orb costs 10 and a fallen one costs 5, so dropping a big cluster is the cheap way to clear the board. Only a cleared board counts.
 
 On touchscreens, drag to aim and release to shoot. The camera moves between eight seats on a 3D stage. The knitted balls come apart stitch by stitch and leave their yarn on the ground.
 
 ### Color Lines
+
+Cleared lines leave a record in the forest. Look for the stag and the moths between its antlers.
 
 Lines, the old game of five in a row, played with wisps in a night forest. Tap a wisp, then an empty cell it can reach. Five or more of a kind in a row, column or diagonal leave the board. Each move that clears nothing grows three new wisps, and small buds show where they will come up and in which colour. The pale moon wisp fits any colour. The game ends when the board is full.
 
@@ -28,6 +32,8 @@ It is one 2D canvas. The forest is painted once per screen size and the moving p
 
 ### 2048
 
+Each new highest stone opens another layer of a moonflower in the cove.
+
 2048 in a cove at night. Swipe or use the arrow keys, and every stone slides that way. Two stones with the same number become one with twice that number, up to the moon stone at 2048. Each number has its own colour, and a stone carries nothing but its number.
 
 Two things are not in the usual game. A firefly settles on one small stone. When that stone joins another, the merge scores double; the numbers stay as they should. Then the firefly leaves for four moves. The other is the wish. A wish sends any one stone to the sky, where it stays as a star. You start with one, and each new highest stone from 64 upward brings another, carried down by a falling star. The game ends when no stone can slide and no wish is left.
@@ -37,6 +43,8 @@ The cove follows your best stone. The moon starts as a sliver and fills as you g
 The sky and sea are one fragment shader. The land is painted once per screen size on a canvas, and the stones, mist, smoke, grass and fireflies are drawn every frame on another. On a phone held sideways the slab takes the full height and the wish button moves to the corner. The rules are in `games/moonseed/src/rules.js`, apart from all drawing. Add `?debug` to the URL for helpers on `window.__dbg`.
 
 ### Classic Tetris
+
+The shapes and colours of your last eight cleared rows grow into a reef. Pause to see it and tap the water to call a cuttlefish.
 
 The old falling-block game on the floor of a night sea. Carved stones sink into a well ten wide and twenty deep. A full row leaves as lights, which climb to the surface and stay in the sky as stars. The rules are the usual ones: seven shapes from a shuffled bag, wall kicks, a kept stone, three stones shown ahead, and the standard scores and speeds.
 
@@ -48,6 +56,8 @@ The water and sky are a fragment shader, and the colour of the water changes wit
 
 ### Crocodile Run
 
+A procession draws itself in the sky. As you dive, the rowers dip their oars. The ibis gives way to a jackal on the next crossing.
+
 A runner like the little dinosaur Chrome shows when the internet is down, except it is a crocodile on the Nile and it has three floors to use. Tap the right half of the screen to jump, and hold it to jump higher. Hold the left half to dive into a pool, drop off a stone ledge or lie flat under a low ibis. On a keyboard it is Space or Up, and Down.
 
 On the bank there are jars, cobras in baskets, scarabs rolling dung at you, thorn hedges under the ledges and broken columns. In the pools there are logs, a felucca whose fisherman has his hook down, a hippo that yawns, catfish, and the Sphinx's nose, which has been lying on the bottom all along. Tourists have lost their false teeth up and down the river. A set is worth 10 points and a gold set 50, and distance counts as well. Now and then a pair of sunglasses turns up, and wearing them takes one bite for you. A plover rides on the croc's head and flies up when it dives.
@@ -58,6 +68,8 @@ The Nile, the crocodile and its plover are drawn in black ink on white paper. Th
 
 ### Basketball
 
+An evening train carries a jazz trio through the skyline. A clean basket sends starlings across the sun.
+
 One-button basketball on a rooftop. A tap throws the ball up and a little towards the open hoop. There is a hoop on each pole and they take turns. A ball that leaves the court on one side comes back in on the other, so a ball stuck under the hoop can go round for another try. A shot that touches neither rim nor board is worth 2, and each clean shot in a row is worth one more.
 
 There is no timer bar. The sun goes down at the end of the street while you play, and every basket pushes it back up. The sky, the city and the roof go from afternoon through sunset to dusk with it. When the sun is gone the game ends the next time the ball lands, and a ball still in the air may drop in and save the day. Then the windows light up and paper lanterns rise over the city. During play a lantern drifts up through the court now and then. Hitting it is worth a point and some daylight.
@@ -65,6 +77,8 @@ There is no timer bar. The sun goes down at the end of the street while you play
 At dusk the apartment windows light up behind the hoops. Each net moves as the ball passes through it. The rules live in `games/sundunk/src/game.js`.
 
 ### Jigsaw Puzzles
+
+Finish a built-in picture to see its own short animation. The original print stays intact.
 
 A jigsaw table in a moonlit garden. Pick one of six painted pictures or add a photo of your own, choose a size from 2 to about 1000 pieces, and put it back together. Pieces never turn. They wait on a tape along the edge of the screen. Drag a piece or tap to select it and tap again to place it near its spot. There it slides in, lights up and stays.
 
@@ -76,13 +90,13 @@ The six gallery pictures were generated in the house style described in `AGENTS.
 
 ### Hare Runner
 
-A runner with three lanes, after Subway Surfers. A hare runs three paths over a round hill and never stops. The two round pictures under the Play button swap it for a red-haired girl in a blue-green dress, and the choice is kept. Use the on-screen controls, or swipe left or right to change path, up to jump, down to duck. A tap is a jump too. On a keyboard it is the arrow keys or WASD, P pauses.
+A runner with three lanes, after Subway Surfers. A hare runs three paths over a round hill and never stops. The two round pictures under the Play button swap it for a red-haired girl in a blue-green dress, and the choice is kept. Swipe left or right to change path, up to jump, down to duck. A tap is a jump too. On a keyboard it is the arrow keys or WASD, P pauses.
 
 Standing stones have to be gone round. Low walls and fallen trunks are jumped, dolmens are ducked under, and a brook crosses all three paths at once. A barrow is a long green mound that fills its path. One with a carved stone at the front has to be passed, and one that starts as a slope can be run up and along its back, where the bells are. Barrows also come in chains. The first has a slope, and from its back the next is a jump over a gap or a step across to the one alongside. Now and then every path is shut by a gate of dolmens, or of walls, and the only way on is under or over. Bumping into the side of a barrow costs nothing. Each golden bell is worth 10 points and each pace run is worth one.
 
 Four gifts lie on the paths. A four-leaf clover takes one knock for you. A wisp calls in the bells from all three paths for nine seconds. A dandelion seed carries the runner over everything for five seconds, along a ribbon of bells hung up there, and sets it down unharmed. A toadstool makes every jump higher for ten seconds, high enough to land on a barrow that has no slope.
 
-Nothing in the country is fixed. Every run gets a new seed, and from it come the course, the far hills and the land beside the paths, which is meadow, wood, moor or village in no set order. The very first run puts one stone, one wall and one dolmen ahead and names each as it comes. Later runs start anywhere, with barrows and brooks from the first paces on. The day goes round while you run, from morning through dusk and night to dawn in 140 seconds. The hour is saved, so the next run starts where the last one ended. At night the cottage windows and the lanterns light up, the carvings on the stones glow and fireflies come out.
+Nothing in the country is fixed. Every run gets a new seed, and from it come the course, the far hills and the land beside the paths, which is meadow, wood, moor or village in no set order. The first run puts one stone, one wall and one dolmen ahead. Watch for cranes in the brooks and fly with them when you catch a seed. Later runs start anywhere, with barrows and brooks from the first paces on. The day goes round while you run, from morning through dusk and night to dawn in 140 seconds. The hour is saved, so the next run starts where the last one ended. At night the cottage windows and the lanterns light up, the carvings on the stones glow and fireflies come out.
 
 The hill is one formula. A point d paces ahead, x to the side and y above the grass lands at `sy = cyv + f * (camH + c*d*d + e*x*x - y) / d`, so the ground falls away ahead and to the sides and things come up over the crest top first. The paths turn, too. In a turn everything ahead is pushed sideways by the square of its distance, the horizon tips into the bend and the far hills swing across the sky. The ground swells and flattens as the run goes on, and the eye climbs with the hare onto a barrow, so the way ahead stays in view from up there. Every tree, stone, cottage and bell is painted once into a small canvas with a watercolour routine: a flat shape, pigment pooled along its edge, blooms, paper grain and a pencil line. Each frame sorts the sprites from far to near and draws them, washes the hour's colour over all of it and then adds the lights. The lights are kept on a canvas of their own while the frame is drawn, and every sprite drawn after a light is also cut out of that canvas, so a stone in front of a glowing bell hides it. A barrow is a row of arches, one per pace. The runner is drawn fresh every frame. The girl is a small jointed figure in three dimensions. Her poses are lists of joint angles that blend into one another: a running stride, a leap, a slide flat on her front, and a fall onto her back with her legs in the air. The joints are then looked at from behind and above like everything else, so a foot kicked back comes down the screen and shows its sole without being drawn by hand. Her tied-up hair swings a beat late on a spring. Both slide flat on their fronts under a dolmen. The hare runs in bounds: the hind legs kick out with the soles up, it flies stretched, the forefeet land while the rump is still high, and the ears and the tail follow a beat late on springs. A careful runner in `rules.js` plays the title screen and, with `?debug`, the game, which is how the course is checked for places nobody could pass. The rules are in `games/harebell/src/rules.js`, apart from all drawing. Add `?debug` to the URL for helpers on `window.__dbg`.
 

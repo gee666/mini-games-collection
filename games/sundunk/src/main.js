@@ -2,12 +2,12 @@
 // Every basket buys a little more daylight.
 // Add ?debug to the URL for helpers on window.__dbg.
 
-import { gameStorage } from '../../../shared/storage.js?v=600f6289';
-import { soundPanel } from '../../../shared/sound-panel.js?v=600f6289';
-import { Game, R } from './game.js?v=600f6289';
-import { makeSky, drawFallback } from './sky.js?v=600f6289';
-import { drawScene, palette, wirePoint } from './scene.js?v=600f6289';
-import { Sound } from './audio.js?v=600f6289';
+import { gameStorage } from '../../../shared/storage.js?v=64cd249a';
+import { soundPanel } from '../../../shared/sound-panel.js?v=64cd249a';
+import { Game, R } from './game.js?v=64cd249a';
+import { makeSky, drawFallback } from './sky.js?v=64cd249a';
+import { drawScene, palette, wirePoint } from './scene.js?v=64cd249a';
+import { Sound } from './audio.js?v=64cd249a';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -34,6 +34,10 @@ const panel = soundPanel({
 
 const v = { W: 0, H: 0, S: 1, x0: 0, VW: 10, VH: 20, gy: 18, left: 0, right: 10, wireY: 2, sag: 0.9, dpr: 1 };
 const fx = { trail: [], parts: [], pops: [], birds: [], far: [], flash: 0, hot: 0, wave: { t: -9, side: 1 }, sun: { x: 5, y: 5, r: 1.3 } };
+function city() {
+  return { departure: -10, direction: -1, hop: -10, x: 0, basket: -10, side: 1, flocks: [] };
+}
+fx.city = city();
 let day = 0.41, time = 0, last = 0, shownScore = -1, tickIn = 0, dayIn = 0, overAt = 0;
 
 // ------------------------------------------------------------------ layout
@@ -79,8 +83,15 @@ function note(text, ms = 2400) {
 
 function handle(e) {
   const P = palette(day);
+  const district = fx.city;
   switch (e.type) {
     case 'tap':
+      district.hop = time;
+      district.x = e.x / v.VW;
+      if (time - district.departure > 8) {
+        district.departure = time;
+        district.direction *= -1;
+      }
       sound.tap();
       for (let i = 0; i < 4; i++) spark(e.x + rnd(-0.3, 0.3), e.y + R * 0.8, rnd(-1.2, 1.2), rnd(1, 3), 0.35, 0.09, [255, 255, 255], 'dust');
       break;
@@ -100,6 +111,12 @@ function handle(e) {
       for (let i = 0; i < 5; i++) spark(e.x, e.y, rnd(-4, 4), rnd(-5, 1), 0.4, 0.06, [255, 190, 110]);
       break;
     case 'score': {
+      district.basket = time;
+      district.side = e.side;
+      if (e.swish) {
+        district.flocks = district.flocks.filter(f => time - f.t < 4);
+        district.flocks.push({ t: time, side: e.side, height: v.gy - e.y });
+      }
       sound.score(e.streak, e.swish); sound.fold();
       fx.flash = 1; fx.wave = { t: time, side: e.side };
       const n = e.swish ? 26 : 14, col = e.swish ? [255, 214, 130] : [255, 170, 110];
@@ -224,7 +241,8 @@ function frame(now) {
   $('remaining').style.transform = 'scaleX(' + game.sun + ')';
   $('remaining').style.background = game.sun < .2 ? '#ff785a' : '#ffcf72';
 
-  sky.draw(v, fx.sun, day, fx.flash, time);
+  fx.city.beat = sound.pulse ?? time * 2.5;
+  sky.draw(v, fx.sun, day, fx.flash, time, fx.city);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, cv.width, cv.height);
   const k = v.S * v.dpr;
@@ -237,6 +255,7 @@ function frame(now) {
 function begin() {
   sound.start(); sound.beat = true; sound.begin();
   game.reset();
+  fx.city = city();
   document.activeElement?.blur();
   if (!taughtHop) note('Tap again in midair', 4100);
   fx.trail.length = 0; fx.pops.length = 0;

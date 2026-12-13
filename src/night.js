@@ -19,7 +19,8 @@ export function night(canvas) {
     canvas.width = w; canvas.height = h;
     let seed = 137;
     const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-    const x = .136*w, y = Math.min(139,w*.085+33,h*.21), r = Math.min(w*.036,46,h*.076);
+    const head = document.querySelector('header').offsetHeight;
+    const x = (w < 740 ? .112 : .136)*w, y = head*(w<740?.24:.31), r = Math.min(w*.043,head*.16);
     wash(x,y,r*6,'#97a4ce39'); wash(x,y,r*2.3,'#fff0c642');
     wash(w*.8,h*.76,w*.46,'#77578252');
     // Transparent rings, hand ruled in broken arcs.
@@ -45,7 +46,7 @@ export function night(canvas) {
     const points=[[.71,.45],[.756,.35],[.79,.47],[.821,.78],[.877,.99],[.912,.61],[.84,.44],[.821,.78]];
     c.beginPath();
     for (const [u,v] of points) {
-      const sx=u*w, sy=v*y*(w < 720 ? .74 : 1);
+      const sx=u*w, sy=v*y*.55;
       c.lineTo(sx,sy); stars.push({x:sx,y:sy,r:3.8,phase:u*18});
       wash(sx,sy,14,'#ffeebb3e');
     }

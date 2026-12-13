@@ -12,6 +12,7 @@ const VERT = 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }';
 const FRAG = `
 precision highp float;
 uniform vec2 uRes, uSun;
+uniform vec4 uEcho;
 uniform float uTime, uDay, uScale, uHorizon, uCx, uSunR, uFlash, uBH;
 
 float hash1(float n){ return fract(sin(n) * 43758.5453123); }
@@ -149,6 +150,15 @@ void main(){
     vec3 lamp = mix(vec3(1., .80, .48), vec3(.72, .9, 1.), step(.86, fract(wid * 17.)));
     wall *= 1. - .14 * win * (1. - night);
     wall = mix(wall, lamp * (.75 + .25 * depth), win * on * (.55 + .45 * night));
+    // A hop wakes individual rooms. On a basket the answer travels from
+    // that side of the street, across the valley and up the opposite wall.
+    float floorY = wh * floor(p.y / wh);
+    float blockX = cw * (xi + .5 - (11. + fk * 17.) * .37);
+    float hop = abs(uEcho.y * 10. - abs(blockX - uEcho.x) - floorY * .45);
+    float call = uEcho.w * 12. - abs(blockX - uEcho.z) - floorY * .68 - wid;
+    float echo = .48 * step(.68, wid) * (1. - smoothstep(.4, 2.8, hop));
+    echo += step(.28, wid) * (1. - smoothstep(.5, 4.6, abs(call)));
+    wall = mix(wall, lamp, win * min(.92, echo));
     // A narrow reflection travels down the glass as the sun sinks.
     float reflection = 1. - smoothstep(.05, .65, abs(sp.y + .6 + .35 * sin(xi * 3.)));
     wall += sunCol * win * glint * (.52 * step(.94, fract(wid * 29.)) + .45 * reflection);
@@ -216,7 +226,7 @@ export function makeSky(canvas) {
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(prog, 'p');
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  for (const n of ['uRes', 'uSun', 'uTime', 'uDay', 'uScale', 'uHorizon', 'uCx', 'uSunR', 'uFlash', 'uBH']) U[n] = gl.getUniformLocation(prog, n);
+  for (const n of ['uRes', 'uSun', 'uTime', 'uDay', 'uScale', 'uHorizon', 'uCx', 'uSunR', 'uFlash', 'uBH', 'uEcho']) U[n] = gl.getUniformLocation(prog, n);
   let q = 1;
 
   return {
@@ -229,7 +239,7 @@ export function makeSky(canvas) {
       gl.viewport(0, 0, canvas.width, canvas.height);
     },
     // v is the view from main.js; sun is { x, y, r } in game units
-    draw(v, sun, day, flash, time) {
+    draw(v, sun, day, flash, time, city) {
       const k = canvas.width / v.W, S = v.S * k;
       gl.uniform2f(U.uRes, canvas.width, canvas.height);
       gl.uniform2f(U.uSun, (v.x0 + sun.x * v.S) * k, canvas.height - sun.y * S);
@@ -240,6 +250,8 @@ export function makeSky(canvas) {
       gl.uniform1f(U.uCx, (v.x0 + v.VW / 2 * v.S) * k);
       gl.uniform1f(U.uSunR, sun.r);
       gl.uniform1f(U.uFlash, flash);
+      gl.uniform4f(U.uEcho, (city.x - .5) * v.VW, time - city.hop,
+        city.side * (v.VW / 2 - 1.65), time - city.basket);
       gl.uniform1f(U.uBH, Math.max(0.72, Math.min(1.9, v.gy / 11.5)));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },

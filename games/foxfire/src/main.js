@@ -15,15 +15,15 @@
 // Everything is drawn on one 2D canvas, back to front: forest, the foxes
 // behind the board, the board, wisps, the foxes in front, leaves and lights.
 // Add ?debug to the URL for a few helpers on window.__dbg.
-import { N, KINDS, WILD, idx, col, row, findPath, reachable, findLines, lineKind, points, emptyCells } from './rules.js?v=7c17d1e0';
-import { createForest } from './forest.js?v=7c17d1e0';
-import { createFoxes, sheet } from './fox.js?v=7c17d1e0';
-import { createWisps, smoothPath, PAL } from './wisps.js?v=7c17d1e0';
-import { DEFAULT_SKIN, skinById } from './skins.js?v=7c17d1e0';
-import { createChooser } from './chooser.js?v=7c17d1e0';
-import { createSound } from './audio.js?v=7c17d1e0';
-import { gameStorage } from '../../../shared/storage.js?v=7c17d1e0';
-import { soundPanel } from '../../../shared/sound-panel.js?v=7c17d1e0';
+import { N, KINDS, WILD, idx, col, row, findPath, reachable, findLines, lineKind, points, emptyCells } from './rules.js?v=9236f985';
+import { createForest } from './forest.js?v=9236f985';
+import { createFoxes, sheet } from './fox.js?v=9236f985';
+import { createWisps, smoothPath, PAL } from './wisps.js?v=9236f985';
+import { DEFAULT_SKIN, skinById } from './skins.js?v=9236f985';
+import { createChooser } from './chooser.js?v=9236f985';
+import { createSound } from './audio.js?v=9236f985';
+import { gameStorage } from '../../../shared/storage.js?v=9236f985';
+import { soundPanel } from '../../../shared/sound-panel.js?v=9236f985';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -49,7 +49,7 @@ let phase = 'title', sel = -1, selAt = 0, reach = null, hover = -1, hoverPath = 
 let now = 0, last = 0, movers = [], clearing = [], parts = [], rings = [], flashes = [], timers = [], links = [];
 // the score and the count of freed wisps as the picture has got to them
 let shownScore = 0, shownFreed = 0;
-let winning = [], lesson = false, drag = null, record = false;
+let drag = null, record = false;
 const MELT = 0.8;
 const pointer = { x: 0, y: 0, on: false };
 const vis = Array.from({ length: N * N }, () => ({ ph: Math.random() * TAU, spin: Math.random(), blink: 0, blinkIn: 1 + Math.random() * 5, born: -9, jel: -9, amp: 0, shake: -9 }));
@@ -72,7 +72,7 @@ function layout() {
   const safe = $('safe').getBoundingClientRect();
   const {width:w,height:h,left,top} = safe;
   const title = phase === 'title', wide = w >= h*1.08 || h < 456 && w > 475;
-  const s = wide ? Math.min(h-16,w-202,w*.72) : Math.min(w-12,h-190);
+  const s = wide ? Math.min(h-16,w-202,w*.72) : Math.min(w-12,h-216);
   const x = left+(w-s)/2, y = top+(wide ? (h-s)/2 : Math.max(139,(h-s)*.42));
   const pad = s*.038, cs = (s-pad*2)/N;
   B = {x,y,s,pad,cs,gx:x+pad,gy:y+pad};
@@ -93,7 +93,7 @@ function layout() {
   $('note').style.fontSize=wide&&side<150?'15px':'19px';
   const hz = title ? H*.78 : wide ? H*.735 : y+s+(H-y-s)*.34;
   const u = title ? Math.min(W*.21,H*.143) : wide ? Math.min(side*.44,H*.21) : Math.min((H-y-s)*.44,W*.23,148);
-  const env = {w:W,h:H,dpr,hz,u,board:title?{x:0,y:0,s:hz}:B,wide:wide&&!title,title,stack};
+  const env = {w:W,h:H,dpr,hz,u,statsBottom:statsY+statsH,board:title?{x:0,y:0,s:hz}:B,wide:wide&&!title,title,stack};
   forest.layout(env);
   foxes.layout({...env,board:wide || title ? env.board : {...B,y:y+(H-y-s)*.25}});
   wisps.layout(R,dpr);
@@ -170,7 +170,6 @@ function settleAll() {
 
 function newGame() {
   forest.reset(); foxes.reset(); record = false; invited = 0; freedKinds = [];
-  lesson = !store.get('learned', false);
   board.fill(0); score = 0; freed = 0; combo = 0; sel = -1; reach = null; hoverPath = null; undoState = null;
   settleAll();
   do {
@@ -181,17 +180,12 @@ function newGame() {
       board[cell] = 1 + ((Math.random() * KINDS) | 0); vis[cell].born = now + i * 0.07;
     }
   } while (findLines(board, emptyCells(board).length ? [...board.keys()] : []).length);
-  if (lesson) {
-    board.fill(0);
-    [38,39,41,42,58].forEach((i,j) => {board[i]=1;vis[i].born=now+j*.055});
-  }
   pickNext();
-  if (lesson) next = [20,26,65].map((cell,i)=>({cell,kind:[3,2,4][i],born:now}));
   findLinks(); hud();
 }
 
 function save() {
-  store.set('state', { b: Array.from(board), n: next.map((b) => [b.cell, b.kind]), s: score, f: freed, k: freedKinds, i: invited, lesson });
+  store.set('state', { b: Array.from(board), n: next.map((b) => [b.cell, b.kind]), s: score, f: freed, k: freedKinds, i: invited, crown: forest.saveCrown() });
 }
 
 function load() {
@@ -199,7 +193,7 @@ function load() {
   if (!st || !Array.isArray(st.b) || st.b.length !== N * N || !Array.isArray(st.n)) return false;
   if (!st.b.some((k) => !k) || !st.b.some((k) => k)) return false;
   if (st.b.some((k) => !(k >= 0 && k <= WILD))) return false;
-  lesson = !!st.lesson;
+  forest.restoreCrown(st.crown);
   board = Uint8Array.from(st.b);
   next = st.n.filter((p) => Array.isArray(p) && board[p[0]] === 0 && p[1] >= 1 && p[1] <= WILD).map(([cell, kind]) => ({ cell, kind, born: -9 }));
   score = st.s | 0; freed = st.f | 0; freedKinds = Array.isArray(st.k) ? st.k.filter((k) => PAL[k]).slice(-46) : [];
@@ -211,19 +205,10 @@ function load() {
 function select(i) {
   sel = i; selAt = now; hoverPath = null;
   reach = i >= 0 ? reachable(board, i) : null;
-  winning = [];
+
   if (i < 0) { $('note').classList.remove('on'); return; }
   sound.select(board[i]); peek();
-  // Try each legal landing once, not on every animation frame.
-  const trial = board.slice();
-  trial[i] = 0;
-  for (let j=0;j<trial.length;j++) if (reach[j]) {
-    trial[j]=board[i];
-    if (findLines(trial,[j]).length) winning.push(j);
-    trial[j]=0;
-  }
   if (!reach.some(Boolean)) note('No way out');
-  else if (lesson) note(i===58 ? 'Tap the gold ring' : 'Try the lower ball');
   else if (board[i]===WILD) note('Moon matches any color');
   else $('note').classList.remove('on');
 }
@@ -238,11 +223,7 @@ const doomed = (i) => clearing.some((c) => c.cell === i && now < c.start);
 function tap(i) {
   if (phase !== 'idle') return;
   if (board[i]) { if (sel === i) select(-1); else select(i); return; }
-  if (sel < 0) {
-    if (next.some(b=>b.cell===i)) note('Small balls grow next');
-    else note('Pick a full-size ball');
-    return;
-  }
+  if (sel < 0) return;
   if (doomed(i)) return;
   const path = findPath(board, sel, i);
   if (!path) { vis[sel].shake = now; sound.no(); note("Path blocked"); return; }
@@ -255,11 +236,7 @@ function move(from, to, path) {
   // a wisp still flowing into this cell arrives at once, and so does every one that set off before it
   while (movers.some((m) => m.to === from)) land(movers[0]);
   armed = null; $('note').classList.remove('on');
-  if (lesson) {
-    lesson=false; store.set('learned',true);
-    after(1.35,()=>{if(sel<0 && !movers.length && phase==='idle' && !$('note').classList.contains('on')) note('Diagonals count too')});
-  }
-  undoState = { k:freedKinds.slice(), invited, b: board.slice(), n: next.map((b) => ({ ...b, born: -9 })), s: score, f: freed, c: combo };
+  undoState = { crown:forest.saveCrown(), k:freedKinds.slice(), invited, b: board.slice(), n: next.map((b) => ({ ...b, born: -9 })), s: score, f: freed, c: combo };
   const kind = board[from];
   board[from] = 0; board[to] = kind;
   const plan = { moveClear: null, grew: [], growClear: null, buds: [], over: false };
@@ -316,9 +293,11 @@ function resolve(lines) {
   if (score > best) {record=true;best=score;store.set('best',best);}
   while (invited < FOX_AT.length && score >= FOX_AT[invited]) {
     invited++;
-    if (foxes.invite()) after(1.6, () => { note('A fox came'); sound.fox(); });
+    if (foxes.invite()) after(1.6, () => sound.fox());
   }
-  return { entries, pts, n, beams: lines.map((l, i) => ({ a: l[0], b: l[l.length - 1], kind: lk[i] })), L: lines.length, kinds: [...kinds] };
+  const beams = lines.map((l, i) => ({ a: l[0], b: l[l.length - 1], kind: lk[i] }));
+  const flight = forest.remember(beams);
+  return { entries, pts, n, beams, flight, L: lines.length, kinds: [...kinds] };
 }
 
 // a wisp arrives and lays out its plan: lines melt, buds sprout, new buds appear
@@ -344,8 +323,6 @@ function land(m) {
   after(t + 0.15, () => {
     if (movers.length || phase !== 'idle') return;
     findLinks();
-    // the one rule the picture does not show, said once, when the first moon wisp buds
-    if (next.some((b) => b.kind === WILD) && !store.get('moonTold', false)) { store.set('moonTold', true); note('Moon matches any color'); }
   });
 }
 
@@ -366,6 +343,7 @@ function celebrate(S, streak) {
   const sc = $('score');
   sc.style.transform = `scale(${(1.15 + 0.4 * str).toFixed(2)})`;
   setTimeout(() => { sc.style.transform = ''; }, 260 + 200 * str);
+  forest.awaken(S.flight, now);
   sound.clear(S.n, streak, S.L, str);
   foxes.cheer(str > 0.25 || streak > 1 ? 2 : 1);
   const color = S.L > 1 || str > 0.45 ? '#ffe9b0' : PAL[S.kinds[0]].light;
@@ -391,6 +369,7 @@ function undo() {
     for(let i=0;i<invited;i++) foxes.invite();
   }
   freedKinds=undoState.k; forest.reset();
+  forest.restoreCrown(undoState.crown);
   for(const k of freedKinds) forest.release(null,null,PAL[k].glow);
   board = undoState.b; next = undoState.n; score = undoState.s; freed = undoState.f; combo = undoState.c;
   undoState = null; sel = -1; reach = null; hoverPath = null;
@@ -560,7 +539,7 @@ function draw() {
   const t = now, dt = Math.min(0.05, now - draw.prev || 0.016);
   draw.prev = now;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  forest.drawBack(g, t, dt);
+  forest.drawBack(g, t, PAL);
   foxes.draw(g, t, true);
 
   if (phase === 'title') {
@@ -576,20 +555,15 @@ function draw() {
   for (const it of clearing) if (now < it.start && !incoming.has(it.cell)) ghosts.set(it.cell, it.kind);
   const shownAt = (i) => (ghosts.has(i) ? ghosts.get(i) : incoming.has(i) ? 0 : board[i]);
 
-  // Gold rings mark every landing that completes a line.
+  // Keep the selection distinct from the route.
   const ring = (i, color, r) => {
     g.beginPath();g.arc(cx(i),cy(i),r,0,TAU);
     g.strokeStyle=color;g.lineWidth=Math.max(1.6,R*.1);g.stroke();
   };
-  if (lesson && sel < 0) ring(58,'#ffe5a9',B.cs*(.46+.025*Math.sin(t*5)));
   if (sel >= 0) {
     g.fillStyle='#ffefbc28';
     g.fillRect(cx(sel)-B.cs/2,cy(sel)-B.cs/2,B.cs,B.cs);
     ring(sel,'#fff4ce',B.cs*.48);
-    for(const i of winning) {
-      ring(i,'#ffdc7d',R*(.82+.09*Math.sin(t*4)));
-      ring(i,'#ffe4998c',R*1.06);
-    }
   }
 
   // marks on the cells: where the chosen wisp can go, and the way to the cell under the pointer
@@ -791,7 +765,6 @@ function begin(fresh) {
     findLinks();
   }
   save(); hud();
-  if (lesson) note('Tap the lower ball');
 }
 $('begin').onclick = () => begin(false);
 $('fresh').onclick = () => begin(true);

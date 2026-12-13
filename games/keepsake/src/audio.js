@@ -7,7 +7,7 @@
 // The music goes through one gain (`bg`) and the game's own sounds through
 // another (`out`). setLevels() sets both; see shared/sound-panel.js.
 
-import { quietWhenHidden } from '../../../shared/music.js?v=6840f854';
+import { quietWhenHidden } from '../../../shared/music.js?v=4e5d7ab6';
 
 const SCALE = [0, 2, 4, 7, 9];
 const note = (i, base = 261.63) => base * Math.pow(2, (SCALE[((i % 5) + 5) % 5] + 12 * Math.floor(i / 5)) / 12);

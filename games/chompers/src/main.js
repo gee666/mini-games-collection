@@ -10,12 +10,12 @@
 //
 // world.js has the rules and the layout, draw.js the picture, audio.js the
 // sound. Add ?debug to the URL for helpers on window.__dbg.
-import { createWorld, SURF } from './world.js?v=d4e317f3';
-import { createPainter } from './draw.js?v=d4e317f3';
-import { createSound } from './audio.js?v=d4e317f3';
-import { DAY_SECONDS } from './palette.js?v=d4e317f3';
-import { gameStorage } from '../../../shared/storage.js?v=d4e317f3';
-import { soundPanel } from '../../../shared/sound-panel.js?v=d4e317f3';
+import { createWorld, SURF } from './world.js?v=ade942c0';
+import { createPainter } from './draw.js?v=ade942c0';
+import { createSound } from './audio.js?v=ade942c0';
+import { DAY_SECONDS } from './palette.js?v=ade942c0';
+import { gameStorage } from '../../../shared/storage.js?v=ade942c0';
+import { soundPanel } from '../../../shared/sound-panel.js?v=ade942c0';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -137,7 +137,7 @@ function lessons() {
   if (!taught.jump && ahead('jar')) teach('jump', touchUsed ? 'Tap the right side to jump' : 'Space or click right to jump');
   if (!taught.high && (ahead('thorns') || ahead('column'))) teach('high', touchUsed ? 'Hold the right side to jump high' : 'Hold Space to jump high');
   if (!taught.boat && ahead('boat')) teach('boat', 'Dive below the hook');
-  if (!taught.hippo && ahead('hippo')) teach('hippo', 'Jump over the hippo');
+  if (!taught.hippo && ahead('hippo')) teach('hippo', 'Hold jump over the hippo');
   if (!taught.duck && world.obs.some((o) => o.low && o.x > x + 20 && o.x < x + 30 + world.speed * 1.2)) teach('duck', touchUsed ? 'Hold the left side to duck' : 'Hold ↓ to duck');
   if (!taught.dive && c.mode === 'water' && !world.input.down && !c.under) teach('dive', touchUsed ? 'Hold the left side to dive' : 'Hold ↓ or the left side to dive');
   if (!taught.ledge && c.mode === 'ledge' && c.plat && c.plat.kind === 'stone') teach('ledge', touchUsed ? 'Left side drops you down' : '↓ drops you off');

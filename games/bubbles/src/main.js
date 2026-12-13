@@ -1,12 +1,12 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { Painter, mk, PALETTE, paintClump, paintVine, paintBark, paintFloor, paintGrass, paintCradle, paintDash, paintSplat, paintGlow } from './paint.js?v=6fcee84b';
-import { SKY_VS, SKY_FS, FLAT_VS, FLAT_FS, ORB_VS, ORB_FS, KNIT } from './shaders.js?v=6fcee84b';
-import { makeYarn } from './yarn.js?v=6fcee84b';
-import { makeFinale } from './finale.js?v=6fcee84b';
-import { WORLDS } from './worlds.js?v=6fcee84b';
-import { Sound } from './audio.js?v=6fcee84b';
-import { gameStorage } from '../../../shared/storage.js?v=6fcee84b';
-import { soundPanel } from '../../../shared/sound-panel.js?v=6fcee84b';
+import { Painter, mk, PALETTE, paintClump, paintVine, paintBark, paintFloor, paintGrass, paintCradle, paintDash, paintSplat, paintGlow } from './paint.js?v=0c5db885';
+import { SKY_VS, SKY_FS, FLAT_VS, FLAT_FS, ORB_VS, ORB_FS, KNIT } from './shaders.js?v=0c5db885';
+import { makeYarn } from './yarn.js?v=0c5db885';
+import { makeFinale } from './finale.js?v=0c5db885';
+import { WORLDS } from './worlds.js?v=0c5db885';
+import { Sound } from './audio.js?v=0c5db885';
+import { gameStorage } from '../../../shared/storage.js?v=0c5db885';
+import { soundPanel } from '../../../shared/sound-panel.js?v=0c5db885';
 
 THREE.ColorManagement.enabled = false;
 
@@ -41,6 +41,7 @@ const VIEWS = [
   { yaw: -0.05, pitch: 0.1, roll: 0, fov: 30, dolly: 1.03 },
   { yaw: 0.1, pitch: -0.03, roll: 0, fov: 36, dolly: 1.04 },
   { yaw: -0.09, pitch: 0.04, roll: 0.015, fov: 28, dolly: 1.04 },
+  { yaw: 0.035, pitch: -0.025, fov: 31, dolly: 1.01 },
 ];
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -92,7 +93,7 @@ const GEO = { bottom: geo(0, 0.5), top: geo(0, -0.5), center: geo(0, 0), left: g
 
 function flatMat(tex, o = {}) {
   return new THREE.ShaderMaterial({
-    vertexShader: FLAT_VS, fragmentShader: FLAT_FS, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
+    defines: o.motion ? { [o.motion]: 1 } : {}, vertexShader: FLAT_VS, fragmentShader: FLAT_FS, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
     blending: o.add ? THREE.AdditiveBlending : THREE.NormalBlending,
     uniforms: {
       map: { value: tex }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uOpacity: { value: 1 }, uPaint: { value: o.paint === undefined ? 1 : o.paint },
@@ -105,7 +106,7 @@ function flatMat(tex, o = {}) {
 // ------------------------------------------------------------------ sky
 const skyU = {
   cTop: { value: new THREE.Vector3() }, cMid: { value: new THREE.Vector3() }, cHor: { value: new THREE.Vector3() }, cLow: { value: new THREE.Vector3() }, cGlow: { value: new THREE.Vector3() },
-  uHor: { value: 0 }, uStars: { value: 0 }, uMoon: { value: 0 }, uMoonR: { value: 0.1 }, uWater: { value: 0 }, uMist: { value: 0 }, uRays: { value: 0 }, uMilky: { value: 0 },
+  uDeep: { value: 0 }, uHor: { value: 0 }, uStars: { value: 0 }, uMoon: { value: 0 }, uMoonR: { value: 0.1 }, uWater: { value: 0 }, uMist: { value: 0 }, uRays: { value: 0 }, uMilky: { value: 0 },
   uCloud: { value: 0 }, uGlowAmt: { value: 0 }, uAurora: { value: 0 }, uAspect: { value: 1 }, uZoom: { value: 1 }, uWarp: { value: 0 },
   uMoonPos: { value: new THREE.Vector2() }, uGlowPos: { value: new THREE.Vector2() }, uPan: { value: new THREE.Vector2() },
   uTime: U.uTime, uMask: U.uMask, uRes: U.uRes, uReveal: U.uReveal,
@@ -115,9 +116,10 @@ sky.frustumCulled = false; sky.renderOrder = -1000;
 scene.add(sky);
 
 function mixSky(a, b, k) {
+  $('grain').style.opacity = 0.32 - 0.14 * lerp(a.sky.deep, b.sky.deep, k);
   const A = a.sky, B = b.sky, v3 = (u, x, y) => u.value.set(lerp(x[0], y[0], k), lerp(x[1], y[1], k), lerp(x[2], y[2], k));
   v3(skyU.cTop, A.top, B.top); v3(skyU.cMid, A.mid, B.mid); v3(skyU.cHor, a.skyHorCol, b.skyHorCol); v3(skyU.cLow, A.low, B.low); v3(skyU.cGlow, A.glow, B.glow);
-  for (const [u, key] of [['uHor', 'hor'], ['uStars', 'stars'], ['uMoon', 'moon'], ['uMoonR', 'moonR'], ['uWater', 'water'], ['uMist', 'mist'], ['uRays', 'rays'], ['uMilky', 'milky'], ['uCloud', 'cloud'], ['uGlowAmt', 'glowAmt'], ['uAurora', 'aurora']]) {
+  for (const [u, key] of [['uDeep', 'deep'], ['uHor', 'hor'], ['uStars', 'stars'], ['uMoon', 'moon'], ['uMoonR', 'moonR'], ['uWater', 'water'], ['uMist', 'mist'], ['uRays', 'rays'], ['uMilky', 'milky'], ['uCloud', 'cloud'], ['uGlowAmt', 'glowAmt'], ['uAurora', 'aurora']]) {
     skyU[u].value = lerp(A[key], B[key], k);
   }
   skyU.uMoonPos.value.set(lerp(A.moonPos[0], B.moonPos[0], k) * kx, lerp(A.moonPos[1], B.moonPos[1], k));
@@ -255,7 +257,7 @@ class Stage {
 
 function makeWorld(i) {
   const def = WORLDS[i], stage = new Stage();
-  return { i, def, stage, it: def.build(stage), done: false };
+  return { i, def, stage, it: def.build(stage, { portrait: PORTRAIT, rowsToFloor: LOSE - START_ROWS }), done: false };
 }
 function stepWorld(w, budget) {
   const t0 = performance.now();
@@ -286,7 +288,7 @@ const orbU = {
 const orbMesh = new THREE.Mesh(orbGeo, new THREE.ShaderMaterial({
   vertexShader: ORB_VS, fragmentShader: ORB_FS, transparent: true, depthTest: false, depthWrite: false,
   uniforms: {
-    uPal: orbU.uPal, uTime: orbU.uTime, uGrey: orbU.uGrey, uStem: orbU.style.stem, uGloss: orbU.style.gloss, uGlow: orbU.style.glow,
+    uDeep: skyU.uDeep, uPal: orbU.uPal, uTime: orbU.uTime, uGrey: orbU.uGrey, uStem: orbU.style.stem, uGloss: orbU.style.gloss, uGlow: orbU.style.glow,
     uFuzz: orbU.style.fuzz, uRibs: orbU.style.ribs, uCrater: orbU.style.crater, uClear: orbU.style.clear,
   },
 }));
@@ -553,6 +555,10 @@ const aim = { dx: 0, dy: 1, sim: null, dirty: true };
 function setPointer(e) {
   const x = (e.clientX / innerWidth) * 2 - 1, y = -(e.clientY / innerHeight) * 2 + 1;
   pointer.x = x; pointer.y = y; pointer.has = true; idle = 0;
+  if (e.type === 'pointermove' && (G.state === 'play' || G.shot)) {
+    ray.setFromCamera(pointer, camera);
+    if (ray.ray.intersectPlane(plane, hitP)) yarn.brush(hitP.x, hitP.y);
+  }
 }
 function updateAim() {
   if (!pointer.has) return;
@@ -709,6 +715,7 @@ async function fire() {
   sound.land();
 
   if (out.group.length) {
+    G.world.stage.onMatch?.();
     const col = orb.color;
     out.group.forEach(([pr, pc], i) => {
       const b = G.rows[pr][pc]; G.rows[pr][pc] = null;
@@ -869,7 +876,16 @@ async function finish(won) {
 function formation(type, i, n, t, out) {
   const u = (i + 0.5) / n, ga = i * 2.39996;
   let x, y, z, a, rr;
-  switch (type % 5) {
+  switch (type) {
+    case 5: {
+      // A diving pod. The wave passes along each of three streams of pearls.
+      const row = i % 3;
+      a = u * TAU - t * 0.72 + row * 0.38;
+      x = 7 * Math.cos(a);
+      z = (3.6 + row) * Math.sin(a);
+      y = 2.8 * Math.sin(2 * a + t + row * 0.52) + (row - 1) * 1.8;
+      break;
+    }
     case 0: y = 1 - 2 * u; rr = Math.sqrt(1 - y * y); a = ga + t * 0.9; x = Math.cos(a) * rr * 6.6; z = Math.sin(a) * rr * 6.6; y *= 6.6; break;
     case 1: a = u * TAU * 5 + t * 1.8; rr = 1.5 + u * 6.5; x = Math.cos(a) * rr; z = Math.sin(a) * rr; y = -7 + u * 14; break;
     case 2: a = ga + t * 1.3 * (1.3 - u); rr = 1.2 + Math.sqrt(u) * 8.5; x = Math.cos(a) * rr; z = Math.sin(a) * rr; y = Math.sin(a * 2 + t) * 0.8 + Math.sin(a) * rr * 0.25; break;

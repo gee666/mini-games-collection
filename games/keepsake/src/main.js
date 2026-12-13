@@ -4,6 +4,7 @@
 //
 //   cut.js     the shape of the pieces, no drawing
 //   table.js   the frame, the loose pieces, the tape of pieces, all input
+//   paintings.js  motion inside the six original pictures
 //   room.js    the cloth and the light on it, the dust in the air
 //   db.js      the player's pictures and unfinished puzzles, in IndexedDB
 //   audio.js   the music box and the knocks and bells
@@ -16,13 +17,13 @@
 //
 // Add ?debug to the URL for a few helpers on window.__dbg.
 
-import { gameStorage } from '../../../shared/storage.js?v=6840f854';
-import { soundPanel } from '../../../shared/sound-panel.js?v=6840f854';
-import { COUNTS, gridFor, makeCut, seamsOutline } from './cut.js?v=6840f854';
-import { openStore } from './db.js?v=6840f854';
-import { createTable } from './table.js?v=6840f854';
-import { createRoom } from './room.js?v=6840f854';
-import { createSound } from './audio.js?v=6840f854';
+import { gameStorage } from '../../../shared/storage.js?v=4e5d7ab6';
+import { soundPanel } from '../../../shared/sound-panel.js?v=4e5d7ab6';
+import { COUNTS, gridFor, makeCut, seamsOutline } from './cut.js?v=4e5d7ab6';
+import { openStore } from './db.js?v=4e5d7ab6';
+import { createTable } from './table.js?v=4e5d7ab6';
+import { createRoom } from './room.js?v=4e5d7ab6';
+import { createSound } from './audio.js?v=4e5d7ab6';
 
 const $ = (id) => document.getElementById(id);
 const store = gameStorage('keepsake');
@@ -296,7 +297,7 @@ async function play(p, q, s) {
     const im = await loadImage(p.full());
     const img = shrink(im, im.naturalWidth, im.naturalHeight, LONG);
     await frame();
-    await table.load({ img, cols: q.cols, rows: q.rows, seed: q.seed, save: s, progress: loading });
+    await table.load({ img, scene: p.own ? null : p.id.slice(2), cols: q.cols, rows: q.rows, seed: q.seed, save: s, progress: loading });
   } catch (e) {
     loading(false); note('That picture would not open');
     return;

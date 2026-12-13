@@ -10,13 +10,13 @@
 // drawn over it in 2D, back to front: sky and scenery, the well, the stones,
 // the sea bed and kelp in front, the bubbles that hold the next stones.
 // Add ?debug to the URL for a few helpers on window.__dbg.
-import * as R from './rules.js?v=6cb7dd07';
-import { COLS, ROWS, TOP, SHAPES, BOX, SONG_FULL } from './rules.js?v=6cb7dd07';
-import { createStones, PAL, glowColor } from './stones.js?v=6cb7dd07';
-import { createSea } from './sea.js?v=6cb7dd07';
-import { createSound } from './audio.js?v=6cb7dd07';
-import { gameStorage } from '../../../shared/storage.js?v=6cb7dd07';
-import { soundPanel } from '../../../shared/sound-panel.js?v=6cb7dd07';
+import * as R from './rules.js?v=3369926f';
+import { COLS, ROWS, TOP, SHAPES, BOX, SONG_FULL } from './rules.js?v=3369926f';
+import { createStones, PAL, glowColor } from './stones.js?v=3369926f';
+import { createSea } from './sea.js?v=3369926f';
+import { createSound } from './audio.js?v=3369926f';
+import { gameStorage } from '../../../shared/storage.js?v=3369926f';
+import { soundPanel } from '../../../shared/sound-panel.js?v=3369926f';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -82,14 +82,14 @@ function layout() {
   const header = land ? (wide ? height * .085 : 6) : 60 + tray;
   const end = land ? H - bottom - (wide ? 42 : 4) : keyY - gap;
   const cs = stones.resize(Math.min((end - top - header) / (ROWS + .86),
-    (land ? width - 2 * (side + bank + gap) : width) / 11.8), dpr);
+    land ? (width - 2 * (side + bank + gap)) / 11.8 : width / 15.2), dpr);
   const bw = cs * COLS, bh = cs * (ROWS - TOP), bx = (W - bw) / 2;
   const by = Math.round((top + header + end - bh + cs * (TOP - .76)) / 2);
   B = {x: bx, y: by, w: bw, h: bh, cs, land};
   const surf = cover ? H * .36 + top * .45 : land ? Math.max(56 + top, height * .09) : top + 61 + tray;
   const L = {
     W, H, cs: cover ? Math.min(W / 14, H / 19) : cs, bx, by, bw, bh, surf, land,
-    floor: cover ? H * .93 : by + bh + cs * .48,
+    cover, floor: cover ? H * .96 : land ? by + bh + cs * .48 : end,
     moon: {x: W * (cover ? .145 : land ? .29 : .46), y: surf * (cover ? land ? .65 : .22 : land ? .48 : .72), r: Math.min(W * .062, surf * (cover ? .155 : .165), 53)},
     isle: {x: W * (cover ? .86 : land ? .71 : .59), s: Math.min(W * .085, surf * (cover ? land ? .37 : .19 : .21), 80)},
   };
@@ -198,7 +198,7 @@ function teach() {
     ['↑ Turn · Space drop', 'C holds a stone'] : ['Drag to move', 'Tap Hold to swap'])[taught]);
   store.set('seaTips', ++taught);
 }
-function save() { if (!S.over) store.set('save', R.toJSON(S)); }
+function save() { if (!S.over) store.set('save', { ...R.toJSON(S), reef: sea.reef.save() }); }
 
 // ------------------------------------------------------------- the game
 const cellX = (x) => B.x + x * B.cs, cellY = (y) => B.y + (y - TOP) * B.cs;
@@ -209,7 +209,8 @@ function resetPiece() {
 }
 
 function start(fresh) {
-  if (fresh || !S || S.over) { S = R.createGame(); R.spawn(S); store.remove('save'); }
+  if (fresh || !S || S.over) { S = R.createGame(); R.spawn(S); sea.reef.restore([],0); store.remove('save'); }
+  gallery(false);
   off.fill(0); vel.fill(0); wait.fill(0); flash.fill(-9); timers = []; streaks = []; ripples = [];
   releaseAll();
   const first = phase === 'title';
@@ -294,10 +295,12 @@ function settleDown(hard, fell = 0) {
 function beginClear(rows, bySong) {
   phase = 'clear'; clearT = 0; clearRows = rows; clearBySong = bySong;
   sound.clear(Math.min(4, rows.length), S.combo + 1);
-  for (const y of rows) for (let x = 0; x < COLS; x++) {
+  const seeds = rows.map(y => S.board.slice(y * COLS, (y+1) * COLS).join(''));
+  sea.reef.grow(seeds, S.lines, t + CLEAR_T);
+  for (const [i,y] of rows.entries()) for (let x = 0; x < COLS; x++) {
     const k = S.board[R.idx(x, y)], d = Math.abs(x - 4.5) * 0.024;
     // every other stone sends a light up; the rest go as bubbles
-    if ((x + y) % 2 === 0 || rows.length < 3) sea.mote(cellX(x + 0.5), cellY(y + 0.5), PAL[k].h, d + 0.1);
+    if ((x + y) % 2 === 0 || rows.length < 3) sea.mote(cellX(x + 0.5), cellY(y + 0.5), PAL[k].h, d + 0.1, sea.reef.crown(x < 5 ? 0 : 1, S.lines+i));
     else after(d + 0.12, () => sea.puff(cellX(x + 0.5), cellY(y + 0.5), 2, B.cs));
   }
   if (rows.length >= 4) { sea.flare(1); bobV = 90; }
@@ -359,6 +362,16 @@ function sing() {
   });
 }
 
+// Lift the well away on a rest. This changes the camera only, never the board.
+let viewing = false;
+function gallery(on) {
+  viewing = on && sea.reef.count > 0;
+  document.body.classList.toggle('gallery-open', viewing);
+  $('rest').classList.toggle('gallery', viewing);
+  $('end').classList.toggle('gallery', viewing);
+  sea.reef.expand(viewing);
+}
+
 function gameOver() {
   releaseAll(); document.body.classList.add('covered');
   phase = 'over'; S.over = true; store.remove('save');
@@ -378,6 +391,7 @@ function gameOver() {
     $('endText').textContent = fmt(S.score);
     $('endBest').textContent = S.score >= best && S.score > 0 ? 'Your best' : 'Best ' + fmt(best);
     $('hud').classList.remove('on');
+    gallery(true);
     $('end').classList.add('on');
     store.set('stars', sea.starCount);
   });
@@ -386,13 +400,13 @@ function gameOver() {
 
 function pause(on) {
   if (on && ['play','clear','song'].includes(phase)) {
-    pause.was = phase; phase = 'pause'; releaseAll();
+    pause.was = phase; phase = 'pause'; releaseAll(); gallery(true);
     document.body.classList.add('covered'); $('rest').classList.add('on');
     sound.hush(true);
     if (pause.was === 'play') save();
     store.set('stars', sea.starCount);
   } else if (!on && phase === 'pause') {
-    phase = pause.was; document.body.classList.remove('covered');
+    gallery(false); phase = pause.was; document.body.classList.remove('covered');
     $('rest').classList.remove('on'); sound.hush(false); sound.start();
   }
 }
@@ -464,7 +478,7 @@ function drawGhost(p, gy) {
 
 function drawBubble(u, k, label, dim, ph) {
   const y = u.y + Math.sin(t * 0.9 + ph) * u.r * 0.05, gr = g.createRadialGradient(u.x - u.r * 0.3, y - u.r * 0.35, u.r * 0.1, u.x, y, u.r);
-  gr.addColorStop(0, 'rgba(190,240,245,.13)'); gr.addColorStop(0.7, 'rgba(120,200,220,.05)'); gr.addColorStop(1, 'rgba(160,230,240,.16)');
+  gr.addColorStop(0, '#06162cf5'); gr.addColorStop(.77, '#102e47ec'); gr.addColorStop(1, '#456779ed');
   g.fillStyle = gr; g.beginPath(); g.arc(u.x, y, u.r, 0, TAU); g.fill();
   g.strokeStyle = 'rgba(200,242,246,.5)'; g.lineWidth = 1.2; g.stroke();
   g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = Math.max(1, u.r * 0.05); g.lineCap = 'round';
@@ -522,6 +536,7 @@ function draw() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, W, H);
   sea.drawBack(g, t);
+  if (viewing) { sea.drawFront(g,t); return; }
   if (phase === 'title') {
     // A procession of little lanterns swims alongside the whale.
     const len = Math.min(W * .6, H * .63);
@@ -737,6 +752,15 @@ document.addEventListener('pointerdown', e => {
   if (e.target.closest('#snd')) releaseAll();
 }, true);
 
+for (const id of ['rest','end']) {
+  $(id).addEventListener('pointerdown', e => {
+    if (viewing && !e.target.closest('button')) {
+      sea.reef.visit(e.clientX,e.clientY,t);
+      sea.ring(e.clientX,e.clientY,B.cs*1.8);
+    }
+  });
+}
+
 $('begin').onclick = () => start(false);
 $('fresh').onclick = () => start(true);
 $('replay').onclick = () => start(true);
@@ -754,7 +778,9 @@ let resizeTimer = 0;
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(layout, 80); });
 
 // ------------------------------------------------------------- start
-const saved = R.fromJSON(store.get('save', null));
+const snapshot = store.get('save', null);
+const saved = R.fromJSON(snapshot);
+if (saved) sea.reef.restore(snapshot.reef, saved.lines);
 if (saved) { S = saved; $('begin').textContent = 'Carry on'; $('fresh').hidden = false; } else R.spawn(S);
 layout();
 sea.restoreStars(store.get('stars', 0));

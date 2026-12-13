@@ -3,7 +3,7 @@
 // ground in loops until it fades.
 
 import * as THREE from '../vendor/three.module.min.js';
-import { KNIT } from './shaders.js?v=6fcee84b';
+import { KNIT } from './shaders.js?v=0c5db885';
 
 const MAXT = 44, NP = 46, HALF = 0.05;
 const LINGER = 7, FADE = 1.6;
@@ -62,13 +62,28 @@ export function makeYarn({ scene, camera, palette, groundY, minX, maxX, uGrey })
     const o = pop.orb, c = palette[o.color], ph = Math.random() * 6.28;
     const lay = (Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 0.9);
     const landX = clamp(o.x + (Math.random() - 0.5) * 0.9, minX + 0.9, maxX - 0.9);
-    Object.assign(th, { on: true, pop, n: 0, age: 0, rest: 0, down: false, alpha: 1, r: c.x, g: c.y, b: c.z, z: 0.1 + Math.random() * 0.12, ph, landX, x0: o.x, up: false });
+    Object.assign(th, { on: true, pop, n: 0, age: 0, rest: 0, down: false, alpha: 1, r: c.x, g: c.y, b: c.z, z: 0.1 + Math.random() * 0.12, ph, landX, x0: o.x, up: false, pluck: 2 });
     for (let i = 0; i < NP; i++) {
       th.tx[i] = landX + Math.sin(i * 0.38 + ph) * 0.4 + (i / NP - 0.5) * lay;
       th.gy[i] = groundY + 0.05 + 0.3 * (0.5 + 0.5 * Math.cos(i * 0.76 + ph * 2));
       th.st[i] = 0;
     }
     return th;
+  }
+
+  // Catch the closest loop under a moving fingertip. The kick travels along
+  // the yarn, not across the screen, so a folded strand springs in sequence.
+  function brush(x, y) {
+    for (const th of threads) {
+      if (!th.on || th.up || th.pluck < .36 || Math.abs(x - th.x0) > 3) continue;
+      let best = .42, node = -1;
+      for (let i = 0; i < th.n; i++) {
+        const d = (x - th.px[i]) ** 2 + (y - th.py[i]) ** 2;
+        if (d < best) { node = i; best = d; }
+      }
+      if (node < 0) continue;
+      th.pluck = 0; th.node = node; th.pull = x < th.px[node] ? 1 : -1;
+    }
   }
 
   function update(dt, time) {
@@ -98,11 +113,15 @@ export function makeYarn({ scene, camera, palette, groundY, minX, maxX, uGrey })
         if (th.alpha <= 0) th.on = false;
         continue;
       }
+      th.pluck += dt;
       let down = !th.pop;
       for (let i = 0; i < free; i++) {
         if (th.st[i]) {
-          // lying on the ground: slides to a stop
-          th.vx[i] *= Math.max(0, 1 - 9 * dt); th.px[i] += th.vx[i] * dt;
+          // A little loft remains in the wool after it lands.
+          th.vx[i] *= Math.max(0, 1 - 9 * dt);
+          th.px[i] = clamp(th.px[i] + th.vx[i] * dt, minX, maxX);
+          th.vy[i] += ((th.gy[i] - th.py[i]) * 165 - th.vy[i] * 10) * dt;
+          th.py[i] = Math.max(groundY, th.py[i] + th.vy[i] * dt);
           continue;
         }
         down = false;
@@ -113,7 +132,7 @@ export function makeYarn({ scene, camera, palette, groundY, minX, maxX, uGrey })
         const aimX = h < 3.5 ? th.tx[i] : th.x0 + (th.landX - th.x0) * 0.5;
         th.px[i] += (aimX - th.px[i]) * Math.min(1, (h < 3.5 ? 6 : 2.6) * dt);
         th.px[i] = clamp(th.px[i] + th.vx[i] * dt, minX, maxX); th.py[i] += th.vy[i] * dt;
-        if (th.py[i] <= th.gy[i] && th.vy[i] <= 0) { th.py[i] = th.gy[i]; th.vy[i] = 0; th.st[i] = 1; }
+        if (th.py[i] <= th.gy[i] && th.vy[i] <= 0) { th.py[i] = th.gy[i]; th.vy[i] *= -.26; th.st[i] = 1; }
       }
       th.down = down;
       if (down) th.rest += dt;
@@ -122,6 +141,7 @@ export function makeYarn({ scene, camera, palette, groundY, minX, maxX, uGrey })
     }
   }
 
+  const brushX = new Float32Array(NP), brushY = new Float32Array(NP);
   const dir = new THREE.Vector3();
   function build() {
     camera.getWorldDirection(dir);
@@ -133,10 +153,23 @@ export function makeYarn({ scene, camera, palette, groundY, minX, maxX, uGrey })
       }
       th.shown = true;
       const n = th.n; let len = 0;
+      // Apply the travelling displacement only to the rendered ribbon.
+      // Pin the stitch still attached to the ball and leave finale physics alone.
+      const bent = !th.up && th.pluck < 1.2;
+      if (bent) {
+        for (let i = 0; i < n; i++) {
+          const d = Math.abs(i - th.node), u = th.pluck - d * .014;
+          const kick = u <= 0 ? 0 : Math.exp(-6*u - d*.084) * Math.sin(u*16);
+          const weight = th.pop ? Math.min(1, (n-i-1)/4) : 1;
+          brushX[i] = th.px[i] + th.pull * kick * weight * .43;
+          brushY[i] = Math.max(groundY, th.py[i] + kick * weight * .69);
+        }
+      }
+      const px = bent ? brushX : th.px, py = bent ? brushY : th.py;
       for (let i = 0; i < NP; i++) {
         const k = Math.min(i, n - 1), a = Math.max(0, Math.min(k - 1, n - 1)), b = Math.min(k + 1, n - 1);
-        const x = th.px[k], y = th.py[k];
-        let tx = th.px[b] - th.px[a], ty = th.py[b] - th.py[a];
+        const x = px[k], y = py[k];
+        let tx = px[b] - px[a], ty = py[b] - py[a];
         const tl = Math.hypot(tx, ty);
         // sideways, as the camera sees it: tangent x view direction
         let sx = 0, sy = 0, sz = 0;
@@ -145,7 +178,7 @@ export function makeYarn({ scene, camera, palette, groundY, minX, maxX, uGrey })
           sx = ty * dir.z; sy = -tx * dir.z; sz = tx * dir.y - ty * dir.x;
           const sl = HALF / (Math.hypot(sx, sy, sz) || 1); sx *= sl; sy *= sl; sz *= sl;
         }
-        if (i > 0 && i < n) len += Math.hypot(th.px[k] - th.px[k - 1], th.py[k] - th.py[k - 1]);
+        if (i > 0 && i < n) len += Math.hypot(px[k] - px[k - 1], py[k] - py[k - 1]);
         const end = Math.min(1, i / 2.5, (n - 1 - i) / 1.5 + (th.pop ? 1 : 0));
         const v = (base + i * 2) * 3, c = (base + i * 2) * 4, u = (base + i * 2) * 2;
         pos[v] = x + sx; pos[v + 1] = y + sy; pos[v + 2] = th.z + sz; pos[v + 3] = x - sx; pos[v + 4] = y - sy; pos[v + 5] = th.z - sz;
@@ -160,5 +193,5 @@ export function makeYarn({ scene, camera, palette, groundY, minX, maxX, uGrey })
   function clear() { for (const th of threads) th.on = false; }
   function rise() { for (const th of threads) if (th.on) { th.up = true; th.age = 0; } }
 
-  return { spawn, update, build, clear, rise, threads };
+  return { spawn, update, build, clear, rise, brush, threads };
 }

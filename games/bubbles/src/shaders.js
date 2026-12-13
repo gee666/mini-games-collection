@@ -34,7 +34,7 @@ export const SKY_FS = /* glsl */ `
 precision highp float;
 varying vec2 vUv;
 uniform vec3 cTop,cMid,cHor,cLow,cGlow;
-uniform float uHor,uStars,uMoon,uMoonR,uWater,uMist,uRays,uMilky,uCloud,uGlowAmt,uAurora,uTime,uAspect,uWarp,uZoom;
+uniform float uDeep,uHor,uStars,uMoon,uMoonR,uWater,uMist,uRays,uMilky,uCloud,uGlowAmt,uAurora,uTime,uAspect,uWarp,uZoom;
 uniform vec2 uMoonPos,uGlowPos,uPan;
 ${NOISE}
 ${UNDER}
@@ -103,8 +103,20 @@ void main(){
     wat+=glit*mix(cGlow,vec3(.92,.88,.74),uMoon)*.6*(1.-dp*.6);
     col=mix(land,wat,uWater);
   }
+  if(uDeep>0.){
+    // Looking up through moving water. Ray bundles fan out with depth.
+    float depth=max(0.,1.3-p.y);
+    float lane=(p.x-.48)/(1.+depth*.48);
+    float drift=uTime*.065;
+    float beam=noise(vec2(lane*12.+drift,drift))*.7
+              +noise(vec2(lane*44.-drift,drift*.8))*.3;
+    float lace=noise(vec2(p.x*4.+drift,p.y*28.+w*6.-drift));
+    vec3 light=vec3(.40,.88,.80)*(pow(beam,3.)*.58 + smoothstep(.59,.82,lace)*.14);
+    col+=uDeep*light*smoothstep(-.94,1.1,p.y);
+  }
   col*=.93+.14*noise(gl_FragCoord.xy*.7+boil*3.);
-  gl_FragColor=vec4(underpaint(col),1.);
+  // Even in the first wash a little of the blue pigment stains the paper.
+  gl_FragColor=vec4(mix(underpaint(col),col,.38*uDeep),1.);
 }
 `;
 
@@ -114,7 +126,18 @@ varying vec2 vUv;
 void main(){
   vUv=uv;
   float h=mix(uv.y,1.-uv.y,uFlip);
-  vec4 wp=modelMatrix*vec4(position,1.);
+  vec3 q=position;
+  #ifdef BELL
+    float d=1.-uv.y;
+    float beat=uTime*1.35+uPhase;
+    q.x*=.96+.12*sin(beat-3.*d);
+    q.x+=d*d*.26*sin(beat-6.*d);
+  #endif
+  #ifdef FLUKES
+    float tail=1.-smoothstep(0.,.47,uv.x);
+    q.y+=tail*.18*sin(uTime*1.1+uv.x*6.);
+  #endif
+  vec4 wp=modelMatrix*vec4(q,1.);
   float g=sin(uTime*uSpeed+wp.x*.35+uPhase)+.5*sin(uTime*uSpeed*2.3+wp.x*.9+uPhase*2.);
   wp.x+=g*uSway*h*h;
   gl_Position=projectionMatrix*viewMatrix*wp;
@@ -155,7 +178,7 @@ export const ORB_FS = /* glsl */ `
 precision highp float;
 varying vec2 vP; varying vec4 vB; varying float vAlpha,vUn;
 uniform vec3 uPal[6];
-uniform float uTime,uGloss,uGlow,uFuzz,uRibs,uCrater,uClear,uStem,uGrey;
+uniform float uDeep,uTime,uGloss,uGlow,uFuzz,uRibs,uCrater,uClear,uStem,uGrey;
 ${NOISE}
 // Every orb is knitted: NR rows of stitches from pole to pole. It comes apart
 // the way knitting does, one row at a time from the bottom, each row pulled out
@@ -254,6 +277,12 @@ void main(){
           *smoothstep(.3,.6,noise(vec2(ang*26.+seed,r*5.+boil*.3)));
   c=mix(c,vec3(.98,.95,.88),hl*(.22+uGloss*.3)*(1.-wet*.6)*(.4+.6*leg));
   c+=uGloss*smoothstep(.2,0.,length(p-vec2(-.38,.42)))*.3;
+  // A moving line of nacre catches on the outer row of stitches.
+  if(uDeep>0.){
+    float tide=sin(ang*2.+uTime*.8+seed*7.);
+    float rim=smoothstep(.46,.84,r)*(.58+.42*tide);
+    c+=uDeep*rim*mix(vec3(.12,.38,.46),vec3(.5,.36,.17),leg)*(.75+.25*pg);
+  }
   // motif
   float m=motif(q*1.02,ci);
   vec3 mc=ci==5?base*.34:base*.42;

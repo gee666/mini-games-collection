@@ -1,7 +1,8 @@
-import { GAMES, record } from './games.js?v=ed963e35';
-import { artFor } from './art.js?v=ed963e35';
-import { night } from './night.js?v=ed963e35';
-import { gameStorage } from '../shared/storage.js?v=ed963e35';
+import { GAMES, record } from './games.js?v=c042d142';
+import { artFor } from './art.js?v=c042d142';
+import { night } from './night.js?v=c042d142';
+import { tide } from './tide.js?v=c042d142';
+import { gameStorage } from '../shared/storage.js?v=c042d142';
 
 const $ = id => document.getElementById(id);
 const site = gameStorage('collection');
@@ -74,6 +75,7 @@ refresh();
 // animating. A resize or filter change repaints even in reduced-motion mode.
 const sky = night($('stars'));
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const bay = tide(site,motion);
 const visible = new Set();
 let last = 0, clock = 1.25, frame;
 function draw(card) {
@@ -91,13 +93,15 @@ function tick(now) {
   if (now-last >= 1000/30) {
     clock += Math.min(.08,(now-last)/1000); last = now;
     sky.draw(clock);
-    visible.forEach(draw);
+    bay.draw(clock);
+    if (!bay.covered) visible.forEach(draw);
   }
   if (!motion.matches) frame = requestAnimationFrame(tick);
 }
 function restart() {
   cancelAnimationFrame(frame);
   sky.size(); sky.draw(clock);
+  bay.size(); bay.draw(clock);
   if (!motion.matches) frame = requestAnimationFrame(tick);
 }
 const resize = new ResizeObserver(entries => entries.forEach(({target}) => draw(cards.find(c => c.canvas === target))));
@@ -115,6 +119,7 @@ for (const card of cards) {
 }
 restart();
 addEventListener('resize',restart);
+new ResizeObserver(restart).observe(document.querySelector('header'));
 motion.addEventListener('change',restart);
 if (returning) {
   history.replaceState({filter}, '');
