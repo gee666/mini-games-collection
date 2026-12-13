@@ -16,13 +16,13 @@
 //
 // Add ?debug to the URL for a few helpers on window.__dbg.
 
-import { gameStorage } from '../../../shared/storage.js?v=9f3684fc';
-import { soundPanel } from '../../../shared/sound-panel.js?v=9f3684fc';
-import { COUNTS, gridFor, makeCut, seamsOutline } from './cut.js?v=9f3684fc';
-import { openStore } from './db.js?v=9f3684fc';
-import { createTable } from './table.js?v=9f3684fc';
-import { createRoom } from './room.js?v=9f3684fc';
-import { createSound } from './audio.js?v=9f3684fc';
+import { gameStorage } from '../../../shared/storage.js?v=92cbef28';
+import { soundPanel } from '../../../shared/sound-panel.js?v=92cbef28';
+import { COUNTS, gridFor, makeCut, seamsOutline } from './cut.js?v=92cbef28';
+import { openStore } from './db.js?v=92cbef28';
+import { createTable } from './table.js?v=92cbef28';
+import { createRoom } from './room.js?v=92cbef28';
+import { createSound } from './audio.js?v=92cbef28';
 
 const $ = (id) => document.getElementById(id);
 const store = gameStorage('keepsake');
@@ -38,10 +38,16 @@ createRoom($('room'), $('dust'));
 const sound = createSound();
 soundPanel({
   store, button: $('snd'),
-  onChange({ music, fx }, which, done) { sound.setLevels(music, fx); if (done && which === 'fx' && sound.start()) sound.snap(); },
+  onChange({ music, fx }, which, done) {
+    sound.setLevels(music, fx);
+    if (which && (music || fx) && sound.start() && done && which === 'fx') sound.snap();
+  },
 });
 // browsers only let sound start from a tap
-addEventListener('pointerdown', () => sound.start(), { capture: true });
+// The panel applies the new levels itself. Don't wake audio while muting it.
+addEventListener('pointerdown', e => {
+  if (!e.target.closest('.sp, #snd')) sound.start();
+}, { capture: true });
 
 let db = null;
 let pics = [];            // the player's pictures first, newest on top, then the built-in ones
@@ -55,13 +61,25 @@ const table = createTable($('table'), {
   drop: () => sound.drop(),
   back: () => sound.back(),
   snap() { sound.snap(); progress(); },
+  allEdges() { setEdges(false); note('All pieces', 1200); },
+  touch() { $('note').classList.remove('on'); },
   change() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); },
   win: won,
   shown() { if (cur && cur.won) $('win').classList.add('on'); },
 });
 
 // ------------------------------------------------------------------ small helpers
+// Keep short instructions in the gap between the controls, never on the art.
+function placeNote() {
+  if (!cur) return;
+  const el = $('note'), left = $('prog').getBoundingClientRect().right;
+  const right = $('hint').getBoundingClientRect().left;
+  el.style.setProperty('--noteX', (left + right)/2 + 'px');
+  el.style.setProperty('--noteW', Math.max(0, right-left-8) + 'px');
+  el.hidden = right - left < 90;
+}
 function note(text, ms = 3200) {
+  placeNote();
   const el = $('note');
   el.textContent = text; el.classList.add('on');
   clearTimeout(noteTimer); noteTimer = setTimeout(() => el.classList.remove('on'), ms);
@@ -102,7 +120,9 @@ const toBlob = (cv, q) => new Promise((ok) => cv.toBlob(ok, 'image/jpeg', q));
 
 // ------------------------------------------------------------------ the pictures to choose from
 const SEAL = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 12.5l4.2 4.200L18.5 7.5"/></svg>';
-const PLUS = '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M10 18h14a7 7 0 1 1 14 0h16v14a7 7 0 1 0 0 14v8H10v-8a7 7 0 1 0 0-14z" fill="rgba(246,213,138,.12)"/><path d="M28 39h10M33 34v10" stroke-width="3.2"/></svg>';
+const titles = ['Beacon Bay', 'The Fox', 'Whale Song', 'Still Waters', 'Lantern Hill', 'The Stag'];
+const titleOf = p => p.own ? 'My picture' : titles[BUILT.indexOf(p)];
+$('add').onclick = () => $('file').click();
 
 async function refresh() {
   const own = (await db.pics()).sort((a, b) => b.added - a.added)
@@ -116,16 +136,16 @@ async function refresh() {
 function paint() {
   const grid = $('grid'), done = store.get('done', {});
   grid.textContent = '';
-  const li = document.createElement('li'), add = document.createElement('button');
-  add.className = 'pic add'; add.title = 'Add a picture of your own'; add.setAttribute('aria-label', add.title); add.innerHTML = PLUS;
-  add.onclick = () => $('file').click();
-  li.append(add); grid.append(li);
+
   pics.forEach((p, i) => {
     const li = document.createElement('li'), b = document.createElement('button'), im = document.createElement('img');
     li.style.animationDelay = Math.min(i + 1, 12) * 45 + 'ms';
-    b.className = 'pic'; b.setAttribute('aria-label', p.own ? 'Your picture' : p.id.slice(2));
+    b.className = 'pic'; b.setAttribute('aria-label', titleOf(p));
+    if (!p.own) im.className = p.id.slice(2);
     im.src = p.thumb; im.alt = ''; im.draggable = false; im.decoding = 'async';
-    b.append(im);
+    const caption = document.createElement('span');
+    caption.textContent = titleOf(p); caption.className = 'caption';
+    b.append(im, caption);
     const s = saves.get(p.id);
     if (s) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = Math.floor((s.placed / s.n) * 100) + '%'; b.append(t); }
     if (done[p.id]) { const t = document.createElement('span'); t.className = 'seal'; t.innerHTML = SEAL; b.append(t); }
@@ -182,7 +202,7 @@ function openSetup(p) {
   if (!p) return;
   pick.pic = p; pick.save = saves.get(p.id) || null; pick.seed = (Math.random() * 0x7fffffff) | 0;
   // the size is kept as a number of pieces, so adding sizes never moves it
-  const want = store.get('pieces', 48);
+  const want = store.get('pieces', 16);
   let at = COUNTS.reduce((b, c, i) => (Math.abs(c - want) < Math.abs(COUNTS[b] - want) ? i : b), 0);
   if (pick.save) {
     // the slider starts where the unfinished puzzle is
@@ -190,6 +210,7 @@ function openSetup(p) {
     COUNTS.forEach((c, i) => { const d = Math.abs(c - pick.save.n); if (d < bd) { bd = d; at = i; } });
   }
   $('setRange').value = at;
+  $('setTitle').textContent = titleOf(p);
   $('setImg').src = p.full();
   $('setPlay').textContent = pick.save ? 'Continue' : 'Play';
   $('setNew').hidden = !pick.save;
@@ -197,8 +218,13 @@ function openSetup(p) {
   $('setDel').innerHTML = BIN;
   count();
   $('setup').classList.add('on');
+  $('gallery').inert = $('hud').inert = true;
+  drawCut();
 }
-function closeSetup() { $('setup').classList.remove('on'); }
+function closeSetup() {
+  $('setup').classList.remove('on');
+  $('gallery').inert = $('hud').inert = false;
+}
 
 // The number under the picture and the cut drawn over it. While the slider
 // rests on an unfinished puzzle's size, the cut shown is that puzzle's own.
@@ -209,6 +235,10 @@ function count() {
   const same = s && Math.abs(COUNTS[at] - s.n) === Math.min(...COUNTS.map((c) => Math.abs(c - s.n)));
   pick.grid = same ? { cols: s.cols, rows: s.rows, n: s.n, seed: s.seed } : { ...g, seed: pick.seed };
   $('setN').textContent = pick.grid.n;
+  $('setNew').textContent = 'New puzzle';
+  $('setPlay').textContent = s ? 'Resume · ' + s.n : 'Play';
+  $('smaller').disabled = at === 0;
+  $('larger').disabled = at === COUNTS.length - 1;
   r.style.setProperty('--at', (at / (COUNTS.length - 1)) * 100 + '%');
   r.setAttribute('aria-valuetext', pick.grid.n + ' pieces');
   drawCut();
@@ -227,11 +257,22 @@ function drawCut() {
 }
 $('setRange').oninput = () => { count(); sound.tick(); };
 $('setRange').onchange = () => store.set('pieces', COUNTS[+$('setRange').value]);
+for (const [id, step] of [['smaller', -1], ['larger', 1]]) {
+  $(id).onclick = () => {
+    const r = $('setRange');
+    r.value = +r.value + step; r.oninput(); r.onchange();
+  };
+}
 $('setImg').onload = drawCut;
 $('setClose').onclick = closeSetup;
 $('setup').onclick = (e) => { if (e.target === $('setup')) closeSetup(); };
 $('setPlay').onclick = () => (pick.save ? play(pick.pic, pick.save, pick.save) : play(pick.pic, pick.grid, null));
-$('setNew').onclick = () => play(pick.pic, { ...gridFor(pick.pic.w, pick.pic.h, COUNTS[+$('setRange').value]), seed: pick.seed }, null);
+$('setNew').onclick = () => {
+  if ($('setNew').textContent !== 'Replace save?') {
+    $('setNew').textContent = 'Replace save?'; return;
+  }
+  play(pick.pic, { ...gridFor(pick.pic.w, pick.pic.h, COUNTS[+$('setRange').value]), seed: pick.seed }, null);
+};
 // the bin asks once more before it throws a picture away
 $('setDel').onclick = async () => {
   const b = $('setDel'), p = pick.pic;
@@ -263,13 +304,16 @@ async function play(p, q, s) {
   if (!s && saves.has(p.id)) { saves.delete(p.id); db.delSave(p.id); }
   cur = { pic: p, cols: q.cols, rows: q.rows, seed: q.seed, n: q.cols * q.rows, ms: s ? s.ms || 0 : 0, since: performance.now(), won: false };
   $('lidImg').src = p.full();
-  setLid(false); setGhost(false); setEdges(false);
+  setLid(false); setGhost(store.get('guide', true)); setEdges(false);
+  $('edges').hidden = q.cols <= 2 || q.rows <= 2;
   $('win').classList.remove('on');
   document.body.classList.remove('won'); document.body.classList.add('playing');
   history.pushState({ keepsake: 'play' }, '');
   progress();
   loading(false);
-  if (!store.get('taught', false)) { store.set('taught', true); note('Drag a piece into the frame', 5200); }
+  if (!store.get('tapTaught', false)) {
+    store.set('tapTaught', true); note('Tap a piece, then its spot', 4500);
+  }
 }
 
 const spent = () => (cur ? cur.ms + (document.hidden ? 0 : performance.now() - cur.since) : 0);
@@ -287,6 +331,7 @@ async function save() {
 
 function won() {
   if (!cur) return;
+  $('note').classList.remove('on');
   cur.won = true; cur.ms = spent();
   clearTimeout(saveTimer);
   saves.delete(cur.pic.id); db.delSave(cur.pic.id);
@@ -306,6 +351,7 @@ async function leave() {
   const was = cur;
   if (!was.won) await save();
   cur = null;
+  $('note').classList.remove('on'); $('note').hidden = false;
   table.unload();
   setLid(false);
   $('win').classList.remove('on');
@@ -332,19 +378,25 @@ function setEdges(on) { toggle($('edges'), on); table.setEdges(on); }
 function setLid(on) {
   const lid = $('lid');
   toggle($('eye'), on); lid.classList.toggle('on', on); lid.setAttribute('aria-hidden', !on);
-  if (on) keepLidIn();
+  if (on) keepLidIn(); else lid.classList.remove('wide');
 }
 $('eye').onclick = () => { setLid(!$('lid').classList.contains('on')); sound.tick(); };
-$('edges').onclick = () => { setEdges(!$('edges').classList.contains('on')); sound.tick(); };
-$('ghost').onclick = (e) => { e.stopPropagation(); setGhost(!$('ghost').classList.contains('on')); sound.tick(); };
-$('sweep').onclick = () => { if (table.sweep()) sound.sweep(); };
+$('edges').onclick = () => {
+  const on = !$('edges').classList.contains('on');
+  if (on && !table.hasEdges) return note('No edges left in the tray');
+  setEdges(on); note(on ? 'Edges only' : 'All pieces', 1400); sound.tick();
+};
+$('hint').onclick = () => { if (table.hint()) sound.tick(); };
+$('fit').onclick = () => { table.fit(); sound.tick(); };
+$('ghost').onclick = (e) => { e.stopPropagation(); setGhost(!$('ghost').classList.contains('on')); store.set('guide', $('ghost').classList.contains('on')); sound.tick(); };
+$('sweep').onclick = () => { if (table.sweep()) { setEdges(false); sound.sweep(); } else note('No loose pieces', 1200); };
 
 // The finished picture is a card that can be dragged anywhere. A tap makes it
 // large, another makes it small again.
 function keepLidIn() {
   const lid = $('lid'), r = lid.getBoundingClientRect();
   lid.style.left = Math.max(6, Math.min(innerWidth - r.width - 14, lid.offsetLeft)) + 'px';
-  lid.style.top = Math.max(6, Math.min(innerHeight - r.height - 14, lid.offsetTop)) + 'px';
+  lid.style.top = Math.max($('hud').offsetHeight + 6, Math.min(innerHeight - r.height - 14, lid.offsetTop)) + 'px';
 }
 {
   const lid = $('lid');
@@ -369,7 +421,7 @@ function keepLidIn() {
   lid.addEventListener('pointerup', end);
   lid.addEventListener('pointercancel', end);
 }
-addEventListener('resize', () => { if ($('setup').classList.contains('on')) drawCut(); if ($('lid').classList.contains('on')) keepLidIn(); });
+addEventListener('resize', () => { placeNote(); if ($('setup').classList.contains('on')) drawCut(); if ($('lid').classList.contains('on')) keepLidIn(); });
 addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if ($('setup').classList.contains('on')) closeSetup(); else if ($('lid').classList.contains('on')) setLid(false);

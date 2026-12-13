@@ -10,13 +10,13 @@
 // drawn over it in 2D, back to front: sky and scenery, the well, the stones,
 // the sea bed and kelp in front, the bubbles that hold the next stones.
 // Add ?debug to the URL for a few helpers on window.__dbg.
-import * as R from './rules.js?v=feab49b5';
-import { COLS, ROWS, TOP, SHAPES, BOX, SONG_FULL } from './rules.js?v=feab49b5';
-import { createStones, PAL, glowColor } from './stones.js?v=feab49b5';
-import { createSea } from './sea.js?v=feab49b5';
-import { createSound } from './audio.js?v=feab49b5';
-import { gameStorage } from '../../../shared/storage.js?v=feab49b5';
-import { soundPanel } from '../../../shared/sound-panel.js?v=feab49b5';
+import * as R from './rules.js?v=556c969c';
+import { COLS, ROWS, TOP, SHAPES, BOX, SONG_FULL } from './rules.js?v=556c969c';
+import { createStones, PAL, glowColor } from './stones.js?v=556c969c';
+import { createSea } from './sea.js?v=556c969c';
+import { createSound } from './audio.js?v=556c969c';
+import { gameStorage } from '../../../shared/storage.js?v=556c969c';
+import { soundPanel } from '../../../shared/sound-panel.js?v=556c969c';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -29,7 +29,7 @@ const sound = createSound();
 const stones = createStones();
 const canvas = $('view'), g = canvas.getContext('2d');
 const sea = createSea($('water'));
-const panel = soundPanel({ store, button: $('snd'), onChange({ music, fx }, which, done) { sound.setLevels(music, fx); if (done && which) { sound.start(); if (which === 'fx') sound.turn(); } } });
+const panel = soundPanel({ store, button: $('snd'), onChange({ music, fx }, which, done) { sound.setLevels(music, fx); if (done && (music || fx)) { sound.start(); if (which === 'fx') sound.turn(); } } });
 
 const LOCK = 0.5, MAX_RESETS = 15, DAS = 0.16, ARR = 0.035, SOFT = 0.04, CLEAR_T = 0.44;
 const N = COLS * ROWS;
@@ -59,53 +59,53 @@ function layout() {
   dpr = Math.min(window.devicePixelRatio || 1, 2);
   if (W * H * dpr * dpr > 3.4e6) dpr = Math.sqrt(3.4e6 / (W * H));
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-  const land = W > H * 1.05, safe = getComputedStyle($('safe')), safeB = parseFloat(safe.paddingBottom) || 0, safeL = parseFloat(safe.paddingLeft) || 0;
-  const hudB = Math.max($('home').getBoundingClientRect().bottom, $('best').getBoundingClientRect().bottom) + 4;
-  let cs, bx, by, surf;
-  if (!land) {
-    // upright: the shell sits under the well, where a thumb finds it
-    const under = 60 + safeB;
-    cs = Math.min((W - 28) / COLS, (H - hudB - under - 4) / (ROWS + 0.15));
-    cs = stones.resize(cs, dpr);
-    const spare = H - hudB - under - (ROWS + 0.15) * cs;
-    by = hudB + (TOP + 0.15) * cs + spare * 0.5;
-    surf = Math.max(30, by - (TOP + 0.45) * cs);
-  } else {
-    const short = H < 520;
-    cs = Math.min(H * (short ? 0.965 : 0.9) / (ROWS + 1.4), (W - safeL * 2) * 0.38 / COLS);
-    cs = stones.resize(cs, dpr);
-    by = H - safeB - cs * (short ? 0.75 : 1) - (ROWS - TOP) * cs;
-    surf = Math.max(10, by - (TOP + 0.5) * cs);
+  const safe = getComputedStyle($('safe'));
+  const top = parseFloat(safe.paddingTop), bottom = parseFloat(safe.paddingBottom);
+  const inset = Math.max(parseFloat(safe.paddingLeft), parseFloat(safe.paddingRight));
+  const width = W - inset * 2, height = H - top - bottom;
+  const cover = phase === 'title', land = width >= Math.max(520, height * 1.02);
+  const wide = land && width > 740 && height > 540;
+  document.body.classList.toggle('wide', wide);
+  const gap = clamp(width * .014, 3, 10);
+  const room = land ? width - height * .49 - 8 * gap : width - 7 * gap;
+  const key = Math.floor(clamp(Math.min(room / 6, height * (land ? .17 : .092)),44,76));
+  const bank = 3 * key + 2 * gap;
+  const side = land ? clamp((width - height * .49) * .24 - bank / 2, gap, 60) : (width - bank * 2 - gap) / 2;
+  const keyY = H - bottom - key - (land ? height * .092 : gap * 2);
+  const style = $('controls').style;
+  style.setProperty('--key', key + 'px'); style.setProperty('--gap', gap + 'px');
+  for (const id of ['port', 'starboard']) {
+    $(id).style.top = keyY + 'px';
+    $(id).style[id === 'port' ? 'left' : 'right'] = side + inset + 'px';
   }
-  const snap = (v) => Math.round(v * dpr) / dpr;
-  bx = snap((W - COLS * cs) / 2); by = snap(by);
-  const bw = COLS * cs, bh = (ROWS - TOP) * cs;
-  B = { x: bx, y: by, w: bw, h: bh, cs, land };
-  const sky = surf;
+  const tray = clamp(height * .068, 46, 64);
+  const header = land ? (wide ? height * .085 : 6) : 60 + tray;
+  const end = land ? H - bottom - (wide ? 42 : 4) : keyY - gap;
+  const cs = stones.resize(Math.min((end - top - header) / (ROWS + .86),
+    (land ? width - 2 * (side + bank + gap) : width) / 11.8), dpr);
+  const bw = cs * COLS, bh = cs * (ROWS - TOP), bx = (W - bw) / 2;
+  const by = Math.round((top + header + end - bh + cs * (TOP - .76)) / 2);
+  B = {x: bx, y: by, w: bw, h: bh, cs, land};
+  const surf = cover ? H * .36 + top * .45 : land ? Math.max(56 + top, height * .09) : top + 61 + tray;
   const L = {
-    W, H, cs, bx, by, bw, bh, surf, land, floor: by + bh + cs * 0.42,
-    moon: land ? { x: W * 0.24, y: sky * 0.5, r: clamp(sky * 0.3, 7, 44) } : { x: W * 0.4, y: sky * 0.45, r: clamp(sky * 0.26, 6, 30) },
-    isle: land ? { x: W * 0.77, s: clamp(sky * 0.55, 8, 70) } : { x: W * 0.53, s: clamp(sky * 0.3, 7, 18) },
+    W, H, cs: cover ? Math.min(W / 14, H / 19) : cs, bx, by, bw, bh, surf, land,
+    floor: cover ? H * .93 : by + bh + cs * .48,
+    moon: {x: W * (cover ? .145 : land ? .29 : .46), y: surf * (cover ? land ? .65 : .22 : land ? .48 : .72), r: Math.min(W * .062, surf * (cover ? .155 : .165), 53)},
+    isle: {x: W * (cover ? .86 : land ? .71 : .59), s: Math.min(W * .085, surf * (cover ? land ? .37 : .19 : .21), 80)},
   };
-  // the bubbles beside the well: one for the kept stone, three for the coming ones, and the shell
-  if (land) {
-    const r = cs * 1.75, lx = bx - cs * 0.9 - r, rx = bx + bw + cs * 0.9 + r, small = cs * 1.25;
-    UI = {
-      hold: { x: lx, y: by + r + cs * 0.4, r, cell: cs * 0.72 },
-      shell: { x: lx, y: by + r * 2 + cs * 2.6 + Math.max(cs * 1.5, 24) * 0, r: Math.max(cs * 1.5, 24) },
-      next: [{ x: rx, y: by + r + cs * 0.4, r, cell: cs * 0.72 }, { x: rx, y: by + r * 2 + cs * 1.2 + small, r: small, cell: cs * 0.5 }, { x: rx, y: by + r * 2 + cs * 1.6 + small * 3, r: small, cell: cs * 0.5 }],
-      labels: cs > 20,
-    };
-    UI.shell.y = UI.hold.y + r + cs * 0.9 + UI.shell.r;
-  } else {
-    const r = cs * 1.02, y = by - cs * 1.12, small = cs * 0.52;
-    UI = {
-      hold: { x: bx + r, y, r, cell: cs * 0.44 },
-      shell: { x: W / 2, y: H - safeB - 31, r: 26 },
-      next: [{ x: bx + bw - r, y, r, cell: cs * 0.44 }, { x: bx + bw - r * 2 - small - 1, y: by - cs * 1.66, r: small, cell: cs * 0.22 }, { x: bx + bw - r * 2 - small - 1, y: by - cs * 0.58, r: small, cell: cs * 0.22 }],
-      labels: false,
-    };
-  }
+  const r = land ? clamp(height * .085, 22, 56) : tray * .435;
+  const lx = land ? inset + side + bank / 2 : inset + 52 + r;
+  const y = land ? top + height * .405 : top + 58 + tray / 2;
+  const rx = W - lx - (land ? 0 : r * .2), small = r * .54;
+  UI = {
+    hold: {x: lx, y, r, cell:r * .43},
+    shell: {x: inset + side + bank - key / 2, y:keyY + key * .38, r:key * .36},
+    next: [{x:rx, y, r, cell:r * .43},
+      ...[-1,1].map(sign => ({x:land ? rx + sign * r * .65 : rx + r * 1.64,
+        y:land ? y + r * 1.74 : y + sign * r * .57, r:small, cell:small * .44}))],
+  };
+  const hit = Math.max(r,22), extra = land ? 0 : 48;
+  Object.assign($('hold').style, {left:lx-hit-extra+'px',top:y-hit+'px',width:2*hit+extra+'px',height:2*hit+'px'});
   sea.resize(L, dpr);
   paintWell();
   vis.x = S.piece ? S.piece.x : 0; vis.y = S.piece ? S.piece.y : 0;
@@ -123,21 +123,42 @@ function spiral(c, cx, cy, r, turns, a0, dir = 1) {
 
 // The well: dark water between two carved posts on a stone sill. Painted once per size.
 function paintWell() {
-  const cs = B.cs, pw = clamp(B.x - 5, 5, cs * 0.55), px = pw + cs * 0.9, pt = cs * 1.7, pb = cs * 0.9;
+  const cs = B.cs, pw = clamp(B.x - 5, 5, cs * 0.55), px = pw + cs * 0.9, pt = cs * 2.1, pb = cs * 0.9;
   const cv = document.createElement('canvas'); cv.width = Math.ceil((B.w + px * 2) * dpr); cv.height = Math.ceil((B.h + pt + pb) * dpr);
   const c = cv.getContext('2d'); c.scale(dpr, dpr); c.translate(px, pt);
   const gr = c.createLinearGradient(0, 0, 0, B.h);
-  gr.addColorStop(0, 'rgba(3,7,22,.3)'); gr.addColorStop(0.25, 'rgba(3,7,22,.52)'); gr.addColorStop(1, 'rgba(3,6,18,.66)');
-  c.fillStyle = gr; c.fillRect(0, 0, B.w, B.h);
-  c.fillStyle = 'rgba(190,235,240,.13)';
-  for (let y = 1; y < ROWS - TOP; y++) for (let x = 1; x < COLS; x++) { c.beginPath(); c.arc(x * cs, y * cs, Math.max(0.7, cs * 0.03), 0, TAU); c.fill(); }
+  gr.addColorStop(0, 'rgba(3,14,34,.57)'); gr.addColorStop(.6, 'rgba(3,12,32,.74)'); gr.addColorStop(1, 'rgba(3,8,24,.86)');
+  c.fillStyle = gr; c.fillRect(0, -TOP * cs, B.w, B.h + TOP * cs);
+  c.lineWidth = .7;
+  c.strokeStyle = 'rgba(179,235,232,.10)';
+  c.beginPath();
+  for (let x = 1; x < COLS; x++) { c.moveTo(x * cs, 0); c.lineTo(x * cs, B.h); }
+  for (let y = 0; y < ROWS - TOP; y++) { c.moveTo(0, y * cs); c.lineTo(B.w, y * cs); }
+  c.stroke();
+  c.fillStyle = 'rgba(204,247,236,.26)';
+  for (let y = 1; y < ROWS - TOP; y++) for (let x = 1; x < COLS; x++) {
+    c.beginPath(); c.arc(x * cs, y * cs, Math.max(.65, cs * .033), 0, TAU); c.fill();
+  }
   for (const side of [-1, 1]) {
-    const x0 = side < 0 ? -pw : B.w, pg = c.createLinearGradient(x0, 0, x0 + pw, 0);
-    pg.addColorStop(0, side < 0 ? '#2b507c' : '#1c355c'); pg.addColorStop(1, side < 0 ? '#16294a' : '#101f3c');
-    rr(c, x0, -cs * 0.3, pw, B.h + cs * 0.5, pw * 0.45); c.fillStyle = pg; c.fill();
-    c.strokeStyle = 'rgba(165,228,236,.34)'; c.lineWidth = 1; c.stroke();
-    c.strokeStyle = 'rgba(170,236,236,.32)'; c.lineWidth = Math.max(0.8, pw * 0.1);
-    for (let y = 0; y < ROWS - TOP; y++) { c.beginPath(); c.arc(x0 + pw / 2, (y + 0.5) * cs, pw * (y % 2 ? 0.14 : 0.22), 0, TAU); c.stroke(); }
+    const x0 = side < 0 ? -pw : B.w, mid = x0 + pw / 2;
+    const pg = c.createLinearGradient(0,0,0,B.h);
+    pg.addColorStop(0,'#28566b'); pg.addColorStop(.5,'#173550'); pg.addColorStop(1,'#11243b');
+    rr(c, x0, -cs * .3, pw, B.h + cs * .5, pw * .45); c.fillStyle = pg; c.fill();
+    c.strokeStyle = 'rgba(165,228,236,.54)'; c.lineWidth = 1; c.stroke();
+    // Each pair of tide marks is a frond growing around a pearl.
+    for (let i = 0; i < 10; i++) {
+      const y = i * 2 * cs;
+      c.beginPath(); c.moveTo(mid, y);
+      c.bezierCurveTo(mid+side*pw*.65,y+cs*.5,mid-side*pw*.65,y+cs*1.5,mid,y+2*cs);
+      c.strokeStyle = '#98cfcb88'; c.stroke();
+      for (const sign of [-1,1]) {
+        c.beginPath();
+        c.ellipse(mid + sign*side*pw*.15,y+cs*(1+sign*.48),pw*.11,cs*.28,side*.29,0,TAU);
+        c.fillStyle = '#83bcb8aa'; c.fill();
+      }
+      c.beginPath(); c.arc(mid,y+cs,pw*.16,0,TAU);
+      c.fillStyle = '#edda9eb0'; c.fill();
+    }
     // the post ends in a curl, like a fern
     c.strokeStyle = 'rgba(150,215,230,.75)'; c.lineWidth = Math.max(1.5, pw * 0.3); c.lineCap = 'round';
     const r = Math.max(4, pw * 0.85);
@@ -154,17 +175,15 @@ function paintWell() {
 
 // ------------------------------------------------------------- hud
 function hud() {
+  $('stats').classList.toggle('compact', S.score >= 1000 || best >= 10000);
   $('score').textContent = fmt(S.score);
   $('sub').textContent = 'Level ' + S.level + ' · ' + S.lines + (S.lines === 1 ? ' row' : ' rows');
   $('best').textContent = said || (best > 0 ? 'Best ' + fmt(best) : '');
+  $('song').setAttribute('aria-label', 'Call the whale, ' + S.song + ' of ' + SONG_FULL);
+  $('song').textContent = S.song >= SONG_FULL ? 'Sing!' : S.song + '/' + SONG_FULL;
   $('best').classList.toggle('say', !!said);
 }
 function bump() { const e = $('score'); e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); setTimeout(() => e.classList.remove('bump'), 260); }
-function float(text, x, y, color, big) {
-  const e = document.createElement('div');
-  e.className = 'float' + (big ? ' big' : ''); e.textContent = text; e.style.left = x + 'px'; e.style.top = y + 'px'; if (color) e.style.color = color;
-  document.body.append(e); setTimeout(() => e.remove(), 1500);
-}
 // A few words under the score, in the place of the best score, for a moment.
 let noteTimer = 0, said = '';
 function note(text, sec = 3.2) {
@@ -172,12 +191,12 @@ function note(text, sec = 3.2) {
   clearTimeout(noteTimer); noteTimer = setTimeout(() => { said = ''; hud(); }, sec * 1000);
 }
 // each way of playing is taught once, a line at a time, as the first stones fall
-const TEACH = { touch: ['Drag to slide, tap to turn', 'Flick down to drop', 'Flick up to keep one'], keys: ['Arrows move and turn', 'Space drops', 'C keeps one'] };
-let taught = store.get('taught', 0), stonesSeen = 0;
+let taught = store.get('seaTips', 0), stonesSeen = 0;
 function teach() {
-  if (taught >= 3 || stonesSeen++ % 3) return;
-  note(TEACH[document.body.classList.contains('keys') ? 'keys' : 'touch'][taught], 5);
-  store.set('taught', ++taught);
+  if (taught >= 2 || stonesSeen++ % 4) return;
+  note((document.body.classList.contains('keys') ?
+    ['↑ Turn · Space drop', 'C holds a stone'] : ['Drag to move', 'Tap Hold to swap'])[taught]);
+  store.set('seaTips', ++taught);
 }
 function save() { if (!S.over) store.set('save', R.toJSON(S)); }
 
@@ -192,7 +211,14 @@ function resetPiece() {
 function start(fresh) {
   if (fresh || !S || S.over) { S = R.createGame(); R.spawn(S); store.remove('save'); }
   off.fill(0); vel.fill(0); wait.fill(0); flash.fill(-9); timers = []; streaks = []; ripples = [];
-  phase = 'play'; soft = false; held.dir = 0; held.left = held.right = 0;
+  releaseAll();
+  const first = phase === 'title';
+  phase = 'play';
+  document.body.classList.remove('covered');
+  if (first) layout();
+  save();
+  clearTimeout(noteTimer); said = '';
+  soft = false; held.dir = 0; held.left = held.right = 0;
   sea.setLevel(S.level, true);
   resetPiece(); hud();
   for (const id of ['title', 'end', 'rest']) $(id).classList.remove('on');
@@ -243,10 +269,10 @@ function drop() {
 }
 function keep() {
   if (phase !== 'play' || !S.piece) return;
-  if (!S.canHold) { sound.no(); return; }
+  if (!S.canHold) { sound.no(); note('Once per stone', 1.6); return; }
   R.hold(S);
   if (S.over) return gameOver();
-  sound.held(); resetPiece();
+  save(); sound.held(); resetPiece();
   sea.puff(UI.hold.x, UI.hold.y, 5, UI.hold.r);
 }
 
@@ -294,8 +320,8 @@ function finishClear() {
   const rows = clearRows, n = rows.length, wasFull = S.song >= SONG_FULL;
   const info = R.clear(S, rows, clearBySong);
   remap(info.from);
-  const at = $('score').getBoundingClientRect();
-  float('+' + fmt(info.gained), at.right + 46, at.top + at.height / 2, n >= 4 ? '#ffe9b0' : '#d6fbf4', n >= 4);
+  note('+' + fmt(info.gained) + (S.combo > 0 ? ' · Combo ' + (S.combo + 1) : ''), 2);
+  if (n >= 2 || S.combo > 0) sea.calf();
   bump();
   if (info.levelUp) { sea.setLevel(S.level); sea.flare(1); sound.level(); note('Level ' + S.level); }
   if (!wasFull && S.song >= SONG_FULL) {
@@ -311,11 +337,12 @@ function finishClear() {
 // the shell is full and the player calls the whale
 function sing() {
   if (phase !== 'play') return;
-  if (S.song < SONG_FULL) { sound.no(); shellPulse = 0.5; return; }
+  if (S.song < SONG_FULL) { note('Rows fill the shell', 2); sound.no(); shellPulse = 0.5; return; }
+  releaseAll();
   phase = 'song';
   sound.whale();
   const arrive = sea.callWhale();
-  S.song = 0; shellPulse = 1;
+  S.song = 0; hud(); shellPulse = 1;
   after(arrive, () => {
     const res = R.settle(S);
     // the song passes over the well from the whale's side: columns nearest it fall first
@@ -333,6 +360,7 @@ function sing() {
 }
 
 function gameOver() {
+  releaseAll(); document.body.classList.add('covered');
   phase = 'over'; S.over = true; store.remove('save');
   if (S.score > best) { best = S.score; store.set('best', best); }
   sound.over(); sound.hush(true);
@@ -349,6 +377,7 @@ function gameOver() {
   after(1.4 + cells.length * 0.014, () => {
     $('endText').textContent = fmt(S.score);
     $('endBest').textContent = S.score >= best && S.score > 0 ? 'Your best' : 'Best ' + fmt(best);
+    $('hud').classList.remove('on');
     $('end').classList.add('on');
     store.set('stars', sea.starCount);
   });
@@ -356,8 +385,16 @@ function gameOver() {
 }
 
 function pause(on) {
-  if (on && (phase === 'play' || phase === 'clear' || phase === 'song')) { pause.was = phase; phase = 'pause'; $('rest').classList.add('on'); sound.hush(true); held.dir = 0; held.left = held.right = 0; soft = false; save(); store.set('stars', sea.starCount); }
-  else if (!on && phase === 'pause') { phase = pause.was; $('rest').classList.remove('on'); sound.hush(false); sound.start(); }
+  if (on && ['play','clear','song'].includes(phase)) {
+    pause.was = phase; phase = 'pause'; releaseAll();
+    document.body.classList.add('covered'); $('rest').classList.add('on');
+    sound.hush(true);
+    if (pause.was === 'play') save();
+    store.set('stars', sea.starCount);
+  } else if (!on && phase === 'pause') {
+    phase = pause.was; document.body.classList.remove('covered');
+    $('rest').classList.remove('on'); sound.hush(false); sound.start();
+  }
 }
 
 // ------------------------------------------------------------- frame
@@ -380,10 +417,11 @@ function update(dt) {
     vis.x += (S.piece.x - vis.x) * Math.min(1, dt * 30); vis.y += (S.piece.y - vis.y) * Math.min(1, dt * 26);
     vis.rot *= Math.exp(-dt * 24);
   }
-  if (phase === 'pause' || phase === 'title') return;
+  if (phase === 'pause' || phase === 'title' || panel.open) return;
   now += dt;
   for (let i = 0; i < timers.length; i++) if (timers[i].at <= now) { const fn = timers[i].fn; timers.splice(i--, 1); fn(); }
   if (phase === 'play' && S.piece) {
+    repeatPads(dt);
     if (held.dir) {
       held.next -= dt;
       while (held.next <= 0 && held.dir) { if (!shift(held.dir)) { held.next = ARR; break; } held.next += ARR; }
@@ -405,7 +443,11 @@ function update(dt) {
 
 function drawGhost(p, gy) {
   const cs = B.cs, cells = SHAPES[p.k][p.r], masks = MASKS[p.k][p.r], pad = cs * 0.1;
-  g.fillStyle = glowColor(p.k, 0.07); g.strokeStyle = glowColor(p.k, 0.5); g.lineWidth = Math.max(1, cs * 0.05); g.lineCap = 'round';
+  const xs = cells.map(([x]) => p.x + x), left = cellX(Math.min(...xs));
+  const w = (Math.max(...xs) - Math.min(...xs) + 1) * cs;
+  g.fillStyle = glowColor(p.k, .053);
+  g.fillRect(left, cellY(p.y), w, (gy - p.y) * cs);
+  g.fillStyle = glowColor(p.k, 0.2); g.strokeStyle = glowColor(p.k, 0.88); g.lineWidth = Math.max(1, cs * 0.05); g.lineCap = 'round';
   g.setLineDash([cs * 0.1, cs * 0.16]);
   g.beginPath();
   cells.forEach(([cx, cy], i) => {
@@ -427,14 +469,29 @@ function drawBubble(u, k, label, dim, ph) {
   g.strokeStyle = 'rgba(200,242,246,.5)'; g.lineWidth = 1.2; g.stroke();
   g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = Math.max(1, u.r * 0.05); g.lineCap = 'round';
   g.beginPath(); g.arc(u.x, y, u.r * 0.78, Math.PI * 1.12, Math.PI * 1.4); g.stroke();
+  if (!k && label === 'Hold') {
+    g.save(); g.translate(u.x,y); g.scale(u.r/22,u.r/22);
+    g.strokeStyle = '#c3e8dfc9'; g.lineWidth = 1.5; g.lineJoin = 'round';
+    for (let i=0; i<2; i++) {
+      g.beginPath(); g.moveTo(-9,-4); g.lineTo(9,-4); g.lineTo(4,-9); g.stroke();
+      g.rotate(Math.PI);
+    }
+    g.restore();
+  }
   if (k) { g.globalAlpha = dim ? 0.4 : 1; stones.mini(g, k, u.x, y, u.cell); g.globalAlpha = 1; }
-  if (label && UI.labels) { g.fillStyle = 'rgba(220,240,245,.62)'; g.font = `500 ${Math.round(B.cs * 0.62)}px Caveat, cursive`; g.textAlign = 'center'; g.fillText(label, u.x, u.y - u.r - B.cs * 0.22); }
+  if (label) {
+    g.save(); g.fillStyle = '#fff0c7'; g.font = 'bold ' + clamp(u.r * .48, 12, 18) + 'px Georgia';
+    g.textAlign = 'center'; g.shadowColor = '#011127'; g.shadowBlur = 4;
+    if (B.land) g.fillText(label, u.x, y - u.r - 6);
+    else g.fillText(label, u.x - u.r - 25, y + 5);
+    g.restore();
+  }
 }
 
 // the shell: a spiral of ten chambers that light up one by one
 function drawShell() {
   const u = UI.shell, full = S.song >= SONG_FULL, pulse = full ? 0.5 + 0.5 * Math.sin(t * 4) : 0, r = u.r * (1 + shellPulse * 0.12 + pulse * 0.04);
-  g.fillStyle = 'rgba(6,14,32,.5)'; g.beginPath(); g.arc(u.x, u.y, r, 0, TAU); g.fill();
+  g.fillStyle = 'rgba(6,14,32,.91)'; g.beginPath(); g.arc(u.x, u.y, r, 0, TAU); g.fill();
   g.strokeStyle = full ? `rgba(255,232,170,${0.7 + pulse * 0.3})` : 'rgba(200,242,246,.45)'; g.lineWidth = full ? 2 : 1.2; g.stroke();
   if (full) {
     g.globalCompositeOperation = 'lighter';
@@ -458,7 +515,6 @@ function drawShell() {
     g.beginPath(); g.arc(x, y, br, 0, TAU); g.fill();
     if (!lit) { g.strokeStyle = 'rgba(180,230,236,.35)'; g.lineWidth = 0.8; g.stroke(); }
   }
-  if (UI.labels) { g.fillStyle = full ? 'rgba(255,236,180,.9)' : 'rgba(220,240,245,.55)'; g.font = `500 ${Math.round(B.cs * 0.62)}px Caveat, cursive`; g.textAlign = 'center'; g.fillText(full ? 'sing' : 'shell', u.x, u.y + u.r + B.cs * 0.7); }
 }
 
 function draw() {
@@ -466,6 +522,34 @@ function draw() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, W, H);
   sea.drawBack(g, t);
+  if (phase === 'title') {
+    // A procession of little lanterns swims alongside the whale.
+    const len = Math.min(W * .6, H * .63);
+    const y = H * (B.land ? .5 : .518), x = W / 2 - len * .54 + Math.sin(t * .35) * len * .032;
+    const cy = y + Math.sin(t * .82) * len * .016;
+    sea.portrait(g, x, cy, len, t);
+    // A little breath becomes a string of pearls under the surface.
+    for (let i = 0; i < 9; i++) {
+      const u = (t * .23 + i * .31) % 1;
+      const px = x + len * (.13 + .034 * Math.sin(u * 6 + i) - u * .12);
+      const py = cy - len * .095 - u * (cy - len * .095 - H * .36);
+      const r = len * (.0025 + i % 3 * .0028) * (.75 + u);
+      g.globalAlpha = Math.sin(u * Math.PI) * .82;
+      g.beginPath(); g.arc(px,py,r,0,TAU); g.strokeStyle = '#bde9f4'; g.lineWidth = 1; g.stroke();
+      g.beginPath(); g.arc(px-r*.37,py-r*.44,r*.22,0,TAU); g.fillStyle = '#fff8da'; g.fill();
+    }
+    g.globalAlpha = 1;
+    for (const [k, dx, dy, size] of [[3,-.68,.09,.064],[2,-.45,.22,.054],[4,.48,.21,.055],[7,.7,-.08,.063]]) {
+      const cx = W / 2 + len * dx, cy = y + len * (dy + Math.sin(t + k) * .022);
+      g.save(); g.translate(cx,cy); g.rotate(Math.sin(t*.6 + k)*.21);
+      const glow = g.createRadialGradient(0,0,0,0,0,len * size * 2.6);
+      glow.addColorStop(0, glowColor(k,.36)); glow.addColorStop(1, glowColor(k,0));
+      g.fillStyle = glow; g.fillRect(-len*.2,-len*.2,len*.4,len*.4);
+      stones.mini(g,k,0,0,len*size); g.restore();
+    }
+    sea.drawFront(g,t);
+    return;
+  }
 
   g.save(); g.translate(0, bob);
   g.drawImage(wellSprite, B.x - wellPad.x, B.y - wellPad.y, wellSprite.width / dpr, wellSprite.height / dpr);
@@ -528,9 +612,9 @@ function draw() {
 
   sea.drawFront(g, t);
   if (phase !== 'title') {
-    drawBubble(UI.hold, S.hold, 'kept', !S.canHold, 0);
-    UI.next.forEach((u, i) => drawBubble(u, S.queue[i], i ? '' : 'next', false, 1 + i * 1.7));
-    drawShell();
+    drawBubble(UI.hold, S.hold, 'Hold', !S.canHold, 0);
+    UI.next.forEach((u, i) => drawBubble(u, S.queue[i], i ? '' : 'Next', false, 1 + i * 1.7));
+    if (phase !== 'pause' && phase !== 'over') drawShell();
   }
 }
 
@@ -547,6 +631,7 @@ usesKeys(!matchMedia('(pointer: coarse)').matches);
 addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.key !== 'Control' || e.metaKey || e.altKey) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (e.target instanceof HTMLButtonElement && (k === 'Enter' || k === ' ')) return;
   usesKeys(true);
   if (phase === 'title' || phase === 'over') {
     if ((k === 'Enter' || k === ' ') && !e.repeat) {
@@ -555,6 +640,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (k === 'p' || k === 'Escape') { if (!e.repeat) { if (panel.open) panel.close(); else pause(phase !== 'pause'); } e.preventDefault(); return; }
+  if (panel.open && k !== 'm') return;
   if (k === 'm') { if (!e.repeat) panel.toggleAll(); return; }
   if (phase === 'pause') { if ((k === 'Enter' || k === ' ') && !e.repeat) { e.preventDefault(); pause(false); } return; }
   let used = true;
@@ -576,52 +662,80 @@ addEventListener('keyup', (e) => {
   else if (k === 'ArrowDown') soft = false;
 });
 
-// Touch and mouse. A drag sideways slides the stone a cell at a time, a drag
-// down sinks it, a quick flick down drops it, a flick up keeps it, a tap turns it.
+// The water only moves stones. Turning, holding and dropping each have
+// their own target, so releasing a short drag never changes the shape.
 let drag = null;
-const inCircle = (u, x, y, grow = 1.15) => Math.hypot(x - u.x, y - u.y) < Math.max(u.r * grow, 24);
-canvas.addEventListener('pointerdown', (e) => {
-  if (e.pointerType !== 'mouse') usesKeys(false);
-  sound.start();
-  if (phase !== 'play' || drag) return;
-  const x = e.clientX, y = e.clientY;
-  if (inCircle(UI.shell, x, y)) { sing(); return; }
-  if (inCircle(UI.hold, x, y)) { keep(); return; }
-  drag = { id: e.pointerId, x0: x, y0: y, x, y, t0: performance.now(), axis: '', cols: 0, rows: 0, moved: false, trail: [[performance.now(), y]] };
-  try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* not capturable */ }
-  e.preventDefault();
-});
-canvas.addEventListener('pointermove', (e) => {
-  if (!drag || e.pointerId !== drag.id) return;
-  drag.x = e.clientX; drag.y = e.clientY;
-  const dx = drag.x - drag.x0, dy = drag.y - drag.y0, stepX = Math.max(20, B.cs * 0.82), stepY = Math.max(18, B.cs * 0.8);
-  drag.trail.push([performance.now(), drag.y]); if (drag.trail.length > 6) drag.trail.shift();
-  if (!drag.axis && Math.hypot(dx, dy) > 12) drag.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
-  if (phase !== 'play') return;
-  if (drag.axis === 'x') {
-    const want = Math.round(dx / stepX);
-    while (drag.cols !== want) { const d = want > drag.cols ? 1 : -1; drag.cols += d; if (shift(d)) drag.moved = true; }
-  } else if (drag.axis === 'y' && dy > 0 && performance.now() - drag.t0 > 140) {
-    const want = Math.floor(dy / stepY);
-    while (drag.rows < want) { drag.rows++; if (sink()) drag.moved = true; }
-  }
-});
-function endDrag(e, cancelled) {
-  if (!drag || e.pointerId !== drag.id) return;
-  const d = drag; drag = null;
-  if (cancelled || phase !== 'play') return;
-  const dx = d.x - d.x0, dy = d.y - d.y0, ms = performance.now() - d.t0;
-  // speed over the last few moves, in pixels a millisecond
-  const a = d.trail[0], b = d.trail[d.trail.length - 1], vy = b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0;
-  if (!d.axis) { if (ms < 400) turn(d.x0 < W * 0.3 && B.land ? -1 : 1); return; }
-  if (d.axis === 'y') {
-    if (dy > 36 && (vy > 0.9 || ms < 240)) drop();
-    else if (dy < -36 && (vy < -0.5 || ms < 300)) keep();
+const fingers = new Map();
+const actions = {
+  left: () => shift(-1), right: () => shift(1), sink,
+  turn: () => turn(1), song: sing, hold: keep, drop,
+};
+function release(id) {
+  const f = fingers.get(id);
+  if (!f) return;
+  $(f.name).classList.remove('pressed');
+  fingers.delete(id);
+}
+function releaseAll() {
+  held.dir = held.left = held.right = 0; soft = false; drag = null;
+  for (const id of fingers.keys()) release(id);
+}
+function repeatPads(dt) {
+  for (const f of fingers.values()) {
+    if (S.piece !== f.piece) continue;
+    f.wait -= dt;
+    while (f.wait <= 0) {
+      if (!actions[f.name]()) { f.wait = .08; break; }
+      f.wait += f.name === 'sink' ? SOFT : .075;
+    }
   }
 }
-canvas.addEventListener('pointerup', (e) => endDrag(e, false));
-canvas.addEventListener('pointercancel', (e) => endDrag(e, true));
-canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+for (const [name, action] of Object.entries(actions)) {
+  const button = $(name);
+  button.addEventListener('pointerdown', e => {
+    if (panel.open || phase !== 'play' || e.button !== 0) return;
+    e.preventDefault(); usesKeys(false);
+    button.setPointerCapture(e.pointerId);
+    const repeats = ['left','right','sink'].includes(name);
+    fingers.set(e.pointerId, {name, piece:S.piece, wait:repeats ? .23 : Infinity});
+    button.classList.add('pressed');
+    action();
+  });
+  for (const type of ['pointerup','pointercancel','lostpointercapture'])
+    button.addEventListener(type, e => release(e.pointerId));
+  button.addEventListener('click', e => { if (!e.detail && phase === 'play') action(); });
+}
+canvas.addEventListener('pointerdown', e => {
+  if (panel.open || phase !== 'play' || drag || e.button !== 0) return;
+  usesKeys(false);
+  drag = {id:e.pointerId, x:e.clientX, y:e.clientY, piece:S.piece, axis:null};
+  canvas.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+canvas.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id || phase !== 'play' || drag.piece !== S.piece) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.axis && Math.hypot(dx,dy) >= 9) drag.axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+  const step = clamp(B.cs * .85, 18, 34);
+  if (drag.axis === 'x') {
+    const count = Math.round(dx / step);
+    for (let i = 0; i < Math.abs(count); i++) {
+      if (!shift(Math.sign(count))) { drag.x = e.clientX; break; }
+      drag.x += Math.sign(count) * step;
+    }
+  } else if (drag.axis === 'y') {
+    for (let i = 0; i < Math.floor(dy / step); i++) {
+      if (!sink()) break;
+      drag.y += step;
+    }
+  }
+});
+canvas.addEventListener('lostpointercapture', e => { if (drag?.id === e.pointerId) drag = null; });
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('pointerdown', e => {
+  if (e.target.closest('button')) document.activeElement?.blur();
+  if (e.target.closest('#snd')) releaseAll();
+}, true);
 
 $('begin').onclick = () => start(false);
 $('fresh').onclick = () => start(true);
@@ -630,8 +744,11 @@ $('resume').onclick = () => pause(false);
 $('again').onclick = () => { $('rest').classList.remove('on'); start(true); };
 $('pause').onclick = () => pause(phase !== 'pause');
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
-addEventListener('blur', () => { held.dir = 0; held.left = held.right = 0; soft = false; });
-addEventListener('pagehide', () => { if (phase !== 'title' && phase !== 'over') { save(); store.set('stars', sea.starCount); } });
+addEventListener('blur', releaseAll);
+addEventListener('pagehide', () => {
+  if (phase === 'play') save();
+  if (phase !== 'title') store.set('stars', sea.starCount);
+});
 
 let resizeTimer = 0;
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(layout, 80); });
@@ -653,7 +770,7 @@ if (new URLSearchParams(location.search).has('debug')) {
     fill(rows = 6, gaps = 1) {
       for (let y = ROWS - rows; y < ROWS; y++) { const gap = new Set(); while (gap.size < gaps) gap.add((Math.random() * COLS) | 0); for (let x = 0; x < COLS; x++) { S.board[R.idx(x, y)] = gap.has(x) ? 0 : 1 + ((Math.random() * 7) | 0); S.link[R.idx(x, y)] = 0; } }
     },
-    shell() { S.song = SONG_FULL; },
+    shell() { S.song = SONG_FULL; hud(); },
     level(n) { S.lines = (n - 1) * 10; S.level = n; sea.setLevel(n); hud(); },
     over() { gameOver(); },
     // runs the game forward by hand, for looking at a moment of it

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Moonseed · Mini Games Collection</title>
+<title>2048 · Mini Games Collection</title>
 <meta name="description" content="2048 in a cove at night. Slide the stones, grow a 2 into the moon. Every picture is drawn by code while you play.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%279%27 fill=%27%23141b3c%27/%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%279%27 fill=%27%23f8e6b0%27/%3E%3Ccircle cx=%2720%27 cy=%2713%27 r=%278%27 fill=%27%23141b3c%27/%3E%3C/svg%3E">
 <link rel="manifest" href="../../manifest.webmanifest">
@@ -13,92 +13,78 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Mini Games">
 <link rel="apple-touch-icon" href="../../icons/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Cormorant+Garamond:ital,wght@0,600;1,500;1,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/type.css">
 <style>
   :root { --paper: #eadfc6; --ink: #0b1220; --gold: #f6d58a; --hand: 'Caveat', 'Segoe Print', cursive; --serif: 'Cormorant Garamond', Georgia, serif; }
   html, body { margin: 0; height: 100%; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; background: #070f1b; overflow: hidden; touch-action: none; }
-  body { font-family: var(--hand); color: var(--paper); user-select: none; -webkit-user-select: none; }
+  body { box-sizing:border-box; padding-bottom:env(safe-area-inset-bottom); font-family: var(--hand); color: var(--paper); user-select: none; -webkit-user-select: none; }
   canvas { position: fixed; left: 0; top: 0; display: block; }
-  #sky { background: linear-gradient(#060818, #0c1a3a 60%, #1b4a5e); }
+  [hidden] {display:none!important}
   #fx { cursor: grab; }
   body.wishing #fx { cursor: pointer; }
   #grain, #vig { position: fixed; inset: 0; pointer-events: none; }
   #grain { opacity: .22; mix-blend-mode: overlay;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.2 -.1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
-  #vig { background: radial-gradient(ellipse at 50% 46%, rgba(4,6,14,0) 55%, rgba(4,6,14,.6) 100%); }
+  #vig { background: radial-gradient(ellipse at 50% 46%, rgba(4,6,14,0) 55%, rgba(4,6,14,.35) 100%); }
 
-  #hud { position: fixed; left: 0; right: 0; top: 0; z-index: 3; display: flex; justify-content: space-between; align-items: flex-start; padding: 12px 18px; pointer-events: none; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
-  .fade { opacity: 0; transition: opacity .9s; }
-  body.on .fade { opacity: 1; }
-  body:not(.on) .fade { pointer-events: none; }
-  #score { font: italic 600 46px/.9 var(--serif); letter-spacing: .01em; }
-  #best { font-size: 20px; opacity: .7; line-height: 1.2; }
-  #hud > div:last-child { display: flex; align-items: center; gap: 8px; }
-  #hud button { pointer-events: auto; display: grid; place-items: center; flex: none; font: inherit; font-size: 26px; line-height: 1; color: inherit; background: rgba(10,16,34,.4); border: 1.5px solid rgba(234,223,198,.42); border-radius: 48% 52% 50% 50% / 52% 48% 52% 48%; width: 42px; height: 42px; margin: 0; padding: 0; cursor: pointer; transition: background .2s, transform .2s; }
-  #hud button svg { display: block; margin: auto; opacity: .9; }
-  #hud button:hover { background: rgba(234,223,198,.16); transform: rotate(-4deg) scale(1.06); }
-  #hud button.off { opacity: .4; text-decoration: line-through; }
-  #hud button.sure { background: var(--paper); color: var(--ink); }
-  body:not(.on) #again { pointer-events: none; }
-
-  #bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0 12px calc(14px + env(safe-area-inset-bottom)); pointer-events: none; }
-  #note { min-height: 26px; font-size: 23px; line-height: 1.1; text-align: center; text-shadow: 0 1px 10px rgba(0,0,0,.95), 0 0 22px rgba(0,0,0,.8); opacity: 0; transform: translateY(6px); transition: opacity .6s, transform .6s; max-width: 30em; }
-  #note.show { opacity: 1; transform: none; }
-  #wish { pointer-events: auto; display: inline-flex; align-items: center; gap: 8px; font: 700 25px/1 var(--hand); color: var(--paper); background: rgba(10,16,34,.5); border: 1.5px solid rgba(234,223,198,.42);
-    border-radius: 46% 54% 52% 48% / 60% 55% 45% 40%; padding: 6px 20px 8px 14px; cursor: pointer; transition: transform .25s, background .25s, border-color .25s, opacity .4s, box-shadow .4s; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
-  body:not(.on) #wish { pointer-events: none; }
-  #wish svg { width: 26px; height: 26px; color: var(--gold); filter: drop-shadow(0 0 6px rgba(246,213,138,.8)); transition: transform .5s; }
-  #wish:hover { transform: scale(1.05) rotate(-1.5deg); background: rgba(234,223,198,.14); }
-  #wish:hover svg { transform: rotate(72deg); }
-  #wish.none { opacity: .45; }
-  #wish.none svg { color: #8d93a6; filter: none; }
-  body.wishing #wish { background: var(--paper); color: var(--ink); border-color: var(--paper); box-shadow: 0 0 26px rgba(246,213,138,.6); }
-  body.wishing #wish svg { color: #b9822c; }
-  #wish.call { animation: call 1.6s ease-in-out infinite; }
-  @keyframes call { 50% { box-shadow: 0 0 30px rgba(246,213,138,.75); border-color: var(--gold); transform: scale(1.06); } }
-  #wish.got { animation: got .7s cubic-bezier(.2,1.6,.4,1); }
-  @keyframes got { 30% { transform: scale(1.3) rotate(-6deg); box-shadow: 0 0 40px rgba(246,213,138,.9); } }
-  #wish.no { animation: no .35s; }
-  @keyframes no { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
-
-  /* A panel dims the scene. Its words sit inside the slab: main.js keeps --sx, --sy and --ss
-     (the slab's left, top and size in px) up to date, and every size below follows --ss. */
-  .panel { position: fixed; inset: 0; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .9s, visibility 0s .9s; background: rgba(5,8,20,.38); text-shadow: 0 2px 12px rgba(0,0,0,.9); }
-  .panel.on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .9s; }
-  .panel .in { position: absolute; left: var(--sx, 5vw); top: var(--sy, 20vh); width: var(--ss, 90vw); height: var(--ss, 90vw); box-sizing: border-box; padding: calc(var(--ss, 90vw) * .065);
-    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; overflow: hidden;
-    background: rgba(6,9,22,.84); border-radius: calc(var(--ss, 90vw) * .08); }
-  .panel h1 { font: italic 600 calc(var(--ss, 90vw) * .22)/.9 var(--serif); margin: 0 0 calc(var(--ss, 90vw) * .03); letter-spacing: .005em; max-width: 100%;
-    background: linear-gradient(100deg, #f6ead0 10%, #f7dc9c 40%, #bfe4e0 70%, #f6ead0 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
-    animation: sheen 12s ease-in-out infinite alternate; padding: 0 .1em .08em; }
-  @keyframes sheen { to { background-position: 100% 0; } }
-  .panel h2 { font: italic 600 calc(var(--ss, 90vw) * .115)/1 var(--serif); margin: 0 0 calc(var(--ss, 90vw) * .025); }
-  .panel p { font-size: clamp(16px, calc(var(--ss, 90vw) * .06), 28px); margin: .16em 0; line-height: 1.14; }
-  .panel p.dim { opacity: .74; font-size: clamp(15px, calc(var(--ss, 90vw) * .052), 24px); }
-  .panel button { flex: none; margin-top: calc(var(--ss, 90vw) * .05); font: inherit; font-size: clamp(20px, calc(var(--ss, 90vw) * .065), 32px); font-weight: 700; color: #141a30; background: var(--paper); border: 0; padding: .18em 1.2em .28em; border-radius: 46% 54% 52% 48% / 60% 55% 45% 40%; cursor: pointer; box-shadow: 0 4px 22px rgba(0,0,0,.5); transition: transform .2s; }
-  .panel button:hover { transform: scale(1.06) rotate(-1.5deg); }
-  .panel button.quiet { margin-top: calc(var(--ss, 90vw) * .02); font-size: clamp(16px, calc(var(--ss, 90vw) * .048), 24px); font-weight: 500; background: none; color: var(--paper); box-shadow: none; opacity: .75; text-decoration: underline; text-underline-offset: 4px; padding: 4px 16px; }
-
-  #upd { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); display: none; font-size: 20px; padding: 3px 16px 5px; color: #141a30; background: var(--paper); border-radius: 18px; cursor: pointer; box-shadow: 0 3px 14px rgba(0,0,0,.5); white-space: nowrap; z-index: 3; }
-  #upd.on { display: block; }
-
-  @media (max-width: 560px), (max-height: 520px) {
-    #hud { padding: 8px 10px; }
-    #score { font-size: 36px; }
-    #best { font-size: 17px; }
-    #hud button { width: 38px; height: 38px; font-size: 22px; }
-    #hud > div:last-child { gap: 6px; }
-    #note { font-size: 20px; min-height: 22px; }
-    #wish { font-size: 22px; padding: 4px 16px 6px 11px; }
-    #wish svg { width: 22px; height: 22px; }
+  #sky { background:linear-gradient(#132440,#325379 55%,#80b5b3 85%,#23637a); }
+  :root { --gold:#ffe1a5; --paper:#fff3cd; --safe:max(env(safe-area-inset-left),env(safe-area-inset-right)); }
+  button { color:inherit; font:inherit; cursor:pointer; border:1px solid #ebc58399; background:#102936ec; min-height:46px; min-width:46px; border-radius:32px; display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:0 16px; box-shadow:inset 0 0 0 3px #102936, inset 0 0 0 4px #ffebbd26,0 4px 8px #020c1944; transition:background .2s,transform .18s }
+  button:active {transform:scale(.94)}
+  button:focus-visible {outline:2px solid ivory; outline-offset:2px}
+  @media(hover:hover){ button:enabled:hover {background:#285052} }
+  button:disabled {opacity:.58; cursor:default}
+  button svg {width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linejoin:round; stroke-linecap:round}
+  nav {position:fixed; top:calc(env(safe-area-inset-top) + 8px); left:calc(var(--safe) + 10px); right:calc(var(--safe) + 10px); display:flex; justify-content:space-between; pointer-events:none; z-index:4}
+  nav button {padding:0; pointer-events:auto; background:#0e2337b0}
+  #snd.off .waves,#snd:not(.off) .cross {display:none}
+  h1,#stats,#actions,#note {position:fixed; margin:0; display:flex; align-items:center; justify-content:center; pointer-events:none; text-shadow:0 2px 6px #07151e; left:50%; transform:translate(-50%,-50%); }
+  h1 {width:var(--title);color:var(--gold);top:var(--ty);filter:drop-shadow(0 2px 0 #773a28) drop-shadow(0 1px 12px #ffdc904d)}
+  h1 svg {display:block;width:100%;overflow:visible}
+  h1 span {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #stats {top:calc(var(--sy) - 33px);gap:18px;text-align:center;font:700 var(--points)/1 'Times New Roman',serif}
+  #stats small {display:block; text-transform:uppercase; font:600 10px/1.8 system-ui,sans-serif; letter-spacing:.19em; color:var(--gold)}
+  #stats>div {width:var(--statWidth)}
+  #stats::before {content:'';position:absolute;width:6px;height:6px;background:var(--gold);transform:rotate(45deg);top:52%}
+  #stats::after {content:'';position:absolute;inset:-8% -35%;z-index:-1;background:radial-gradient(ellipse,#051b2ae0,transparent 72%)}
+  #score {display:inline-block}
+  #actions {top:var(--ay); gap:clamp(7px,2vw,15px); font:600 clamp(15px,4vw,18px) Georgia,serif; white-space:nowrap}
+  #actions button {pointer-events:auto}
+  #wish,.primary,#wish:hover {background:#f1cf8c; color:#173240; box-shadow:inset 0 0 0 3px #f1cf8c,inset 0 0 0 4px #83533170,0 3px 8px #07121a69}
+  #wish.none {background:#273b46;color:#dfdacc;box-shadow:none}
+  #wish svg {fill:currentColor;stroke:none}
+  #again {padding:0}
+  #again.sure,.wishing #wish {background:#934839;color:#fff4ca;box-shadow:none}
+  #wish.call {animation:call 1.3s infinite alternate}
+  @keyframes call {to{box-shadow:0 0 24px 4px #ffcf72ad}}
+  #note {top:var(--ny); width:94%; font:italic 500 clamp(16px,2.55vh,21px)/1.15 Georgia,serif;text-align:center;opacity:0;transition:opacity .2s}
+  #note.show {opacity:1}
+  .wide h1,.wide #stats {left:var(--lx)}
+  .wide #stats {top:var(--statsY)}
+  .wide #actions,.wide #note {left:calc(100% - var(--lx))}
+  .wide #actions {flex-direction:column; gap:clamp(6px,1.6vh,16px);font-size:clamp(15px,1.45vw,20px)}
+  .wide #actions button {width:clamp(116px,12vw,165px);padding:0;min-height:clamp(44px,6vh,58px)}
+  .wide #again:after {content:'New game'}
+  @media(max-width:560px) {
+    .wide #actions button {width:106px;font-size:14px;gap:4px}
+    .wide #actions button svg {width:17px}
+    .wide #stats small {font-size:9px}
   }
-  @media (max-height: 520px) { #bar { padding-bottom: 6px; gap: 0; } #note { position: absolute; bottom: 52px; } }
-  body.wide #bar { left: auto; right: 0; align-items: flex-end; padding: 0 12px 10px; }
-  body.wide #note { position: static; max-width: 11em; text-align: right; font-size: 18px; margin-bottom: 4px; }
-  @supports (padding: env(safe-area-inset-top)) { #hud { padding-top: calc(10px + env(safe-area-inset-top)); } }
-  @media (prefers-reduced-motion: reduce) { .panel h1, #wish.call { animation: none; } }
+  .wide #note {width:calc(var(--lw) - 16px);font-size:clamp(14px,1.5vw,21px);text-wrap:balance}
+  .wide #note::before {content:'';position:absolute;inset:-24px -6px;z-index:-1;background:radial-gradient(ellipse,#092034ce,transparent 72%)}
+  @media(max-width:360px){#actions button:not(#again){padding:0 10px}}
+  @media(max-height:370px){.wide #actions button{min-height:44px}.wide #actions{gap:5px}}
+  .panel {position:fixed;inset:0;display:none;place-items:center;background:#03142494;z-index:3;text-align:center}
+  .panel.on {display:grid}
+  .in {position:relative;max-width:calc(100vw - 64px);padding:clamp(18px,3vh,32px);background:#122c38f7;border:1px solid #dfb877;border-radius:32px;box-shadow:0 12px 64px #020c17;font:600 clamp(16px,3vh,22px) Georgia,serif}
+  h2 {font:600 clamp(28px,7vmin,56px) var(--serif);margin:0;color:var(--gold)}
+  .in p {margin:.6em 0}
+  .in button {margin:4px;padding:0 12px}
+  .in::before {content:'✦';color:var(--gold);display:block;text-shadow:0 0 16px #ffd775;margin-bottom:4px}
+  @media(max-width:420px){.in{font-size:16px}.in button{padding:0 10px}.in h2{font-size:clamp(22px,6.6vw,28px)}}
+  @media(max-height:380px){.in::before{display:none}}
+  #upd {display:none;position:fixed;bottom:0;left:0;right:0;text-align:center;background:#10303e;font-size:20px;cursor:pointer;z-index:9}
+  #upd.on {display:block}
 </style>
 </head>
 <body>
@@ -109,39 +95,52 @@
 <div id="grain"></div>
 <div id="vig"></div>
 
-<div id="hud">
-  <div class="fade"><div id="score">0</div><div id="best"></div></div>
-  <div><button id="home" title="All games" aria-label="All games"><svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor"><circle cx="5.5" cy="5.5" r="3.4"/><circle cx="14.5" cy="5.5" r="3.4"/><circle cx="5.5" cy="14.5" r="3.4"/><circle cx="14.5" cy="14.5" r="3.4"/></svg></button><button id="snd" title="Sound" aria-label="Sound">&#9834;</button><button id="again" class="fade" title="New game" aria-label="New game">&#8634;</button></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs><g id="sprig" fill="currentColor">
+    <path d="M1 11Q27 38 61 27" stroke="currentColor" stroke-width="1.2" fill="none"/>
+    <path d="M17 23Q7 24 2 16Q13 16 17 23M25 26Q16 22 16 10Q25 16 25 26M36 29Q27 26 27 15Q35 19 36 29M47 29Q37 26 39 19Q46 21 47 29M29 28Q20 27 14 33Q24 35 29 28M42 29Q32 29 27 39Q38 37 42 29M56 28Q46 29 43 36Q52 36 56 28M48 11Q54 10 55 2Q56 10 62 11Q56 12 55 20Q54 12 48 11"/>
+    <circle cx="36" cy="9" r="1.8"/><circle cx="9" cy="7" r="2"/>
+  </g></defs>
+</svg>
+<nav>
+  <button id="home" title="All games" aria-label="All games"><svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><circle cx="7" cy="7" r="4"/><circle cx="17" cy="7" r="4"/><circle cx="7" cy="17" r="4"/><circle cx="17" cy="17" r="4"/></svg></button>
+  <button id="snd" title="Sound" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z"/><path class="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="cross" d="m16 9 6 6m0-6-6 6"/></svg></button>
+</nav>
+<h1><span>2048</span>
+  <svg aria-hidden="true" viewBox="0 0 350 74" fill="currentColor" fill-rule="evenodd">
+    <use href="#sprig" transform="translate(0 15)"/>
+    <use href="#sprig" transform="translate(350 15) scale(-1 1)"/>
+    <path d="M76 25C72 8 90 3 101 6C117 9 123 27 106 40L84 57C100 55 111 63 118 51Q118 74 98 68Q79 64 72 69L72 62C83 49 105 36 105 22C105 6 84 6 83 19C94 15 96 31 85 32Q78 32 76 25Z"/>
+    <path d="M151 5C185 5 185 69 151 69C116 69 116 5 151 5ZM151 10C133 10 133 64 151 64C168 64 168 10 151 10ZM151 23Q152 36 159 37Q152 38 151 51Q150 38 143 37Q150 36 151 23Z"/>
+    <path d="M179 44L208 6L220 6L220 44Q225 44 230 39L228 51L220 51V57Q220 65 227 66V68H199V66Q207 65 207 57V51H179ZM187 44H207V18Z"/>
+    <path d="M244 36C223 23 238 5 255 5C278 5 284 24 266 34C290 48 276 69 254 69C232 69 222 49 244 36ZM261 31C271 23 268 10 256 10C243 10 240 22 261 31ZM249 39C237 48 239 64 254 64C270 64 272 49 249 39Z"/>
+  </svg>
+</h1>
+<section id="stats"><div><small>Score</small><span id="score">0</span></div><div><small>Best</small><span id="best">0</span></div></section>
+<div id="note" role="status"></div>
+<div id="actions">
+  <button id="undo" title="Undo last move"><svg viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M3 10h10q8 0 8 10"/></svg>Undo</button>
+  <button id="wish" title="Remove a stone"><svg viewBox="0 0 24 24"><path d="M10 2Q11 12 20 13Q11 14 10 24Q9 14 0 13Q9 12 10 2M19 0Q20 5 24 5Q20 6 19 10Q18 6 14 5Q18 5 19 0"/></svg><span id="wishes"></span></button>
+  <button id="again" title="New game" aria-label="New game"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 1 7"/></svg></button>
 </div>
-
-<div id="bar">
-  <div id="note" role="status"></div>
-  <button id="wish" class="fade" title="Send one stone to the sky"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.5c.9 5.6 3 7.7 9.5 10.5-6.500 2.800-8.600 4.900-9.500 10.500C11.100 16.900 9 14.800 2.500 12 9 9.200 11.100 7.100 12 1.500z"/></svg><span id="wishes">1 wish</span></button>
-</div>
-
-<div id="title" class="panel on"><div class="in">
-  <h1>Moonseed</h1>
-  <p>Swipe to slide the stones. Two of a kind grow.</p>
-  <button id="begin">Begin</button>
-</div></div>
 
 <div id="over" class="panel"><div class="in">
   <h2>The night is over</h2>
   <p id="overText"></p>
   <p class="dim" id="overBest"></p>
-  <button id="retry">Play again</button>
+  <button id="rescue">Undo</button><button id="retry" class="primary">Play again</button>
 </div></div>
 
 <div id="win" class="panel"><div class="in">
   <h2>The moon is home</h2>
   <p id="winText"></p>
-  <button id="onward">Keep playing</button>
+  <button id="onward" class="primary">Keep playing</button>
   <button id="fresh" class="quiet">New game</button>
 </div></div>
 
 <div id="upd">A newer version is out. Tap to load it.</div>
 
-<script type="module" src="src/main.js?v=154eaddc"></script>
+<script type="module" src="src/main.js?v=6930a590"></script>
 <script>
 // Loads the new game after a deployment. tools/stamp.mjs writes the same hash
 // into the module URL above and into version.json. The page asks for

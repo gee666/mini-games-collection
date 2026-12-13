@@ -1,6 +1,6 @@
 // Character paint, in hundredths of a pace. The same ears, scarf and
 // colours carry from the little choice portraits into the run.
-import { TAU, paperOver } from './paint.js?v=23d05b01';
+import { TAU, paperOver } from './paint.js?v=edbe8891';
 
 export const fur = '#ffefd0';
 export const shade = '#d4b495';
@@ -73,11 +73,16 @@ export function portrait(g, girl, time, faceOnly=false) {
   g.save();
   if (!faceOnly) {
     if (girl) {
+      for(const s of [-1,1]){
+        oval(s*12,-15,5,13,'#334754'); oval(s*14,-4,10,5,'#653b35',s*.1);
+        path(null,[[s*10,-9],[s*16,-9]],'#efb96e',1.5);
+      }
       path(dress,[[-15,-83],[-23,-60,-38,-24],[0,-10,38,-24],[25,-57,15,-83]],'#173d50');
       path(null,[[-34,-29],[0,-18,34,-29]],'#fcd37f',2);
       for(const s of [-1,1]){
-        oval(s*12,-13,5,12,'#334754'); oval(s*14,-4,10,5,'#653b35',s*.1);
-        oval(s*22,-58,7,20,dress,s*.34); oval(s*28,-41,5,7,skin);
+        oval(s*22,-58,7,20,dress,-s*.34);
+        path(null,[[s*21,-46],[s*32,-50]],'#ffcf81',1.8);
+        oval(s*28,-41,5,7,skin);
         curl(s*18,-34,5,fur);
       }
     } else {

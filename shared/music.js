@@ -15,7 +15,9 @@
 // memory. start() must be called from a tap or a key press: phones only let a
 // page start an <audio> element from one, and both elements are started there.
 
-export const RECORDED = true;
+// Mobile browsers may claim exclusive media playback even for a silent
+// <audio> element. Use the games' own Web Audio scores on touch devices.
+export const RECORDED = !navigator.maxTouchPoints && !matchMedia('(any-pointer: coarse)').matches;
 
 export function musicLoop(ac, dest, urls, { fade = 6, gain = 1 } = {}) {
   const list = urls.map(String);

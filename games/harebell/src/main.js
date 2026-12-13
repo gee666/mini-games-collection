@@ -1,4 +1,4 @@
-// Harebell: a hare runs over the hills on three paths and never stops. The
+// Hare Runner: a hare runs over the hills on three paths and never stops. The
 // two round pictures beside the Play button swap it for a girl.
 //
 // The play is the one from the endless runners with three lanes. Swipe left or
@@ -23,12 +23,12 @@
 //
 // Add ?debug to the URL for helpers on window.__dbg.
 
-import { gameStorage } from '../../../shared/storage.js?v=23d05b01';
-import { soundPanel } from '../../../shared/sound-panel.js?v=23d05b01';
-import { Game, autopilot, LW } from './rules.js?v=23d05b01';
-import { makeScene, hourAt } from './scene.js?v=23d05b01';
-import { Sound } from './audio.js?v=23d05b01';
-import { paintLocket } from './characters.js?v=23d05b01';
+import { gameStorage } from '../../../shared/storage.js?v=edbe8891';
+import { soundPanel } from '../../../shared/sound-panel.js?v=edbe8891';
+import { Game, autopilot, LW } from './rules.js?v=edbe8891';
+import { makeScene, hourAt } from './scene.js?v=edbe8891';
+import { Sound } from './audio.js?v=edbe8891';
+import { paintLocket } from './characters.js?v=edbe8891';
 
 const $ = (id) => document.getElementById(id);
 const DAY = 140;    // seconds of running from one morning to the next
@@ -45,6 +45,7 @@ const panel = soundPanel({
   store, button: $('snd'),
   onChange({ music, fx }, which, done) {
     sound.setLevels(music, fx);
+    if ((which || done) && (music || fx)) sound.start();
     if (which === 'fx' && done) sound.chime(4, 0.09);
   },
 });
@@ -54,7 +55,17 @@ let tod = store.get('tod', 0.03), time = 0, last = 0;
 let shownScore = -1, shownBest = -1, dark = null, nightIn = 0;
 let quality = Math.min(devicePixelRatio || 1, 2), slow = 0;
 const taught = new Set();
-let pace = 1;
+let pace = 1, lastLuck = -1;
+
+function showLuck() {
+  const charge = game.clover ? 1 : game.charge / game.cost;
+  if (lastLuck === charge) return;
+  lastLuck = charge;
+  $('thread').style.strokeDashoffset = 100 * (1 - charge);
+  $('luck').classList.toggle('ready', game.clover);
+  $('luck').setAttribute('aria-label', game.clover ? 'Clover ready' : (game.cost-game.charge)+' bells to a clover');
+  if (game.clover) $('luck').animate([{transform:'scale(1)'},{transform:'scale(1.3) rotate(90deg)'},{transform:'scale(1) rotate(180deg)'}],{duration:600});
+}
 
 let redraw = true;
 function resize() {
@@ -98,10 +109,12 @@ function handle(e) {
     case 'bump': sound.bump(); buzz(8); scene.spark('dust', game.x + e.dir * 0.4, game.y + 0.4); break;
     case 'gift':
       sound.gift(); scene.spark('gift', game.x, game.y + 0.6);
-      teach(e.kind, { clover: 'A clover takes one knock', wisp: 'The wisp calls the bells', seed: 'The seed carries you over', shroom: 'Jump high for a while' }[e.kind]);
+      teach(e.kind, { clover: 'A clover saves you once', wisp: 'The wisp calls the bells', seed: 'The seed carries you over', shroom: 'Jump high for a while' }[e.kind]);
       break;
     case 'saved':
       sound.saved(); buzz(12);
+      if (store.get('told:refill', false)) note('Saved by a clover!', 1050);
+      else teach('refill', game.cost + ' bells grow a new clover');
       scene.spark(e.kind === 'brook' ? 'splash' : e.kind === 'barrow' ? 'leaves' : 'burst', game.x, game.y + 0.5, 0.4);
       scene.spark('leaves', game.x, game.y + 0.6);
       break;
@@ -128,7 +141,7 @@ const LESSON = {
 // Show the prompt *inside* the usable input window. Slow the first
 // approach, then ease back to full speed as soon as the player responds.
 function lesson(dt) {
-  let target = 1;
+  let target = game.safe > 1.1 ? .7 : 1;
   if (game.teach && mode === 'play') {
     const obstacle = game.items.find(o=>o.z>=game.z && o.z<game.lessonEnd);
     if (obstacle) {
@@ -180,6 +193,7 @@ function frame(now) {
   if ((nightIn -= dt) <= 0) { nightIn = 0.5; sound.setNight(hour.night); }
 
   scene.draw(game, tod, time, step);
+  if (mode === 'play') showLuck();
 
   const sc = mode === 'title' ? 0 : mode === 'over' ? shownScore : game.score;
   if (sc !== shownScore) { shownScore = sc; $('score').textContent = sc.toLocaleString('en-US'); }
@@ -197,8 +211,8 @@ function begin() {
   document.activeElement?.blur();
   starting = true; panel.close();
   sound.start(); sound.begin();
-  // a blank page for a moment, and behind it a new country is laid out
-  $('veil').animate([{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }], { duration: 700, easing: 'ease-in-out' });
+  // A short wash of light while the new country is laid out.
+  $('veil').animate([{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }], { duration: 480, easing: 'ease-in-out' });
   $('title').classList.remove('on'); $('over').classList.remove('on');
   setTimeout(() => {
     const seed = (Math.random() * 2 ** 31) | 0;
@@ -209,13 +223,19 @@ function begin() {
     mode = 'play'; paused = false; starting = false; sound.running = true;
     note('');
     document.body.classList.add('on', 'busy');
-  }, 230);
+  }, 165);
 }
 
 function setPaused(on) {
   if (mode !== 'play' || paused === on) return;
   paused = on;
   sound.running = !on;
+  if (!on) {
+    panel.close();
+    sound.start();
+    pace = .22;
+    last = performance.now();
+  }
   swipe = null;
   document.body.classList.toggle('paused',on);
   $('pause').setAttribute('aria-label',on?'Resume':'Pause');
@@ -224,8 +244,8 @@ function setPaused(on) {
 }
 
 function act(what) {
-  if (mode !== 'play' || panel.open) return;
-  if (paused) { setPaused(false); return; }
+  if (mode !== 'play' || panel.open || starting) return;
+  if (paused) setPaused(false);
   if (what === 'left') game.move(-1);
   else if (what === 'right') game.move(1);
   else if (what === 'up') game.jump();
@@ -276,7 +296,10 @@ $('retry').onclick = begin;
 // who runs: the girl or the hare. The choice is kept.
 function setRunner(r, keep = true) {
   scene.runner = r === 'girl' ? 'girl' : 'hare';
-  if (keep) store.set('who', scene.runner);
+  if (keep) {
+    store.set('who', scene.runner);
+    greet();
+  }
   for (const b of document.querySelectorAll('.who button')) { b.classList.toggle('sel', b.dataset.r === scene.runner); b.setAttribute('aria-pressed', b.dataset.r === scene.runner); }
 }
 for (const b of document.querySelectorAll('.who button')) {
@@ -284,6 +307,18 @@ for (const b of document.querySelectorAll('.who button')) {
   b.addEventListener('click', (e) => { e.stopPropagation(); setRunner(b.dataset.r); });
 }
 setRunner(store.get('who', 'hare'), false);
+function greet(pitch = scene.runner === 'girl' ? 5 : 2) {
+  if (mode !== 'title') return;
+  scene.hop(time);
+  if (panel.fx) { sound.start(); sound.bell(pitch); }
+}
+$('title').addEventListener('click', e => {
+  if (e.target.closest('button') || starting) return;
+  if (e.clientY < innerHeight*.27 || e.clientY > innerHeight*.77) return;
+  const x = e.clientX / innerWidth;
+  if (x > .2 && x < .8) greet();
+  else greet(x < .1 ? 0 : x < .2 ? 2 : x < .9 ? 4 : 7);
+});
 // Pause on contact too, even if the browser suppresses the click
 // immediately following a swipe.
 $('pause').addEventListener('pointerdown', e => {

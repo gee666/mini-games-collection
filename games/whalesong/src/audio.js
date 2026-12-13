@@ -1,7 +1,7 @@
 // Sound, all of it made in the browser: a slow harp lullaby, the hush of deep
 // water, small wet noises for the stones and the long call of the whale.
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=feab49b5';
+import { RECORDED, musicLoop } from '../../../shared/music.js?v=556c969c';
 // the recorded tracks; with RECORDED off, the music made below plays instead
 const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
 const MUSIC_GAIN = 0.55;
@@ -20,10 +20,39 @@ const STEP = 0.34;
 
 export function createSound() {
   // out carries the game sounds, music the lullaby and the water; each has its own level
-  let ac = null, out = null, music = null, bus = null, on = true, lvMusic = 1, lvFx = 1, quiet = false, step = 0, nextAt = 0, tune = 3, timer = 0, calm = 1, track = null;
+  let ac = null, out = null, music = null, bus = null, on = false, lvMusic = 0, lvFx = 0, quiet = false, step = 0, nextAt = 0, tune = 3, timer = 0, calm = 1, track = null, stopWater = null;
 
+  function startBackground() {
+    if (!(lvMusic > 0)) return;
+    if (RECORDED) {
+      if (!track) track = musicLoop(ac, music, MUSIC, { gain: MUSIC_GAIN * 2 });
+      track.start();
+    } else if (!stopWater) {
+      stopWater = water();
+      nextAt = ac.currentTime + 0.4;
+      timer = setInterval(schedule, 180);
+    }
+  }
+
+  function stopBackground() {
+    if (track) track.stop();
+    if (stopWater) {
+      clearInterval(timer);
+      stopWater();
+      stopWater = null;
+    }
+  }
+
+  let muted = false;
   function start() {
-    if (ac) { if (ac.state === 'suspended') ac.resume(); if (track) track.start(); return true; }
+    if (!(lvMusic > 0 || lvFx > 0)) return false;
+    if (ac) {
+      // A quick unmute may arrive while suspend() is still queued.
+      if (muted || ac.state === 'suspended' || ac.state === 'interrupted') ac.resume().catch(() => {});
+      muted = false;
+      startBackground();
+      return true;
+    }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
     ac = new AC();
@@ -38,14 +67,7 @@ export function createSound() {
       delay.delayTime.value = time; fb.gain.value = back; wet.gain.value = wetAmt; lp.type = 'lowpass'; lp.frequency.value = 1700;
       bus.connect(delay); delay.connect(lp); lp.connect(fb); fb.connect(delay); lp.connect(wet); wet.connect(comp);
     }
-    if (RECORDED) {
-      // the music gain is mixed for the quiet lullaby; the track gets its own lift
-      track = musicLoop(ac, music, MUSIC, { gain: MUSIC_GAIN * 2 }); track.start();
-    } else {
-      water();
-      nextAt = ac.currentTime + 0.4;
-      timer = setInterval(schedule, 180);
-    }
+    startBackground();
     return true;
   }
 
@@ -60,6 +82,7 @@ export function createSound() {
     const lfo = ac.createOscillator(), depth = ac.createGain();
     lfo.frequency.value = 0.09; depth.gain.value = 0.05; lfo.connect(depth); depth.connect(g.gain); lfo.start();
     src.connect(lp); lp.connect(g); g.connect(music); src.start();
+    return () => { src.stop(); lfo.stop(); };
   }
 
   function schedule() {
@@ -145,8 +168,16 @@ export function createSound() {
     start,
     // levels from the sound panel: 0 is off, 1 is the loudness the game was mixed for
     setLevels(m, f) {
+      if (lvMusic > 0 && !m) stopBackground();
       lvMusic = m; lvFx = f; on = f > 0;
       if (!ac) return;
+      if (!m && !f) {
+        out.gain.setValueAtTime(0, ac.currentTime);
+        music.gain.setValueAtTime(0, ac.currentTime);
+        if (!muted) ac.suspend().catch(() => {});
+        muted = true;
+        return;
+      }
       out.gain.setTargetAtTime(0.9 * f, ac.currentTime, 0.05);
       music.gain.setTargetAtTime((quiet ? 0.22 : 0.5) * m, ac.currentTime, 0.1);
     },

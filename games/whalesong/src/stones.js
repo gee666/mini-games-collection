@@ -3,7 +3,7 @@
 // as one stone carrying one knot. A cell is painted once for every way it can
 // be joined to its neighbours and kept as a small picture, so a full well
 // costs a couple of hundred drawImage calls a frame.
-import { SHAPES, BOX } from './rules.js?v=feab49b5';
+import { SHAPES, BOX } from './rules.js?v=556c969c';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -11,8 +11,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // I moon water, O honey, T heather, S moss, Z coral, J dusk blue, L amber.
 // The stone is dark; the knot and its light carry the colour.
 export const PAL = [null,
-  { h: 184, s: 44, l: 21 }, { h: 42, s: 46, l: 23 }, { h: 268, s: 32, l: 27 }, { h: 146, s: 34, l: 19 },
-  { h: 4, s: 42, l: 26 }, { h: 216, s: 46, l: 25 }, { h: 24, s: 48, l: 24 },
+  { h: 184, s: 46, l: 30 }, { h: 43, s: 52, l: 35 }, { h: 268, s: 36, l: 38 }, { h: 151, s: 40, l: 29 },
+  { h: 4, s: 47, l: 36 }, { h: 216, s: 48, l: 36 }, { h: 24, s: 54, l: 34 },
 ];
 export const hsl = (c, dl = 0, a = 1, ds = 0) => `hsla(${c.h},${clamp(c.s + ds, 0, 100)}%,${clamp(c.l + dl, 0, 100)}%,${a})`;
 export const glowColor = (k, a = 1) => `hsla(${PAL[k].h},90%,80%,${a})`;

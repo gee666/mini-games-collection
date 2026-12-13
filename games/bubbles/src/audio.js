@@ -4,7 +4,7 @@
 // The drone and wind go through one gain (`bg`), the game's own sounds through
 // another (`fx`). setLevels() sets both; see shared/sound-panel.js.
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=6b28ddac';
+import { RECORDED, musicLoop } from '../../../shared/music.js?v=44837067';
 // the recorded tracks; with RECORDED off, the music made below plays instead
 const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
 const MUSIC_GAIN = 0.55;
@@ -12,10 +12,19 @@ const MUSIC_GAIN = 0.55;
 const SCALE = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24, 27, 29, 31];
 
 export class Sound {
-  constructor() { this.ctx = null; this.music = 1; this.level = 1; this.root = 146.83; }
+  constructor() { this.ctx = null; this.music = 0; this.level = 0; this.root = 146.83; }
 
   start() {
-    if (this.ctx) { this.ctx.resume(); if (this.track) this.track.start(); return; }
+    if (!this.music && !this.level) return;
+    if (this.ctx) {
+      // A quick unmute can arrive before suspend() has changed the reported state.
+      if (this.suspended || this.ctx.state !== 'running') {
+        this.suspended = false;
+        this.ctx.resume();
+      }
+      this.startMusic();
+      return;
+    }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const c = (this.ctx = new AC());
@@ -32,7 +41,15 @@ export class Sound {
       this.wet.connect(d); d.connect(lp); lp.connect(g); g.connect(d); lp.connect(this.fx);
     }
     this.bus = c.createGain(); this.bus.connect(this.fx); this.bus.connect(this.wet);
-    if (RECORDED) { this.track = musicLoop(c, this.bg, MUSIC, { gain: MUSIC_GAIN }); this.track.start(); } else this.ambience();
+    this.startMusic();
+  }
+
+  startMusic() {
+    if (!this.music) return;
+    if (RECORDED) {
+      this.track ??= musicLoop(this.ctx, this.bg, MUSIC, { gain: MUSIC_GAIN });
+      this.track.start();
+    } else if (!this.drone) this.ambience();
   }
 
   // a low root and fifth that swell slowly, and wind
@@ -57,10 +74,19 @@ export class Sound {
 
   // music: the drone and the wind. level: the game's own sounds. 0 is silent, 1 is normal.
   setLevels(music, level) {
+    if (!music && this.music) this.track?.stop();
     this.music = music; this.level = level;
     if (!this.ctx) return;
-    this.bg.gain.setTargetAtTime(music, this.ctx.currentTime, 0.08);
-    this.fx.gain.setTargetAtTime(level, this.ctx.currentTime, 0.08);
+    const now = this.ctx.currentTime;
+    for (const [node, value] of [[this.bg, music], [this.fx, level]]) {
+      node.gain.cancelScheduledValues(now);
+      if (value) node.gain.setTargetAtTime(value, now, 0.08);
+      else node.gain.setValueAtTime(0, now);
+    }
+    if (!music && !level && !this.suspended) {
+      this.suspended = true;
+      this.ctx.suspend();
+    }
   }
 
   setRoot(hz) {
@@ -87,7 +113,7 @@ export class Sound {
   }
 
   noise(len, f0, f1, vol, q = 1) {
-    if (!this.ctx) return;
+    if (!this.ctx || !this.level) return;
     const c = this.ctx, t = c.currentTime, n = Math.floor(c.sampleRate * len);
     const buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
@@ -100,7 +126,7 @@ export class Sound {
   }
 
   thump(vol = 0.3) {
-    if (!this.ctx) return;
+    if (!this.ctx || !this.level) return;
     const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain();
     o.frequency.setValueAtTime(this.root, t); o.frequency.exponentialRampToValueAtTime(this.root / 2.5, t + 0.2);
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + 0.3);

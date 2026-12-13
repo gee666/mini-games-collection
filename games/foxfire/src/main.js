@@ -1,4 +1,4 @@
-// Foxfire: the old game of Lines, played with wisps in a night forest.
+// Color Lines: the old game of Lines, played with wisps in a night forest.
 //
 // The board is 9 by 9. Tap a wisp and then an empty cell it can reach, and it
 // melts and flows there. Five or more of a kind in a row, column or diagonal
@@ -15,15 +15,15 @@
 // Everything is drawn on one 2D canvas, back to front: forest, the foxes
 // behind the board, the board, wisps, the foxes in front, leaves and lights.
 // Add ?debug to the URL for a few helpers on window.__dbg.
-import { N, KINDS, WILD, idx, col, row, findPath, reachable, findLines, lineKind, points, emptyCells } from './rules.js?v=8e406636';
-import { createForest } from './forest.js?v=8e406636';
-import { createFoxes, sheet } from './fox.js?v=8e406636';
-import { createWisps, smoothPath, PAL } from './wisps.js?v=8e406636';
-import { DEFAULT_SKIN, skinById } from './skins.js?v=8e406636';
-import { createChooser } from './chooser.js?v=8e406636';
-import { createSound } from './audio.js?v=8e406636';
-import { gameStorage } from '../../../shared/storage.js?v=8e406636';
-import { soundPanel } from '../../../shared/sound-panel.js?v=8e406636';
+import { N, KINDS, WILD, idx, col, row, findPath, reachable, findLines, lineKind, points, emptyCells } from './rules.js?v=5b9cb0fa';
+import { createForest } from './forest.js?v=5b9cb0fa';
+import { createFoxes, sheet } from './fox.js?v=5b9cb0fa';
+import { createWisps, smoothPath, PAL } from './wisps.js?v=5b9cb0fa';
+import { DEFAULT_SKIN, skinById } from './skins.js?v=5b9cb0fa';
+import { createChooser } from './chooser.js?v=5b9cb0fa';
+import { createSound } from './audio.js?v=5b9cb0fa';
+import { gameStorage } from '../../../shared/storage.js?v=5b9cb0fa';
+import { soundPanel } from '../../../shared/sound-panel.js?v=5b9cb0fa';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -49,6 +49,7 @@ let phase = 'title', sel = -1, selAt = 0, reach = null, hover = -1, hoverPath = 
 let now = 0, last = 0, movers = [], clearing = [], parts = [], rings = [], flashes = [], timers = [], links = [];
 // the score and the count of freed wisps as the picture has got to them
 let shownScore = 0, shownFreed = 0;
+let winning = [], lesson = false, drag = null, record = false;
 const MELT = 0.8;
 const pointer = { x: 0, y: 0, on: false };
 const vis = Array.from({ length: N * N }, () => ({ ph: Math.random() * TAU, spin: Math.random(), blink: 0, blinkIn: 1 + Math.random() * 5, born: -9, jel: -9, amp: 0, shake: -9 }));
@@ -60,94 +61,91 @@ const after = (sec, fn) => timers.push({ at: now + sec, fn });
 const randomKind = () => (Math.random() < MOON_CHANCE ? WILD : 1 + ((Math.random() * KINDS) | 0));
 
 // ------------------------------------------------------------- layout
-function layout() {
-  W = innerWidth; H = innerHeight;
-  dpr = Math.min(window.devicePixelRatio || 1, 2);
-  if (W * H * dpr * dpr > 3.4e6) dpr = Math.sqrt(3.4e6 / (W * H));
-  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-  const land = W > H * 1.05;
-  let s, x, y;
-  if (land) { s = Math.min(H * 0.84, W * 0.56); x = (W - s) / 2; y = (H - s) / 2 - H * 0.005; } else { s = Math.min(W * 0.97, H * 0.6); x = (W - s) / 2; y = Math.max(86, (H - s) * 0.42); }
-  const pad = s * 0.035, cs = (s - pad * 2) / N;
-  B = { x, y, s, pad, cs, gx: x + pad, gy: y + pad };
-  R = cs * wisps.fill;
-  const hz = Math.min(y + s * 0.74, H * 0.7), side = (W - s) / 2, below = H - y - s;
-  const u = clamp(Math.max(side / 2.4, below / 1.35), 56, Math.min(170, Math.min(W, H) * 0.17));
-  // beside a wide board there is no room for a row of buttons, so they stack
-  $('hud').classList.toggle('col', land && side < 240);
-  const env = { w: W, h: H, dpr, hz, u, board: { x, y, s } };
-  forest.layout(env);
-  foxes.layout({ ...env });
-  wisps.layout(R, dpr);
-  paintBoard();
+function place(id, left, top, width, height) {
+  Object.assign($(id).style, {left:left+'px',top:top+'px',right:'auto',width:width+'px',height:typeof height==="number"?height+"px":height});
 }
 
+function layout() {
+  W = innerWidth; H = innerHeight;
+  dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(3.4e6 / (W * H)));
+  canvas.width = Math.round(W*dpr); canvas.height = Math.round(H*dpr);
+  const safe = $('safe').getBoundingClientRect();
+  const {width:w,height:h,left,top} = safe;
+  const title = phase === 'title', wide = w >= h*1.08 || h < 456 && w > 475;
+  const s = wide ? Math.min(h-16,w-202,w*.72) : Math.min(w-12,h-190);
+  const x = left+(w-s)/2, y = top+(wide ? (h-s)/2 : Math.max(139,(h-s)*.42));
+  const pad = s*.038, cs = (s-pad*2)/N;
+  B = {x,y,s,pad,cs,gx:x+pad,gy:y+pad};
+  R = cs*wisps.fill;
+  for (const m of movers) m.path=smoothPath(m.cells.map(i=>[cx(i),cy(i)]));
+  const side=(w-s)/2, stack=wide && side<170 && !title;
+  $('hud').classList.toggle('wide',wide);
+  $('hud').classList.toggle('stack',stack);
+  const statsW=wide?Math.min(side-16,164):Math.min(w-18,420);
+  const statsH=wide?clamp(h*.47,176,275):clamp(y-top-72,64,78);
+  const statsY=wide?top+Math.max(7,h*.32-statsH/2):y-statsH-10;
+  place('stats',left+(wide?side:w)/2-statsW/2,statsY,statsW,statsH);
+  const movesY=top+9+(stack?99:0);
+  place('moves',left+(wide?w-side/2-48:12),wide&&!stack?top+68:movesY,96,44);
+  place('tools',safe.right-(wide&&!title?side/2+(stack?46.5:74):160),top+9,stack?93:148,stack?93:44);
+  const noteW=wide?Math.min(side-6,240):Math.min(330,w-12);
+  place('note',left+((wide?side:w)-noteW)/2,wide?statsY+statsH+5:y+s+7,noteW,"auto");
+  $('note').style.fontSize=wide&&side<150?'15px':'19px';
+  const hz = title ? H*.78 : wide ? H*.735 : y+s+(H-y-s)*.34;
+  const u = title ? Math.min(W*.21,H*.143) : wide ? Math.min(side*.44,H*.21) : Math.min((H-y-s)*.44,W*.23,148);
+  const env = {w:W,h:H,dpr,hz,u,board:title?{x:0,y:0,s:hz}:B,wide:wide&&!title,title,stack};
+  forest.layout(env);
+  foxes.layout({...env,board:wide || title ? env.board : {...B,y:y+(H-y-s)*.25}});
+  wisps.layout(R,dpr);
+  paintBoard();
+  hud();
+}
+
+// A brass inlay around nine rows of individually washed slate tiles.
 function paintBoard() {
-  const { s, pad, cs } = B, m = Math.ceil(s * 0.09);
-  boardPad = m;
-  boardSprite = document.createElement('canvas');
-  boardSprite.width = boardSprite.height = Math.ceil((s + m * 2) * dpr);
-  const c = boardSprite.getContext('2d');
-  c.scale(dpr, dpr); c.translate(m, m);
-  let seed = 77;
-  const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const rad = s * 0.05;
-  // the panel: dark glass with the night in it
-  c.save(); c.shadowColor = 'rgba(0,4,10,.75)'; c.shadowBlur = s * 0.06; c.shadowOffsetY = s * 0.02;
-  let gr = c.createLinearGradient(0, 0, 0, s);
-  gr.addColorStop(0, '#0e202e'); gr.addColorStop(1, '#08141e');
-  c.fillStyle = gr; c.beginPath(); c.roundRect(0, 0, s, s, rad); c.fill();
-  c.restore();
-  c.save(); c.beginPath(); c.roundRect(0, 0, s, s, rad); c.clip();
-  gr = c.createRadialGradient(s * 0.3, s * 0.2, 0, s * 0.3, s * 0.2, s * 0.9);
-  gr.addColorStop(0, 'rgba(80,140,160,.16)'); gr.addColorStop(1, 'rgba(80,140,160,0)');
-  c.fillStyle = gr; c.fillRect(0, 0, s, s);
-  c.restore();
-  // the hollows where wisps sit
-  for (let i = 0; i < N * N; i++) {
-    const x = pad + col(i) * cs, y = pad + row(i) * cs, k = cs * 0.055, a = ((col(i) + row(i)) % 2 ? 0.9 : 1.25) * (0.85 + r() * 0.3);
-    gr = c.createRadialGradient(x + cs / 2, y + cs * 0.62, cs * 0.05, x + cs / 2, y + cs / 2, cs * 0.7);
-    gr.addColorStop(0, `rgba(130,195,205,${0.11 * a})`); gr.addColorStop(1, `rgba(60,115,135,${0.045 * a})`);
-    c.fillStyle = gr; c.beginPath(); c.roundRect(x + k, y + k, cs - k * 2, cs - k * 2, cs * 0.24); c.fill();
-    c.strokeStyle = `rgba(170,225,235,${0.085 * a})`; c.lineWidth = 1; c.stroke();
-    // a shade under the upper rim makes each one a shallow bowl
-    c.save(); c.clip();
-    gr = c.createLinearGradient(0, y, 0, y + cs * 0.45);
-    gr.addColorStop(0, 'rgba(2,8,14,.4)'); gr.addColorStop(1, 'rgba(2,8,14,0)');
-    c.fillStyle = gr; c.fillRect(x, y, cs, cs * 0.45);
+  const {s,cs,pad}=B;
+  boardPad=s*.06;
+  boardSprite=document.createElement('canvas');
+  boardSprite.width=boardSprite.height=Math.ceil((s+boardPad*2)*dpr);
+  const c=boardSprite.getContext('2d');
+  c.scale(dpr,dpr); c.translate(boardPad,boardPad);
+  const round=(x,y,w,r,fill,line,weight)=>{
+    c.beginPath(); c.roundRect(x,y,w,w,r);
+    if(fill){c.fillStyle=fill;c.fill()}
+    if(line){c.strokeStyle=line;c.lineWidth=weight;c.stroke()}
+  };
+  c.shadowColor='#0a1227aa';c.shadowBlur=pad*dpr;c.shadowOffsetY=pad*dpr*.5;
+  round(0,0,s,pad*1.6,'#142039','#542c3b',3);
+  c.shadowColor='transparent';
+  round(0,0,s,pad*1.6,null,'#f4c68d',1.5);
+  round(pad*.24,pad*.24,s-pad*.48,pad*1.36,null,'#947459',1);
+  round(pad*.8,pad*.8,s-pad*1.6,pad*.78,'#101e33','#d1a575',1);
+  for(let i=0;i<N*N;i++){
+    const x=pad+col(i)*cs,y=pad+row(i)*cs;
+    round(x+cs*.022,y+cs*.022,cs*.956,cs*.18,i%2?'#284257':'#243b51','#74998f56',.8);
+    c.save();c.clip();
+    for(let j=0;j<22;j++){
+      c.fillStyle=j%3?'#abdacc09':'#111a3d12';
+      c.beginPath();c.ellipse(x+cs*Math.random(),y+cs*Math.random(),cs*Math.random()*.6,cs*Math.random()*.35,-.5,0,TAU);c.fill();
+    }
     c.restore();
   }
-  // a frame of bent twigs
-  c.lineJoin = 'round';
-  c.strokeStyle = '#24160f'; c.lineWidth = s * 0.02; c.beginPath(); c.roundRect(0, 0, s, s, rad); c.stroke();
-  c.strokeStyle = '#4a3324'; c.lineWidth = s * 0.011; c.beginPath(); c.roundRect(0, 0, s, s, rad); c.stroke();
-  c.strokeStyle = 'rgba(150,190,205,.4)'; c.lineWidth = Math.max(1, s * 0.003); c.beginPath(); c.roundRect(-s * 0.004, -s * 0.004, s, s, rad); c.stroke();
-  c.strokeStyle = 'rgba(20,10,6,.6)'; c.lineWidth = Math.max(1, s * 0.004);
-  for (let i = 0; i < 46; i++) {
-    const t = r(), e = (r() * 4) | 0, d = s * 0.012, p = rad + t * (s - rad * 2);
-    c.beginPath();
-    if (e === 0) { c.moveTo(p, -d); c.lineTo(p + d, d); } else if (e === 1) { c.moveTo(p, s - d); c.lineTo(p + d, s + d); } else if (e === 2) { c.moveTo(-d, p); c.lineTo(d, p + d); } else { c.moveTo(s - d, p); c.lineTo(s + d, p + d); }
-    c.stroke();
-  }
-  // ivy at the corners and along the top, with a few small flowers
-  const leaf = (x, y, sz, rot, colr) => {
-    c.save(); c.translate(x, y); c.rotate(rot); c.fillStyle = colr;
-    c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(sz * 0.5, -sz * 0.5, sz, 0); c.quadraticCurveTo(sz * 0.5, sz * 0.5, 0, 0); c.fill();
-    c.strokeStyle = 'rgba(8,24,22,.5)'; c.lineWidth = Math.max(0.6, sz * 0.05); c.beginPath(); c.moveTo(sz * 0.1, 0); c.lineTo(sz * 0.85, 0); c.stroke();
+  c.translate(s/2,s/2);
+  for(let i=0;i<4;i++){
+    c.rotate(TAU/4);
+    c.save();c.translate(-s/2,-s/2);c.scale(pad,pad);
+    c.fillStyle='#ffda8d';c.strokeStyle='#d9ab71';c.lineWidth=.055;
+    c.fill(new Path2D('M.8 .2Q.83 .75 1.45 .8Q.83 .85 .8 1.45Q.75 .85 .2 .8Q.75 .75 .8 .2'));
+    for(const k of [1,-1]){
+      c.save();if(k<0)c.transform(0,1,1,0,0,0);
+      c.stroke(new Path2D('M1 .9Q1.5 .35 2.3 .42C3.4 .53 4 .7 4.9 .42C3.7 .9 3 .55 2.3 .7Q1.45 .68 1 .9'));
+      c.restore();
+    }
     c.restore();
-  };
-  const greens = ['#1f4a3e', '#2a6350', '#3b7d5e', '#18393a', '#4a9068'];
-  const spray = (x, y, n, spread, sz) => {
-    for (let i = 0; i < n; i++) leaf(x + (r() - 0.5) * spread, y + (r() - 0.5) * spread * 0.6, sz * (0.6 + r() * 0.8), r() * TAU, greens[(r() * greens.length) | 0]);
-  };
-  spray(s * 0.02, s * 0.02, 20, s * 0.13, s * 0.03); spray(s * 0.98, s * 0.02, 16, s * 0.11, s * 0.03);
-  spray(s * 0.01, s * 0.99, 14, s * 0.1, s * 0.028); spray(s * 0.99, s * 0.99, 18, s * 0.12, s * 0.03);
-  for (let i = 0; i < 26; i++) { const t = r(); leaf(s * (0.08 + t * 0.84), -s * 0.004 + Math.sin(t * 19) * s * 0.008, s * (0.014 + r() * 0.016), (r() - 0.5) * 2.4 + (r() < 0.5 ? 0 : Math.PI), greens[(r() * greens.length) | 0]); }
-  for (const [fx, fy] of [[0.045, 0.01], [0.0, 0.07], [0.955, -0.005], [1.0, 0.94], [0.03, 1.0], [0.93, 1.005]]) {
-    const x = fx * s, y = fy * s, q = s * 0.009;
-    c.fillStyle = r() < 0.5 ? '#f3f6ff' : '#ffe9c9';
-    for (let p = 0; p < 5; p++) { c.beginPath(); c.arc(x + Math.cos(p * 1.257) * q, y + Math.sin(p * 1.257) * q, q * 0.8, 0, TAU); c.fill(); }
-    c.fillStyle = '#e9b949'; c.beginPath(); c.arc(x, y, q * 0.6, 0, TAU); c.fill();
+    c.save(); c.translate(0,-s/2+pad*.5); c.scale(pad,pad);
+    c.fillStyle='#ecc48a';
+    c.fill(new Path2D('M-2 0L-.5 -.07 0 -.34 .5 -.07 2 0 .5 .07 0 .34 -.5 .07Z'));
+    c.restore();
   }
 }
 
@@ -163,13 +161,16 @@ function pickNext(at = now) {
 
 // drop every picture still playing; the board is already what it should be
 function settleAll() {
-  movers = []; clearing = []; timers = []; flashes = [];
+  movers = []; clearing = []; timers = []; flashes = []; parts = []; rings = []; drag = null;
+  document.querySelectorAll(".float").forEach(el => el.remove());
   for (const v of vis) { v.born = Math.min(v.born, now); }
   for (const b of next) b.born = Math.min(b.born, now);
   shownScore = score; shownFreed = freed;
 }
 
 function newGame() {
+  forest.reset(); foxes.reset(); record = false; invited = 0; freedKinds = [];
+  lesson = !store.get('learned', false);
   board.fill(0); score = 0; freed = 0; combo = 0; sel = -1; reach = null; hoverPath = null; undoState = null;
   settleAll();
   do {
@@ -180,11 +181,17 @@ function newGame() {
       board[cell] = 1 + ((Math.random() * KINDS) | 0); vis[cell].born = now + i * 0.07;
     }
   } while (findLines(board, emptyCells(board).length ? [...board.keys()] : []).length);
-  pickNext(); findLinks(); hud(); save();
+  if (lesson) {
+    board.fill(0);
+    [38,39,41,42,58].forEach((i,j) => {board[i]=1;vis[i].born=now+j*.055});
+  }
+  pickNext();
+  if (lesson) next = [20,26,65].map((cell,i)=>({cell,kind:[3,2,4][i],born:now}));
+  findLinks(); hud();
 }
 
 function save() {
-  store.set('state', { b: Array.from(board), n: next.map((b) => [b.cell, b.kind]), s: score, f: freed, k: freedKinds, i: invited });
+  store.set('state', { b: Array.from(board), n: next.map((b) => [b.cell, b.kind]), s: score, f: freed, k: freedKinds, i: invited, lesson });
 }
 
 function load() {
@@ -192,6 +199,7 @@ function load() {
   if (!st || !Array.isArray(st.b) || st.b.length !== N * N || !Array.isArray(st.n)) return false;
   if (!st.b.some((k) => !k) || !st.b.some((k) => k)) return false;
   if (st.b.some((k) => !(k >= 0 && k <= WILD))) return false;
+  lesson = !!st.lesson;
   board = Uint8Array.from(st.b);
   next = st.n.filter((p) => Array.isArray(p) && board[p[0]] === 0 && p[1] >= 1 && p[1] <= WILD).map(([cell, kind]) => ({ cell, kind, born: -9 }));
   score = st.s | 0; freed = st.f | 0; freedKinds = Array.isArray(st.k) ? st.k.filter((k) => PAL[k]).slice(-46) : [];
@@ -203,7 +211,21 @@ function load() {
 function select(i) {
   sel = i; selAt = now; hoverPath = null;
   reach = i >= 0 ? reachable(board, i) : null;
-  if (i >= 0) { sound.select(board[i]); peek(); }
+  winning = [];
+  if (i < 0) { $('note').classList.remove('on'); return; }
+  sound.select(board[i]); peek();
+  // Try each legal landing once, not on every animation frame.
+  const trial = board.slice();
+  trial[i] = 0;
+  for (let j=0;j<trial.length;j++) if (reach[j]) {
+    trial[j]=board[i];
+    if (findLines(trial,[j]).length) winning.push(j);
+    trial[j]=0;
+  }
+  if (!reach.some(Boolean)) note('No way out');
+  else if (lesson) note(i===58 ? 'Tap the gold ring' : 'Try the lower ball');
+  else if (board[i]===WILD) note('Moon matches any color');
+  else $('note').classList.remove('on');
 }
 
 function peek() {
@@ -216,9 +238,14 @@ const doomed = (i) => clearing.some((c) => c.cell === i && now < c.start);
 function tap(i) {
   if (phase !== 'idle') return;
   if (board[i]) { if (sel === i) select(-1); else select(i); return; }
-  if (sel < 0 || doomed(i)) return;
+  if (sel < 0) {
+    if (next.some(b=>b.cell===i)) note('Small balls grow next');
+    else note('Pick a full-size ball');
+    return;
+  }
+  if (doomed(i)) return;
   const path = findPath(board, sel, i);
-  if (!path) { vis[sel].shake = now; sound.no(); return; }
+  if (!path) { vis[sel].shake = now; sound.no(); note("Path blocked"); return; }
   move(sel, i, path);
 }
 
@@ -227,7 +254,12 @@ function tap(i) {
 function move(from, to, path) {
   // a wisp still flowing into this cell arrives at once, and so does every one that set off before it
   while (movers.some((m) => m.to === from)) land(movers[0]);
-  undoState = { b: board.slice(), n: next.map((b) => ({ ...b, born: -9 })), s: score, f: freed, c: combo };
+  armed = null; $('note').classList.remove('on');
+  if (lesson) {
+    lesson=false; store.set('learned',true);
+    after(1.35,()=>{if(sel<0 && !movers.length && phase==='idle' && !$('note').classList.contains('on')) note('Diagonals count too')});
+  }
+  undoState = { k:freedKinds.slice(), invited, b: board.slice(), n: next.map((b) => ({ ...b, born: -9 })), s: score, f: freed, c: combo };
   const kind = board[from];
   board[from] = 0; board[to] = kind;
   const plan = { moveClear: null, grew: [], growClear: null, buds: [], over: false };
@@ -248,9 +280,9 @@ function move(from, to, path) {
     save();
   }
   // each wisp lands after the one before it, so the plans play out in the order they were made
-  const own = Math.min(0.72, 0.26 + 0.038 * (path.length - 1)), prev = movers[movers.length - 1];
+  const own = Math.min(0.5, 0.16 + 0.032 * (path.length - 1)), prev = movers[movers.length - 1];
   const dur = Math.max(own, prev ? prev.dur - prev.t + 0.06 : 0);
-  movers.push({ kind, to, steps: path.length - 1, path: smoothPath(path.map((c) => [cx(c), cy(c)])), t: 0, dur, drip: 0, plan, combo, spin: vis[from].spin });
+  movers.push({ cells:path, kind, to, steps: path.length - 1, path: smoothPath(path.map((c) => [cx(c), cy(c)])), t: 0, dur, drip: 0, plan, combo, spin: vis[from].spin });
   sel = -1; reach = null; hoverPath = null; links = [];
   sound.flow(path.length - 1); hud();
 }
@@ -281,6 +313,7 @@ function resolve(lines) {
   if (freedKinds.length > 46) freedKinds.splice(0, freedKinds.length - 46);
   clearing.push(...entries);
   score += pts; freed += n;
+  if (score > best) {record=true;best=score;store.set('best',best);}
   while (invited < FOX_AT.length && score >= FOX_AT[invited]) {
     invited++;
     if (foxes.invite()) after(1.6, () => { note('A fox came'); sound.fox(); });
@@ -312,7 +345,7 @@ function land(m) {
     if (movers.length || phase !== 'idle') return;
     findLinks();
     // the one rule the picture does not show, said once, when the first moon wisp buds
-    if (next.some((b) => b.kind === WILD) && !store.get('moonTold', false)) { store.set('moonTold', true); note('Moon wisp fits any colour'); }
+    if (next.some((b) => b.kind === WILD) && !store.get('moonTold', false)) { store.set('moonTold', true); note('Moon matches any color'); }
   });
 }
 
@@ -342,16 +375,23 @@ function celebrate(S, streak) {
 
 function over() {
   phase = 'over'; sel = -1; undoState = null;
-  const record = score > best;
-  if (record) { best = score; store.set('best', best); }
+
   store.remove('state');
   $('endText').textContent = fmt(score);
-  $('endBest').textContent = record && score > 0 ? 'new best' : '';
+  $('endBest').textContent = record && score === best ? 'New best' : 'Best ' + fmt(best);
   hud();
 }
 
 function undo() {
   if (phase !== 'idle' || !undoState) return;
+  armed=null;
+  $('note').classList.remove('on');
+  if (invited!==undoState.invited) {
+    foxes.reset(); invited=undoState.invited;
+    for(let i=0;i<invited;i++) foxes.invite();
+  }
+  freedKinds=undoState.k; forest.reset();
+  for(const k of freedKinds) forest.release(null,null,PAL[k].glow);
   board = undoState.b; next = undoState.n; score = undoState.s; freed = undoState.f; combo = undoState.c;
   undoState = null; sel = -1; reach = null; hoverPath = null;
   settleAll();
@@ -381,8 +421,16 @@ function findLinks() {
 // ------------------------------------------------------------- hud
 function hud() {
   $('score').textContent = fmt(shownScore);
-  $('best').textContent = best > 0 ? 'best ' + fmt(Math.max(best, shownScore)) : '';
-  $('freed').innerHTML = shownFreed > 0 ? `<i></i>${fmt(shownFreed)} set free` : '';
+  $('best').textContent = fmt(best);
+  const digits = Math.max(4,fmt(best).length);
+  const width = parseFloat($('stats').style.width) / ($('hud').classList.contains('wide')?1:3);
+  $('stats').style.setProperty('--number',Math.min(31,width*1.37/digits)+'px');
+  const preview = $('next'), p = preview.getContext('2d');
+  preview.width = 306; preview.height = 90;
+  const ratio = (wisps.skin==='wisps'?32:42)/R;
+  p.scale(ratio,ratio);
+  next.forEach(({kind},i)=>wisps.draw(p,kind,(153+100*(i-(next.length-1)/2))/ratio,(wisps.skin==='wisps'?54:45)/ratio,{t:now}));
+  $('freed').textContent = shownFreed ? fmt(shownFreed) + ' set free' : '';
   $('undo').disabled = !undoState || phase !== 'idle';
 }
 
@@ -515,9 +563,9 @@ function draw() {
   forest.drawBack(g, t, dt);
   foxes.draw(g, t, true);
 
-  // the board hangs from the branches on two cords
-  g.strokeStyle = 'rgba(14,10,8,.85)'; g.lineWidth = Math.max(1.2, B.s * 0.004);
-  g.beginPath(); g.moveTo(B.x + B.s * 0.14, B.y + 2); g.lineTo(B.x + B.s * 0.11, -4); g.moveTo(B.x + B.s * 0.86, B.y + 2); g.lineTo(B.x + B.s * 0.89, -4); g.stroke();
+  if (phase === 'title') {
+    foxes.draw(g,t,false); forest.drawFront(g,t,dt); return;
+  }
   g.drawImage(boardSprite, B.x - boardPad, B.y - boardPad, B.s + boardPad * 2, B.s + boardPad * 2);
 
   const lead = movers[movers.length - 1];
@@ -528,13 +576,29 @@ function draw() {
   for (const it of clearing) if (now < it.start && !incoming.has(it.cell)) ghosts.set(it.cell, it.kind);
   const shownAt = (i) => (ghosts.has(i) ? ghosts.get(i) : incoming.has(i) ? 0 : board[i]);
 
+  // Gold rings mark every landing that completes a line.
+  const ring = (i, color, r) => {
+    g.beginPath();g.arc(cx(i),cy(i),r,0,TAU);
+    g.strokeStyle=color;g.lineWidth=Math.max(1.6,R*.1);g.stroke();
+  };
+  if (lesson && sel < 0) ring(58,'#ffe5a9',B.cs*(.46+.025*Math.sin(t*5)));
+  if (sel >= 0) {
+    g.fillStyle='#ffefbc28';
+    g.fillRect(cx(sel)-B.cs/2,cy(sel)-B.cs/2,B.cs,B.cs);
+    ring(sel,'#fff4ce',B.cs*.48);
+    for(const i of winning) {
+      ring(i,'#ffdc7d',R*(.82+.09*Math.sin(t*4)));
+      ring(i,'#ffe4998c',R*1.06);
+    }
+  }
+
   // marks on the cells: where the chosen wisp can go, and the way to the cell under the pointer
   if (sel >= 0 && board[sel] && phase === 'idle') {
     const p = PAL[board[sel]];
     g.fillStyle = p.light;
     for (let i = 0; i < N * N; i++) if (reach && reach[i] && !ghosts.has(i)) {
-      g.globalAlpha = 0.13 + 0.05 * Math.sin(t * 2.4 + i * 0.7);
-      g.beginPath(); g.arc(cx(i), cy(i), R * 0.09, 0, TAU); g.fill();
+      g.globalAlpha = 0.47 + 0.09 * Math.sin(t * 2.4 + i * 0.7);
+      g.beginPath(); g.arc(cx(i), cy(i), R * 0.115, 0, TAU); g.fill();
     }
     g.globalAlpha = 1;
     if (hoverPath) {
@@ -575,9 +639,9 @@ function draw() {
     const k = shownAt(i);
     if (!k) continue;
     const grown = clamp((now - vis[i].born) / 0.38, 0, 1);
-    wisps.glow(g, k, cx(i), cy(i), R * (2.15 + (sel === i ? 0.5 : 0)) * lerp(0.4, 1, grown), 0.55 + 0.12 * Math.sin(t * 1.7 + vis[i].ph) + (sel === i ? 0.3 : 0));
+    wisps.glow(g, k, cx(i), cy(i), R * (2.15 + (sel === i ? 0.5 : 0)) * lerp(0.4, 1, grown), 0.26 + 0.08 * Math.sin(t * 1.7 + vis[i].ph) + (sel === i ? 0.3 : 0));
   }
-  for (const b of next) if (now >= b.born) wisps.glow(g, b.kind, cx(b.cell), cy(b.cell) + R * 0.6, R * 0.95, 0.5 + 0.2 * Math.sin(t * 2.2 + b.cell));
+  for (const b of next) if (now >= b.born) wisps.glow(g, b.kind, cx(b.cell), cy(b.cell), R * 0.95, 0.5 + 0.2 * Math.sin(t * 2.2 + b.cell));
   for (const it of clearing) {
     const e = (now - it.start) / MELT;
     if (e >= 0 && e < 1) wisps.glow(g, it.kind, cx(it.cell), cy(it.cell) - wisps.vanishPose(e).lift, R * (2.4 + 0.6 * e), 0.6 * (1 - e));
@@ -590,7 +654,11 @@ function draw() {
     if (shownAt(b.cell)) continue;
     const e = clamp((now - b.born) / 0.3, 0, 1);
     if (e <= 0) continue;
-    wisps.draw(g, b.kind, cx(b.cell), cy(b.cell), { scale: 0.38 * backOut(e), sy: 1 + 0.05 * Math.sin(t * 2.2 + b.cell), eye: 'sleep', t, spin: vis[b.cell].spin });
+    const scale = .46*backOut(e);
+    g.setLineDash([2.4,3]);
+    g.lineWidth=1; g.strokeStyle=PAL[b.kind].light; g.globalAlpha=.62;
+    g.beginPath();g.arc(cx(b.cell),cy(b.cell),R*scale*1.4,0,TAU);g.stroke();g.setLineDash([]);g.globalAlpha=1;
+    wisps.draw(g, b.kind, cx(b.cell), cy(b.cell)-R*(1-scale), { scale, sy: 1 + 0.05 * Math.sin(t * 2.2 + b.cell), eye: 'sleep', t, spin: vis[b.cell].spin });
   }
 
   // the wisps
@@ -600,7 +668,8 @@ function draw() {
     const v = vis[i], x0 = cx(i), y0 = cy(i);
     let x = x0, y = y0, sx = 1, sy = 1, scale = 1, eye = v.blink > 0 ? 'shut' : 'open', mouth = 0;
     const tb = (now - v.born) / 0.38;
-    if (tb < 0) { scale = 0.38; eye = 'sleep'; } else if (tb < 1) { scale = lerp(0.38, 1, backOut(tb)); eye = 'happy'; }
+    if (tb < 0) { scale = 0.46; eye = 'sleep'; } else if (tb < 1) { scale = lerp(0.46, 1, backOut(tb)); eye = 'happy'; }
+    y -= R*(1-scale);
     const br = Math.sin(t * 2 + v.ph) * 0.025;
     sy += br; sx -= br * 0.7;
     const tj = now - v.jel;
@@ -611,7 +680,7 @@ function draw() {
     if (look) { const dx = look[0] - x0, dy = look[1] - y0, d = Math.hypot(dx, dy) || 1, m = Math.min(1, d / (R * 3)); lk = [(dx / d) * m, (dy / d) * m]; }
     if (sel === i) {
       const b = Math.abs(Math.sin((now - selAt) * 6.2)), sq = Math.pow(1 - b, 3);
-      y -= b * R * 0.3; sy += 0.07 * b - 0.17 * sq; sx += -0.04 * b + 0.14 * sq;
+      y -= b * R * 0.18; sy += 0.07 * b - 0.17 * sq; sx += -0.04 * b + 0.14 * sq;
       eye = v.blink > 0 ? 'shut' : 'wide'; mouth = 1;
     }
     if (ghosts.has(i)) { eye = 'happy'; mouth = 1; }
@@ -679,33 +748,60 @@ canvas.addEventListener('pointermove', (e) => {
 });
 canvas.addEventListener('pointerleave', () => { pointer.on = false; hover = -1; hoverPath = null; });
 canvas.addEventListener('pointerdown', (e) => {
-  sound.start();
-  // a tap beside the open sound panel only closes it
+  if (!e.isPrimary || e.button !== 0 || phase !== 'idle') return;
   if (panel.open || chooser.open) { panel.close(); chooser.close(); return; }
-  const i = cellAt(e.clientX, e.clientY);
-  if (e.pointerType !== 'mouse') { hover = -1; hoverPath = null; }
-  if (i >= 0) tap(i); else if (phase === 'idle' && sel >= 0) select(-1);
+  sound.start();
+  const i = cellAt(e.clientX,e.clientY);
+  if (e.pointerType !== 'mouse') { hover=-1; hoverPath=null; }
+  if (i<0) {
+    select(-1);
+    if (foxes.list.some(f=>Math.hypot(e.clientX-f.x,e.clientY-f.y)<B.cs*2)) {foxes.cheer(2);sound.fox()}
+    return;
+  }
+  canvas.setPointerCapture(e.pointerId);
+  if (board[i] && vis[i].born === Infinity) return;
+  drag={id:e.pointerId,i,deselect:i===sel};
+  if (board[i] && i!==sel) select(i);
 });
+canvas.addEventListener('pointerup',e=>{
+  if (drag?.id!==e.pointerId) return;
+  const {i,deselect}=drag; drag=null;
+  const to=cellAt(e.clientX,e.clientY);
+  if (to<0) return;
+  if (to===i && board[i]) { if (deselect) select(-1); return; }
+  if (!board[to]) tap(to);
+});
+canvas.addEventListener('pointercancel',()=>{drag=null;hoverPath=null});
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && sel >= 0) select(-1);
   if ((e.key === 'z' || e.key === 'Z' || e.key === 'Backspace') && phase === 'idle') undo();
 });
 
 function begin(fresh) {
-  sound.start();
-  if (fresh) newGame();
+  sound.start(); panel.close(); chooser.close();
+  clearTimeout(noteTimer); $('note').classList.remove('on');
   $('title').classList.remove('on'); $('end').classList.remove('on'); $('hud').classList.add('on');
-  phase = 'idle'; hud();
+  phase = 'idle'; armed=null;
+  layout();
+  if (fresh || !hasSave) newGame();
+  else {
+    foxes.reset();
+    for(const k of freedKinds) forest.release(null,null,PAL[k].glow);
+    for(let i=0;i<invited;i++) foxes.invite();
+    findLinks();
+  }
+  save(); hud();
+  if (lesson) note('Tap the lower ball');
 }
 $('begin').onclick = () => begin(false);
 $('fresh').onclick = () => begin(true);
 $('replay').onclick = () => begin(true);
 // starting over throws the board away, so it takes two taps
-let armed = 0;
+let armed = null;
 $('again').onclick = () => {
   if (phase === 'over') { begin(true); return; }
   if (phase !== 'idle') return;
-  if (score === 0 && !undoState || performance.now() - armed < 3600) { armed = 0; $('note').classList.remove('on'); begin(true); return; }
+  if (armed !== null && performance.now() - armed < 3000) { armed = null; $('note').classList.remove('on'); begin(true); return; }
   armed = performance.now(); note('Tap again to restart');
 };
 $('undo').onclick = undo;
@@ -714,8 +810,8 @@ const panel = soundPanel({
   store, button: $('snd'),
   onChange({ music, fx }, which, done) {
     // the first call only reports the saved levels; sound may not start before a tap
-    if (which) sound.start();
     sound.setLevels(music, fx);
+    if (which && (music || fx)) sound.start();
     if (which === 'fx' && done) sound.select(2);
   },
 });
@@ -736,13 +832,10 @@ addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setT
 
 // ------------------------------------------------------------- start
 layout();
-if (load()) {
+const hasSave = load();
+if (hasSave) {
   $('begin').textContent = 'Continue'; $('fresh').hidden = false;
-  for (const k of freedKinds) forest.release(null, null, PAL[k].glow);
-  for (let i = 0; i < invited; i++) foxes.invite();
-  findLinks(); hud();
-} else { invited = 0; freedKinds = []; newGame(); }
-phase = 'title';
+}
 requestAnimationFrame((ms) => { last = ms; requestAnimationFrame(frame); });
 // the hand-written font changes the look of the z over a sleeping fox; nothing else waits for it
 if (document.fonts && document.fonts.load) document.fonts.load("700 20px Caveat").catch(() => {});

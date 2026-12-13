@@ -7,7 +7,7 @@
 // The music goes through one gain (`bg`) and the game's own sounds through
 // another (`out`). setLevels() sets both; see shared/sound-panel.js.
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=9f3684fc';
+import { RECORDED, musicLoop } from '../../../shared/music.js?v=92cbef28';
 // the recorded tracks; with RECORDED off, the music made below plays instead
 const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
 const MUSIC_GAIN = 0.55;
@@ -17,10 +17,21 @@ const note = (i, base = 261.63) => base * Math.pow(2, (SCALE[((i % 5) + 5) % 5] 
 
 export function createSound() {
   let ac = null, out = null, bg = null, echo = null, hiss = null, track = null;
-  let music = 1, level = 1, run = 0, lastSnap = 0, nextBar = 0, bar = 0;
+  let music = 0, level = 0, run = 0, lastSnap = 0, nextBar = 0, bar = 0;
+
+  function startRecording() {
+    if (!RECORDED || !music) return;
+    if (!track) track = musicLoop(ac, bg, MUSIC, { gain: MUSIC_GAIN });
+    track.start();
+  }
 
   function start() {
-    if (ac) { if (ac.state === 'suspended') ac.resume(); if (track) track.start(); return true; }
+    if (!music && !level) return false;
+    if (ac) {
+      if (ac.state === 'suspended') ac.resume();
+      startRecording();
+      return true;
+    }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
     ac = new AC();
@@ -36,7 +47,8 @@ export function createSound() {
     const len = ac.sampleRate, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     hiss = buf;
-    if (RECORDED) { track = musicLoop(ac, bg, MUSIC, { gain: MUSIC_GAIN }); track.start(); } else {
+    if (RECORDED) startRecording();
+    else {
       nextBar = ac.currentTime + 0.6;
       setInterval(tune, 400);
     }
@@ -89,7 +101,7 @@ export function createSound() {
   function pluck(freq, when, vol, dur, dest, soft) {
     const t = ac.currentTime + when, g = ac.createGain();
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + (soft ? 0.02 : 0.006)); g.gain.exponentialRampToValueAtTime(0.0006, t + dur);
-    g.connect(dest); g.connect(echo);
+    g.connect(dest);
     for (const [mul, amp, type] of soft ? [[1, 1, 'sine'], [2, 0.16, 'sine'], [3, 0.04, 'sine']] : [[1, 1, 'sine'], [2, 0.32, 'sine'], [3.01, 0.12, 'triangle'], [5.4, 0.04, 'sine']]) {
       const o = ac.createOscillator(), a = ac.createGain();
       o.type = type; o.frequency.value = freq * mul; a.gain.value = amp;
@@ -118,9 +130,21 @@ export function createSound() {
     start,
     // m: the music under the game. l: the game's own sounds.
     setLevels(m, l) {
+      if (track && music && !m) track.stop();
       music = m; level = l;
       if (!ac) return;
-      bg.gain.setTargetAtTime(0.9 * m, ac.currentTime, 0.05); out.gain.setTargetAtTime(0.9 * l, ac.currentTime, 0.05);
+      const now = ac.currentTime;
+      for (const [node, volume] of [[bg, m], [out, l]]) {
+        node.gain.cancelScheduledValues(now);
+        if (volume) node.gain.setTargetAtTime(.9 * volume, now, .04);
+        else node.gain.setValueAtTime(0, now);
+      }
+      if (!music && !level) {
+        // A quick switch back on may arrive while suspend() is still pending.
+        ac.suspend().then(() => {
+          if ((music || level) && ac.state === 'suspended') start();
+        }).catch(() => {});
+      }
     },
     pick() { if (on()) { tap(2600, 1.2, 0.05, 0.16); blip(520, 700, 0.05, 0.05); } },
     drop() { if (on()) { tap(700, 0.8, 0.09, 0.2, 'lowpass'); blip(170, 90, 0.08, 0.14); } },

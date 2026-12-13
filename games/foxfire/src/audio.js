@@ -4,7 +4,7 @@
 // The night goes through one gain (`bg`) and the game's own sounds through
 // another (`out`). setLevels() sets both; see shared/sound-panel.js.
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=8e406636';
+import { RECORDED, musicLoop } from '../../../shared/music.js?v=5b9cb0fa';
 // the recorded tracks; with RECORDED off, the music made below plays instead
 const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
 const MUSIC_GAIN = 0.55;
@@ -14,10 +14,26 @@ const note = (i, base = 392) => base * Math.pow(2, SCALE[Math.max(0, Math.min(SC
 
 export function createSound() {
   let ac = null, out = null, bg = null, night = null, cricketTimer = 0, track = null;
-  let music = 1, level = 1; // 0 is silent, 1 is normal
+  let muted = false;
+  let music = 0, level = 0; // 0 is silent, 1 is normal
+
+  function background() {
+    if (!music) return;
+    if (RECORDED) {
+      track ??= musicLoop(ac, bg, MUSIC, { gain: MUSIC_GAIN });
+      track.start();
+    } else if (!night) ambience();
+  }
 
   function start() {
-    if (ac) { if (ac.state === 'suspended') ac.resume(); if (track) track.start(); return true; }
+    if (!music && !level) return false;
+    if (ac) {
+      // Resume even if a previous suspend is still pending.
+      if (muted || ac.state === 'suspended' || ac.state === 'interrupted') ac.resume();
+      muted = false;
+      background();
+      return true;
+    }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
     ac = new AC();
@@ -29,7 +45,7 @@ export function createSound() {
     const delay = ac.createDelay(1), fb = ac.createGain(), wet = ac.createGain(), lp = ac.createBiquadFilter();
     delay.delayTime.value = 0.27; fb.gain.value = 0.32; wet.gain.value = 0.3; lp.type = 'lowpass'; lp.frequency.value = 2200;
     out.connect(delay); delay.connect(lp); lp.connect(fb); fb.connect(delay); lp.connect(wet); wet.connect(comp);
-    if (RECORDED) { track = musicLoop(ac, bg, MUSIC, { gain: MUSIC_GAIN }); track.start(); } else ambience();
+    background();
     return true;
   }
 
@@ -81,9 +97,20 @@ export function createSound() {
     start,
     // m: the night under the game. l: the game's own sounds.
     setLevels(m, l) {
+      if (!m && music) track?.stop();
       music = m; level = l;
       if (!ac) return;
-      bg.gain.setTargetAtTime(0.9 * m, ac.currentTime, 0.05); out.gain.setTargetAtTime(0.9 * l, ac.currentTime, 0.05);
+      if (!music && !level) {
+        for (const node of [bg, out]) {
+          node.gain.cancelScheduledValues(ac.currentTime);
+          node.gain.value = 0;
+        }
+        if (!muted) ac.suspend();
+        muted = true;
+        return;
+      }
+      bg.gain.setTargetAtTime(0.9 * m, ac.currentTime, 0.05);
+      out.gain.setTargetAtTime(0.9 * l, ac.currentTime, 0.05);
     },
     select(kind) { bell(note(kind % 8), 0, 0.13, 0.7); },
     flow(steps) { const d = 0.22 + Math.min(steps, 12) * 0.035; blip(300, 760, d, 0.1); blip(520, 240, d * 0.6, 0.05, 0.02); },

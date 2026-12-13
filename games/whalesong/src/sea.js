@@ -439,6 +439,29 @@ export function createSea(bgCanvas) {
     }
   }
 
+  // The wash stays on the whale's skin as its silhouette flexes.
+  function whaleWash() {
+    const cv = document.createElement('canvas'), rng = seeded(834);
+    cv.width = 840; cv.height = 260;
+    const c = cv.getContext('2d');
+    for (let i = 0; i < 95; i++) {
+      const x = rng()*840, y = rng()*260, r = 8 + rng()*68;
+      const ink = i%3 ? '147,217,207' : '5,15,47';
+      const gr = c.createRadialGradient(x,y,0,x,y,r);
+      gr.addColorStop(0, 'rgba('+ink+',.16)');
+      gr.addColorStop(.83, 'rgba('+ink+',.055)');
+      gr.addColorStop(1, 'rgba('+ink+',0)');
+      c.fillStyle = gr; c.fillRect(x-r,y-r,r*2,r*2);
+    }
+    for (let i = 0; i < 440; i++) {
+      const x = rng()*840, y = rng()*130;
+      c.fillStyle = i%4 ? '#b8e6da42' : '#07183138';
+      c.beginPath(); c.ellipse(x,y,1 + rng()*3,.6 + rng()*1.4,0,0,TAU); c.fill();
+    }
+    return cv;
+  }
+  const whalePaint = whaleWash();
+
   function drawWhale(g, w, t) {
     const sp = (s) => 0.034 * Math.sin(w.ph - s * 3.4) * (0.12 + s * s);
     const N = 40, top = [], bot = [];
@@ -462,8 +485,9 @@ export function createSea(bgCanvas) {
     g.fillStyle = '#2c5680'; g.beginPath(); g.moveTo(0.6, sp(0.6) - whaleProfile(0.6, 1) + 0.006); g.quadraticCurveTo(0.66, sp(0.64) - whaleProfile(0.64, 1) - 0.04, 0.69, sp(0.69) - whaleProfile(0.69, 1) - 0.022); g.lineTo(0.7, sp(0.7) - whaleProfile(0.7, 1) + 0.006); g.fill();
     body(); g.fillStyle = gr; g.fill();
     g.save(); g.clip();
+    g.drawImage(whalePaint,0,-.17,1.2,.37);
     // pale belly with its long folds
-    g.fillStyle = 'rgba(190,225,230,.2)'; g.beginPath(); g.moveTo(-0.02, sp(0) + 0.012);
+    g.fillStyle = 'rgba(190,225,230,.32)'; g.beginPath(); g.moveTo(-0.02, sp(0) + 0.012);
     g.bezierCurveTo(0.14, sp(0.14) + 0.075, 0.34, sp(0.34) + 0.085, 0.62, sp(0.62) + 0.085); g.lineTo(0.62, 0.3); g.lineTo(-0.02, 0.3); g.fill();
     g.strokeStyle = 'rgba(8,20,48,.3)'; g.lineWidth = 1.4 * px;
     for (let j = 1; j <= 4; j++) {
@@ -509,6 +533,13 @@ export function createSea(bgCanvas) {
   const waveY = (x, t) => L.surf + Math.sin(x / H * 9 + t * 0.6) * H * 0.0035 + Math.sin(x / H * 23 - t * 0.9) * H * 0.0018;
 
   return {
+    calf() {
+      const len = clamp(L.bw * .73, 135, 300);
+      farWhale = {x: -4, y: L.by + L.bh * .32, len, dir: -1, v: (W + len) / 7, alpha: 0, glow: .95, ph: 0, age: 0};
+    },
+    portrait(g, x, y, len, t) {
+      drawWhale(g, {x, y, len, dir: 1, ph: 1.1 * t, alpha: 1, glow: 0.9}, t);
+    },
     get whaleBusy() { return !!whale; },
     get starCount() { return earned.length; },
     resize(layout, pixelRatio) {
@@ -564,7 +595,11 @@ export function createSea(bgCanvas) {
       // now and then a whale goes by far off
       if (farWhale) {
         farWhale.x -= farWhale.v * farWhale.dir * dt; farWhale.ph += dt * 0.9; farWhale.age += dt;
-        farWhale.alpha = clamp(farWhale.age / 3, 0, 1) * 0.3;
+        if (farWhale.glow) {
+          farWhale.alpha = clamp(farWhale.age * 2, 0, .92);
+          farWhale.y = L.by + L.bh * (.32 + .05 * Math.sin(farWhale.age * 1.5));
+          if (Math.random() < dt * 5) this.puff(farWhale.x, farWhale.y, 1, L.cs);
+        } else farWhale.alpha = clamp(farWhale.age / 3, 0, 1) * .3;
         if (farWhale.dir > 0 ? farWhale.x + farWhale.len * 1.2 < 0 : farWhale.x - farWhale.len * 1.2 > W) { farWhale = null; farIn = 50 + Math.random() * 60; }
       } else if ((farIn -= dt) < 0 && !whale) {
         const dir = Math.random() < 0.5 ? 1 : -1, len = clamp(L.bw * 0.9, 160, 420);

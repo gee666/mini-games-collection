@@ -1,4 +1,4 @@
-// Harebell, the rules: three paths over the hills, what stands on them, and
+// Hare Runner, the rules: three paths over the hills, what stands on them, and
 // the hare. Nothing here draws.
 //
 // Lengths are in paces. z runs along the paths, x across them (the paths are
@@ -22,9 +22,10 @@ export const BH = 1.8;      // height of a barrow
 export const RAMP = 3.2;    // length of a barrow's ramp
 export const BROOK = 1.7;   // width of a brook
 const G = 29, JUMP = 9.35;  // 1.5 paces high, .64 seconds in the air
-const SLIDE = .78;
+const SLIDE = .91;
+const CLOVER_COST = 24;
 const SPEED0 = 8.6, SPEED1 = 19;
-const BUFFER = .14, EDGE_GRACE = .095;
+const BUFFER = .19, EDGE_GRACE = .12;
 export const FLY_T = 5, FLY_H = 3.1;   // a flight: seconds, and how high
 export const HIGH_T = 10, HIGH = 1.42;  // high jumps: seconds, and how much harder the push
 
@@ -57,15 +58,20 @@ export class Game {
     this.air = false; this.dive = false; this.slide = 0; this.bump = 0; this.bumpDir = 0;
     this.wasLane = 0;
     this.jumpBuffer = 0; this.edgeGrace = 0;
+    this.rescuedAt = null; this.cloverAt = -10;
     this.safe = 0;                  // seconds during which nothing can hurt
     this.clover = false; this.wisp = 0; this.fly = 0; this.high = 0;
+    // The first ribbon teaches the clover. Later saves need a full wreath.
+    this.charge = 0; this.cost = 6;
     this.bells = 0; this.run = 0; this.runAt = -9; this.time = 0;
     this.items = []; this.coins = []; this.gifts = [];
     this.genZ = calm ? 14 : teach ? 34 : 30 + this.rnd() * 14; this.sinceGift = this.rnd() * 250; this.lastKind = '';
+    this.nextFair = teach ? 110 : 100 + this.rnd() * 60;
     this.early = teach ? 1 : 0.15;   // how long barrows and brooks wait
     this.overT = 0; this.cause = ''; this.lessonEnd = 0;
     this.events.length = 0;
     if (teach) this.lesson();
+    else if (!calm) this.line(0, 7, 7);
     this.fill();
   }
 
@@ -80,7 +86,7 @@ export class Game {
   }
   barrowAt(lane, z) { return this.items.some((o) => o.type === 'barrow' && o.lane === lane && z > o.z - 2 && z < o.z + o.len + 2); }
 
-  gap(z) { return Math.max(12, speedAt(z) * 1.08); }
+  gap(z) { return Math.max(14, speedAt(z) * 1.16); }
 
   put(type, lane, z, more) { const it = Object.assign({ type, lane, z, len: 0, gone: false }, more); this.items.push(it); return it; }
   coin(lane, z, y = 0.5) { this.coins.push({ lane, x: lane * LW, z, y, got: false, pull: 0 }); }
@@ -108,6 +114,22 @@ export class Game {
   segment() {
     const r = this.rnd, z0 = this.genZ, hard = Math.min(1, z0 / 2600);
     if (this.calm) { this.weave(z0, 14); this.genZ += 34; return; }
+    // A lantern fair breaks up long runs. The first one offers a flight
+    // on whichever path the player has chosen, later ones offer a choice.
+    if (z0 >= this.nextFair) {
+      const first = this.nextFair < 200;
+      const z = z0 + 10;
+      const kinds = first ? ['seed','seed','seed'] : ['wisp','seed','shroom'];
+      const offset = Math.floor(r()*3);
+      for (const lane of [-1,0,1]) {
+        this.line(lane,z-7,4);
+        this.gifts.push({kind:kinds[(lane+1+offset)%3],lane,z,y:.75,got:false,fair:true});
+      }
+      this.genZ = z + 18;
+      this.nextFair = z + 390 + r()*125;
+      this.sinceGift = 0;
+      return;
+    }
     let pool = [['rows', 5], ['bells', 1]];
     if (z0 > 140 * this.early) pool.push(['barrows', 2.2 + hard], ['chain', 2.4]);
     if (z0 > 320 * this.early) pool.push(['brook', 1]);
@@ -127,7 +149,7 @@ export class Game {
     } else { this.weave(z0, 10 + ((r() * 6) | 0)); this.genZ += 24; }
     // now and then a gift, in the clear stretch after the segment
     this.sinceGift += this.genZ - z0;
-    if (this.sinceGift > 300 && r() < 0.65) {
+    if (this.sinceGift > 205 && this.nextFair - this.genZ > 95 && r() < 0.65) {
       this.sinceGift = 0;
       this.gifts.push({ kind: ['clover', 'wisp', 'seed', 'shroom'][(r() * 4) | 0], lane: ((r() * 3) | 0) - 1, z: this.genZ - 4, y: 0.75, got: false });
     }
@@ -239,6 +261,45 @@ export class Game {
 
   get colLane() { return Math.max(-1, Math.min(1, Math.round(this.x / LW))); }
 
+  // The next useful action, in quarter turns from an upward arrow.
+  // Prefer a clear path to one that also requires a jump. Two adjacent
+  // standing stones can require a second swipe before reaching the row.
+  waymark() {
+    if (this.state !== 'run' || this.fly || this.y > 1.65) return;
+    let obstacle, ahead = 1.3;
+    for (const it of this.items) {
+      if (it.gone || (it.type !== 'brook' && it.lane !== this.lane)) continue;
+      const t = (it.z - this.z) / this.speed;
+      if (t > 0 && t < ahead && t > this.safe) { obstacle = it; ahead = t; }
+    }
+    if (!obstacle || obstacle.ramp) return;
+    const type = obstacle.type;
+    if (type === 'dolmen') {
+      if (this.slide <= ahead + .04) return { obstacle, ahead, active: ahead < .81, direction: 2 };
+      return;
+    }
+    if (type === 'wall' || type === 'brook') {
+      const when = type === 'wall' ? .54 : .62 - BROOK / this.speed;
+      if (!this.air) return { obstacle, ahead, active: ahead < when, direction: 0 };
+      return;
+    }
+    const rank = lane => {
+      if (Math.abs(lane)>1 || this.floorAt(lane,this.z+.4)-this.y>.5 ||
+          this.floorAt(lane,this.z-.4)-this.y>.5) return 0;
+      for (const it of this.items) {
+        if (it.gone || it.lane!==lane || it.z>obstacle.z+.4 || it.z+it.len<obstacle.z-.4) continue;
+        if (it.type==='stone' || (it.type==='barrow' && !it.ramp)) return 0;
+        if (!it.ramp) return 1;
+      }
+      return 2;
+    };
+    const left=rank(this.lane-1), right=rank(this.lane+1);
+    if (left || right) return { obstacle, ahead, active:ahead<1.05, direction:left>right ? -1 : 1 };
+    if (this.lane && rank(-this.lane) && !this.floorAt(0,this.z+.4)) {
+      return { obstacle, ahead, active:true, direction:-this.lane };
+    }
+  }
+
   move(dir) {
     if (this.state !== 'run') return false;
     const to = this.lane + dir;
@@ -279,7 +340,8 @@ export class Game {
   hit(kind, it) {
     if (this.safe > 0 || this.state !== 'run') return;
     if (this.clover) {
-      this.clover = false; this.safe = 1.3;
+      this.clover = false; this.safe = 1.65; this.rescuedAt = this.time;
+      this.charge = 0; this.cost = CLOVER_COST;
       if (it && it.type !== 'barrow' && it.type !== 'brook') it.gone = true;
       // a barrow or a brook cannot be broken, so the clover throws the hare over
       else { this.vy = JUMP * 1.12; this.air = true; this.slide = 0; this.dive = false; this.y = Math.max(this.y, 0.05); }
@@ -365,7 +427,7 @@ export class Game {
         continue;
       }
       if (it.lane !== lane || it.z - 0.25 > this.z || it.z + 0.25 < z0) continue;
-      if (it.type === 'wall' && this.y < 0.42) this.hit('wall', it);
+      if (it.type === 'wall' && this.y < 0.34) this.hit('wall', it);
       else if (it.type === 'dolmen' && top > 0.78 && this.y < 1.75) this.hit('dolmen', it);
       else if (it.type === 'stone' && this.y < 2.3) this.hit('stone', it);
       if (this.state === 'over') return false;
@@ -387,6 +449,10 @@ export class Game {
       }
       if (Math.abs(c.z - this.z) < 0.75 + this.speed * dt * 0.5 && Math.abs(c.x - this.x) < 0.62 && Math.abs(c.y - cy) < 0.85) {
         c.got = true; this.bells++;
+        if (!this.clover && ++this.charge >= this.cost) {
+          this.clover = true; this.cloverAt = this.time;
+          this.events.push({ type: 'gift', kind: 'clover' });
+        }
         this.run = this.time - this.runAt < 0.7 ? this.run + 1 : 0; this.runAt = this.time;
         this.events.push({ type: 'bell', x: c.x, y: c.y, z: c.z, run: this.run });
       }
@@ -394,7 +460,12 @@ export class Game {
     for (const g of this.gifts) {
       if (g.got || Math.abs(g.z - this.z) > 0.8 + this.speed * dt * 0.5 || Math.abs(g.lane * LW - this.x) > 0.7 || Math.abs(g.y - cy) > 1) continue;
       g.got = true;
-      if (g.kind === 'clover') this.clover = true;
+      if (g.fair) for (const other of this.gifts) {
+        if (other.z === g.z) other.got = true;
+      }
+      // A spare clover calls in the surrounding bells.
+      if (g.kind === 'clover' && this.clover) g.kind = 'wisp';
+      if (g.kind === 'clover') { this.clover = true; this.cloverAt = this.time; }
       else if (g.kind === 'wisp') this.wisp = 9;
       else if (g.kind === 'shroom') this.high = HIGH_T;
       else {
@@ -419,8 +490,7 @@ export class Game {
   }
 }
 
-// A careful runner. It plays the title screen, and with ?debug it can play the
-// game, which is how the course is checked for stretches nobody could pass.
+// A careful runner. Use ?debug to run a course without taking the controls.
 export function autopilot(g) {
   if (g.state !== 'run') return;
   const sp = g.speed, lane = g.lane;

@@ -467,5 +467,8 @@ export function createFoxes() {
     }
   }
 
-  return { layout, update, draw, invite, cheer, get count() { return foxes.length; }, get list() { return foxes; }, _poses: POSES };
+  function reset() {
+    const e=env; env=null; foxes=[]; layout(e);
+  }
+  return { layout, reset, update, draw, invite, cheer, get count() { return foxes.length; }, get list() { return foxes; }, _poses: POSES };
 }

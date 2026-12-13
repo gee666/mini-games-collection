@@ -1,20 +1,74 @@
 // A quiet clearing before the run. Cache the painted hill, but keep
 // the grasses, butterfly and runner independent of the paper.
-import { Painter, TAU, paperOver, rgb, spiral } from './paint.js?v=23d05b01';
-import { makeRng } from './rules.js?v=23d05b01';
-import { portrait, butterfly } from './characters.js?v=23d05b01';
+import { Painter, TAU, paperOver, rgb, spiral } from './paint.js?v=edbe8891';
+import { makeRng } from './rules.js?v=edbe8891';
+import { portrait, butterfly, brushes } from './characters.js?v=edbe8891';
 
 export function clearing(tex, sp) {
   const field=document.createElement('canvas'), hero=document.createElement('canvas');
   const g=field.getContext('2d'), h=hero.getContext('2d');
-  let w, height, scale, base, unit, plants;
+  let w, height, scale, base, unit, plants, chimes;
+  let hopAt = -10;
+  // Two bowed rowans and their wind bells frame the clearing. Work in
+  // local coordinates so the branches leave the lettering clear on phones.
+  function grove(rnd) {
+    const {path, oval, curl} = brushes(g);
+    chimes = [];
+    for (const side of [-1, 1]) {
+      const k = Math.min(w * .0011, height * .0018);
+      const y = height * (side < 0 ? .32 : .36);
+      g.save();
+      g.translate(side < 0 ? 0 : w, y);
+      g.scale(-side * k, k);
+      path('#163e46', [[-70,300],[-22,188,-85,-34,109,-69],[14,-28,-15,88,26,287]]);
+      path(null,[[-16,238],[-44,59,0,-26,53,-49]],'#85ae88',2);
+      curl(6,40,24,'#95ba8c',-.45,2);
+      for (let i = 0; i < 5; i++) {
+        const x = 8 + 26*i, v = -32 - 11*i;
+        path(null,[[-20,49],[3,v+10,x,v]],'#194850',5);
+        g.save(); g.translate(x,v); g.rotate(i*.68-1.2);
+        for (let j = 0; j < 8; j++) {
+          g.rotate(TAU/8);
+          path(['#226061','#367769','#1c4f56','#61926d'][(i+j)%4],
+            [[0,0],[-21,-15,-6,-30,0,-43],[11,-30,17,-9,0,0]]);
+          path(null,[[0,0],[2,-10,0,-30]],'#a4c58f88',1.4);
+        }
+        for (let j = 0; j < 3; j++) oval(j*10-10,j%2*7,5,6,'#edaf60');
+        g.restore();
+      }
+      for (let j = 0; j < 3; j++) {
+        const x = 45 + 42*j;
+        chimes.push({x:(side < 0 ? 0 : w) - side*x*k,y:y-(28+j*19)*k,k,
+          length: [126,78,106][j], ph:rnd()*TAU, bell:j!==1});
+      }
+      g.restore();
+    }
+    paperOver(g,tex,field.width,field.height,0,0,.46);
+  }
+
+  function ring(ctx,time,hop) {
+    const {path,oval} = brushes(ctx);
+    for (const {x,y,k,length,ph,bell} of chimes) {
+      ctx.save(); ctx.translate(x,y); ctx.scale(k,k);
+      ctx.rotate(Math.sin(time*1.9+ph)*.06+hop*.15*Math.cos(time*11+ph));
+      path(null,[[0,0],[0,length]],'#ffebb0',1.6);
+      ctx.translate(0,length);
+      oval(0,-13,3,4,'#ffedb3');
+      ctx.drawImage(sp.glow,-58,-48,116,116);
+      if (bell) {
+        const s=sp.bell[0];
+        ctx.drawImage(s.cv,-27,-13,54,63);
+      } else path('#fff8ce',[[0,-9],[3,4,13,8],[3,10,0,25],[-3,10,-13,8],[-3,4,0,-9]]);
+      ctx.restore();
+    }
+  }
   function prepare(v) {
     w=v.W; height=v.H; scale=Math.min(1.6,v.dpr);
     field.width=w*scale; field.height=height*scale;
     const rnd=makeRng(75), p=new Painter(g,tex,rnd,field.width,field.height);
     const wide=w>height*1.2;
     base=height*(wide ? .71 : .705);
-    unit=Math.min(height*.00222,w*.00435);
+    unit=Math.min(height*.00238,w*.00435);
     hero.width=hero.height=Math.ceil(unit*210*scale);
     g.scale(scale,scale);
     // overlapping glens
@@ -71,9 +125,12 @@ export function clearing(tex, sp) {
       if(i%3===0)plants.push({s,x,y,a,ph:rnd()*TAU});
       else stamp(s,x,y,a);
     }
+    grove(rnd);
     for(const side of [-1,1])p.stroke(spiral(w*(.5+.38*side),height*.94,span*.12,2,side),[176,205,134],.24,1.3);
   }
-  return function draw(ctx,v,time,P,girl) {
+  function draw(ctx,v,time,P,girl) {
+    const age=time-hopAt;
+    const hop=age<.6 ? Math.sin(age*Math.PI/.6) : 0;
     if(w!==v.W||height!==v.H||scale!==Math.min(1.6,v.dpr))prepare(v);
     ctx.drawImage(field,0,0,w,height);
     for(const {s,x,y,a,ph} of plants){
@@ -87,13 +144,30 @@ export function clearing(tex, sp) {
       ctx.drawImage(sp.glow,x-23,y-23,46,46);
       ctx.globalAlpha=1;
     }
+    ring(ctx,time,hop);
     ctx.save();ctx.translate(w/2,base);ctx.scale(unit,unit);
+    ctx.save(); ctx.translate(0,-90);
+    ctx.globalAlpha=.48; ctx.drawImage(sp.glow,-170,-170,340,340);
+    ctx.strokeStyle='#ffe6a4';ctx.lineWidth=.65;
+    for (const r of [92,97]) {ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.stroke();}
+    ctx.rotate(time*.06);
+    for(let i=0;i<30;i++){
+      ctx.rotate(TAU/30);ctx.fillStyle='#fff8bf';ctx.beginPath();
+      ctx.ellipse(94.5,0,i%5 ? 1 : 6,i%5 ? 1 : 2,0,0,TAU);ctx.fill();
+    }
+    ctx.restore();
     ctx.fillStyle='#29344f49';ctx.beginPath();ctx.ellipse(0,0,48,7,0,0,TAU);ctx.fill();
     const n=hero.width;
     h.setTransform(1,0,0,1,0,0);h.clearRect(0,0,n,n);
     h.setTransform(n/210,0,0,n/210,n/2,n*.91);
     portrait(h,girl,time);paperOver(h,tex,n,n,0,0,.7);
-    ctx.drawImage(hero,-105,-191.1,210,210);
+    ctx.drawImage(hero,-105,-191.1-hop*20,210,210);
+    if(age<2) for(let i=0;i<7;i++){
+      ctx.save();
+      ctx.translate((i%2?1:-1)*(46+age*42+20*Math.sin(i*3+age*5)), -45-age*(50+i*7));
+      ctx.globalAlpha=Math.min(1,2-age);
+      ctx.rotate(i-.6);butterfly(ctx,time+i,.75);ctx.restore();
+    }
     ctx.translate(82*Math.sin(time*.9),-136-44*Math.cos(time*.9)+9*Math.sin(time*2.1));
     ctx.rotate(.48*Math.cos(time*.9));
     ctx.drawImage(sp.glow,-29,-29,58,58);
@@ -105,5 +179,7 @@ export function clearing(tex, sp) {
       ctx.fillStyle='#fff5ad';ctx.beginPath();ctx.arc(x,y,1+i%3*.48,0,TAU);ctx.fill();
     }
     ctx.globalAlpha=1;
-  };
+  }
+  draw.hop = time => { hopAt=time; };
+  return draw;
 }

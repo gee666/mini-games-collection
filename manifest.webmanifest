@@ -2,14 +2,14 @@
   "id": "./",
   "name": "Mini Games Collection",
   "short_name": "Mini Games",
-  "description": "Small browser games, every picture painted by code. Pick one and play.",
+  "description": "A collection of painted puzzles and arcade games for phones and computers.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "display_override": ["fullscreen", "standalone"],
   "orientation": "any",
-  "background_color": "#0d0e14",
-  "theme_color": "#0d0e14",
+  "background_color": "#ffefcd",
+  "theme_color": "#ffefcd",
   "categories": ["games", "entertainment"],
   "related_applications": [{ "platform": "webapp", "url": "https://gee666.github.io/mini-games-collection/manifest.webmanifest" }],
   "prefer_related_applications": false,
@@ -20,13 +20,13 @@
     { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Bubbles", "short_name": "Bubbles", "url": "games/bubbles/", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Foxfire", "short_name": "Foxfire", "url": "games/foxfire/", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Moonseed", "short_name": "Moonseed", "url": "games/moonseed/", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Whalesong", "short_name": "Whalesong", "url": "games/whalesong/", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Chompers", "short_name": "Chompers", "url": "games/chompers/", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Sundunk", "short_name": "Sundunk", "url": "games/sundunk/", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Keepsake", "short_name": "Keepsake", "url": "games/keepsake/", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Harebell", "short_name": "Harebell", "url": "games/harebell/", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "Bubble Shooter", "short_name": "Bubble Shooter", "url": "games/bubbles/", "icons": [{ "src": "icons/bubbles.png", "sizes": "160x160" }] },
+    { "name": "Color Lines", "short_name": "Color Lines", "url": "games/foxfire/", "icons": [{ "src": "icons/foxfire.png", "sizes": "160x160" }] },
+    { "name": "2048", "short_name": "2048", "url": "games/moonseed/", "icons": [{ "src": "icons/moonseed.png", "sizes": "160x160" }] },
+    { "name": "Classic Tetris", "short_name": "Classic Tetris", "url": "games/whalesong/", "icons": [{ "src": "icons/whalesong.png", "sizes": "160x160" }] },
+    { "name": "Crocodile Run", "short_name": "Crocodile Run", "url": "games/chompers/", "icons": [{ "src": "icons/chompers.png", "sizes": "160x160" }] },
+    { "name": "Basketball", "short_name": "Basketball", "url": "games/sundunk/", "icons": [{ "src": "icons/sundunk.png", "sizes": "160x160" }] },
+    { "name": "Jigsaw Puzzles", "short_name": "Jigsaw Puzzles", "url": "games/keepsake/", "icons": [{ "src": "icons/keepsake.png", "sizes": "160x160" }] },
+    { "name": "Hare Runner", "short_name": "Hare Runner", "url": "games/harebell/", "icons": [{ "src": "icons/harebell.png", "sizes": "160x160" }] }
   ]
 }

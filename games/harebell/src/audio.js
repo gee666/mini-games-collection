@@ -11,7 +11,7 @@
 // has none yet, so its music is the one made below. Put a.mp3 and b.mp3 into
 // games/harebell/music/ and set TRACKS to true, and they are played instead.
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=23d05b01';
+import { RECORDED, musicLoop } from '../../../shared/music.js?v=edbe8891';
 const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
 const MUSIC_GAIN = 0.55;
 const TRACKS = false;
@@ -25,11 +25,22 @@ const hz = (semi) => D2 * 2 ** (semi / 12);
 
 export class Sound {
   constructor() {
-    this.ctx = null; this.music = 1; this.level = 1; this.night = 0; this.running = false;
+    this.ctx = null; this.music = 0; this.level = 0; this.night = 0; this.running = false;
+  }
+
+  startTrack() {
+    if (!this.music || !RECORDED || !TRACKS) return;
+    this.track ??= musicLoop(this.ctx, this.bg, MUSIC, { gain: MUSIC_GAIN });
+    this.track.start();
   }
 
   start() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); if (this.track) this.track.start(); return; }
+    if ((!this.music && !this.level) || document.hidden) return;
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') this.ctx.resume();
+      this.startTrack();
+      return;
+    }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const c = (this.ctx = new AC());
@@ -47,16 +58,23 @@ export class Sound {
       src.connect(d); d.connect(lp); lp.connect(g); g.connect(d); lp.connect(dst);
     }
     this.ambience();
-    if (RECORDED && TRACKS) { this.track = musicLoop(c, this.bg, MUSIC, { gain: MUSIC_GAIN }); this.track.start(); } else {
+    if (RECORDED && TRACKS) this.startTrack();
+    else {
       this.stepAt = c.currentTime + 0.2; this.stepNo = 0;
       this.timer = setInterval(() => this.schedule(), 90);
     }
-    document.addEventListener('visibilitychange', () => { if (document.hidden) c.suspend(); else c.resume(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) c.suspend(); else this.start(); });
   }
 
   setLevels(music, level) {
+    if (this.music && !music) this.track?.stop();
     this.music = music; this.level = level;
     if (!this.ctx) return;
+    if (!music && !level) {
+      this.bg.gain.value = this.fx.gain.value = 0;
+      this.ctx.suspend();
+      return;
+    }
     this.bg.gain.setTargetAtTime(music, this.ctx.currentTime, 0.08);
     this.fx.gain.setTargetAtTime(level, this.ctx.currentTime, 0.08);
   }
@@ -110,7 +128,7 @@ export class Sound {
   // --------------------------------------------------------------- the tune
   schedule() {
     const c = this.ctx;
-    if (!c || c.state !== 'running') return;
+    if (!this.music || !c || c.state !== 'running') return;
     if (this.stepAt < c.currentTime - 0.5) this.stepAt = c.currentTime + 0.05;
     while (this.stepAt < c.currentTime + 0.25) { this.playStep(this.stepNo++, this.stepAt); this.stepAt += BEAT; }
   }

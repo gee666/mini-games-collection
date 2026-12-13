@@ -3,117 +3,127 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Foxfire · Mini Games Collection</title>
+<title>Color Lines · Mini Games Collection</title>
 <meta name="description" content="Lines in a night forest. Line up five wisps and they fly off as fireflies, while the foxes sleep around the board.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Ccircle cx=%2716%27 cy=%2717%27 r=%2712%27 fill=%27%23ff7f4f%27 stroke=%27%237a2420%27 stroke-width=%272%27/%3E%3Ccircle cx=%2712%27 cy=%2717%27 r=%272%27 fill=%27%231b1422%27/%3E%3Ccircle cx=%2720%27 cy=%2717%27 r=%272%27 fill=%27%231b1422%27/%3E%3Cpath d=%27M9 11a8 8 0 0 1 5-4%27 stroke=%27%23fff%27 stroke-width=%272.5%27 fill=%27none%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
 <link rel="manifest" href="../../manifest.webmanifest">
-<meta name="theme-color" content="#060a18">
+<meta name="theme-color" content="#192441">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Mini Games">
 <link rel="apple-touch-icon" href="../../icons/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Cormorant+Garamond:ital,wght@1,500;1,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/type.css">
 <style>
-  html, body { margin: 0; height: 100%; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; background: #060a18; overflow: hidden; touch-action: none; }
-  body { font-family: 'Caveat', 'Segoe Print', cursive; color: #e6eef2; user-select: none; -webkit-user-select: none; }
-  canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-  #grain, #vig { position: fixed; inset: 0; pointer-events: none; }
-  #grain { inset: -50%; mix-blend-mode: overlay; opacity: .22;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.2 -.1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
-  #vig { background: radial-gradient(ellipse at 50% 48%, rgba(3,6,14,0) 55%, rgba(3,6,14,.6) 100%); }
-
-  #hud { position: fixed; left: 0; right: 0; top: 0; z-index: 3; display: flex; justify-content: space-between; align-items: flex-start; padding: 12px 18px; pointer-events: none; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
-  #hud .fade { opacity: 0; transition: opacity .8s; }
-  #hud.on .fade { opacity: 1; }
-  #hud:not(.on) .fade { pointer-events: none; }
-  #score { font-size: 50px; font-weight: 700; line-height: .9; transition: transform .25s cubic-bezier(.3,1.6,.5,1); transform-origin: left center; }
-  #score.bump { transform: scale(1.18); }
-  #best, #freed { font-size: 21px; opacity: .72; line-height: 1.1; }
-  #freed i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: #f6e58a; box-shadow: 0 0 9px 2px rgba(246,229,138,.7); vertical-align: middle; }
-  #hud .right { display: flex; }
-  #hud.col .right { flex-direction: column; gap: 8px; }
-  #hud.col #score { font-size: 38px; }
-  #hud button { pointer-events: auto; font: inherit; font-size: 26px; line-height: 1; color: inherit; background: rgba(10,22,30,.5); border: 1.5px solid rgba(200,225,235,.4); border-radius: 48% 52% 50% 50% / 52% 48% 52% 48%; width: 42px; height: 42px; margin-left: 8px; padding: 0; cursor: pointer; transition: background .2s, transform .2s, opacity .3s; }
-  #hud #home svg, #hud #look svg { display: block; margin: auto; opacity: .9; }
-  #hud button:hover { background: rgba(200,225,235,.18); transform: scale(1.08); }
-  #hud button.off { opacity: .4; text-decoration: line-through; }
-  #hud button:disabled { opacity: .28; cursor: default; transform: none; }
-  #upd { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: none; font-size: 20px; padding: 3px 16px 5px; color: #0c1620; background: #e6eef2; border-radius: 18px; cursor: pointer; box-shadow: 0 3px 14px rgba(0,0,0,.5); white-space: nowrap; }
-  #upd.on { display: block; }
-
-  .panel { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; opacity: 0; pointer-events: none; transition: opacity .9s; text-shadow: 0 2px 16px rgba(0,0,0,.95);
-    background: radial-gradient(ellipse at 50% 55%, rgba(4,9,18,.82) 0%, rgba(4,9,18,.6) 34%, rgba(4,9,18,.08) 78%); }
-  .panel.on { opacity: 1; pointer-events: auto; }
-  .panel h1 { font: italic 600 clamp(70px, 16vw, 150px)/1.1 'Cormorant Garamond', Georgia, serif; margin: 0 0 4px; letter-spacing: .01em;
-    background: linear-gradient(100deg, #fff3d6 8%, #ffc98a 34%, #ff9c7a 52%, #a7e6d6 78%, #e6f2ff 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
-    animation: sheen 12s ease-in-out infinite alternate; filter: drop-shadow(0 4px 22px rgba(0,0,0,.7)); text-shadow: none; padding: 0 .14em .12em; }
-  @keyframes sheen { to { background-position: 100% 0; } }
-  .panel h2 { font: italic 600 clamp(40px, 8vw, 78px)/1 'Cormorant Garamond', Georgia, serif; margin: 0 0 8px; }
-  .panel p { font-size: clamp(21px, 3vw, 28px); margin: 4px 0; max-width: 27em; line-height: 1.15; }
-  .panel p.dim { opacity: .78; }
-  #endText { font-size: clamp(44px, 9vw, 72px); font-weight: 700; line-height: 1; }
-  .panel button { margin-top: 24px; font: inherit; font-size: 32px; font-weight: 700; color: #0c1620; background: #f0e6cf; border: 0; padding: 6px 38px 9px; border-radius: 46% 54% 52% 48% / 60% 55% 45% 40%; cursor: pointer; box-shadow: 0 4px 22px rgba(0,0,0,.5), 0 0 34px rgba(255,190,120,.25); transition: transform .2s; }
-  .panel button:hover { transform: scale(1.06) rotate(-1.5deg); }
-  .panel button.quiet { font-size: 24px; font-weight: 500; margin-top: 12px; padding: 2px 22px 5px; background: none; color: inherit; border: 1.5px solid rgba(230,238,242,.4); box-shadow: none; }
-  .float { position: fixed; pointer-events: none; font-size: 36px; font-weight: 700; transform: translate(-50%,-50%); animation: up 1.3s ease-out forwards; text-shadow: 0 1px 10px rgba(0,0,0,.9); z-index: 2; }
-  @keyframes up { 0% { opacity: 0; margin-top: 10px; } 15% { opacity: 1; } 100% { opacity: 0; margin-top: -70px; } }
-  #note { position: fixed; left: 50%; bottom: calc(5px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 10px); font-size: clamp(18px, 2.6vw, 24px); line-height: 1; white-space: nowrap; padding: 2px 16px 5px; background: rgba(8,18,26,.72); border: 1.5px solid rgba(200,225,235,.25); border-radius: 22px 26px 22px 20px; opacity: 0; transition: opacity .6s, transform .6s; pointer-events: none; text-align: center; max-width: 88vw; }
-  #note.on { opacity: 1; transform: translate(-50%, 0); }
-  @media (max-width: 560px) {
-    #hud { padding: 8px 10px; }
-    #score { font-size: 40px; }
-    #best, #freed { font-size: 17px; }
-    #hud button { width: 38px; height: 38px; font-size: 22px; margin-left: 6px; }
-  }
-  @media (max-height: 480px) {
-    #score { font-size: 34px; }
-    #best, #freed { font-size: 16px; }
-    .panel h1 { font-size: 64px; }
-    .panel p { font-size: 19px; }
-    .panel button { margin-top: 10px; font-size: 26px; }
-  }
-  @supports (padding: env(safe-area-inset-top)) { #hud { padding-top: calc(10px + env(safe-area-inset-top)); padding-left: calc(14px + env(safe-area-inset-left)); padding-right: calc(14px + env(safe-area-inset-right)); } }
-  @media (prefers-reduced-motion: reduce) { .panel h1 { animation: none; } }
+* {box-sizing:border-box}
+html,body {margin:0;height:100%;overflow:hidden;background:#192441;color:#fff2cf;overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;font:500 22px/1.15 Caveat,Georgia,serif}
+#view,#grain,.panel {position:fixed;inset:0;width:100%;height:100%}
+#grain {pointer-events:none;opacity:.45;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.59' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+#safe {position:fixed;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);pointer-events:none}
+button {cursor:pointer;font:inherit;color:inherit;transition:background-color .2s,transform .2s}
+button:active {transform:scale(.94)}
+button:focus-visible {outline:3px solid #ffe08d;outline-offset:3px}
+#tools,#moves,#stats,#note,#upd {position:fixed;display:flex;align-items:center;justify-content:center}
+#hud {position:fixed;z-index:3}
+#tools {top:calc(env(safe-area-inset-top) + 9px);right:calc(env(safe-area-inset-right) + 12px)}
+#tools,#moves {gap:8px}
+#hud button {width:44px;height:44px;padding:0;display:grid;place-items:center;background:#122438e8;border:1px solid #edcd8f99;border-radius:50%;box-shadow:0 2px 6px #08152c55}
+#hud button:hover {background-color:#294457}
+#hud button:disabled {opacity:.55;cursor:default}
+#snd.off svg path {d:path("M11 4 5 9H2v6h3l6 5ZM16 9l6 6M16 15l6-6")}
+#hud:not(.on) #moves,#hud:not(.on) #stats {display:none}
+#stats {text-align:center;justify-content:space-evenly;border-radius:25px;background:#112337ed;border:1px solid #d3ae75b5;box-shadow:inset 0 0 0 3px #142738,inset 0 0 0 4px #93b7aa30,0 4px 14px #101a2b40}
+#stats section {flex:1;min-width:0;display:grid;place-items:center;gap:3px}
+#stats small {font:600 11px/1.2 Georgia,serif;text-transform:uppercase;letter-spacing:.14em;color:#e8c68d}
+#score,#best {font:normal var(--number)/1 Georgia,serif;transition:transform .22s}
+#next {width:min(84%,110px);aspect-ratio:3.4}
+#stats section+section {border-left:1px solid #fce6ae42}
+.wide #stats {flex-direction:column}
+.stack #tools {display:grid;grid-template-columns:44px 44px;gap:5px}
+.stack #snd {grid-column:span 2;justify-self:center}
+#next {display:block}
+#freed {display:none;font:15px/1 Caveat,Georgia,serif;color:#ffdd91}
+@media(min-height:510px) {.wide #freed:not(:empty) {display:block}}
+#grain {z-index:5;opacity:.32}
+#note {max-height:70px}
+#title #crest {filter:drop-shadow(0 4px 10px #26143066)}
+.wide #stats section {flex:none;width:100%}
+.wide #stats section+section {border:none}
+#note,#upd {font-size:20px;text-align:center;background:#132435f5;border:1px solid #baab78;border-radius:18px;padding:5px 10px;pointer-events:none;opacity:0;transition:opacity .25s}
+#upd {bottom:6px;left:50%;transform:translateX(-50%);cursor:pointer}
+#note.on,#upd.on {opacity:1}
+#note {min-height:34px}
+#title {background:radial-gradient(ellipse at center,#17234850,transparent 64%)}
+#upd.on {pointer-events:auto}
+.panel {display:none;flex-direction:column;justify-content:center;align-items:center;text-align:center;text-shadow:0 2px 7px #112037,0 0 24px #112037;--unit:min(1vw,.63dvh,7px);font-size:var(--unit);padding-bottom:14dvh}
+.panel.on {display:flex}
+.panel h1,.panel h2 {font:italic 600 15.4em/.98 'Cormorant Garamond',Georgia,serif;letter-spacing:-.045em;margin:0;color:#fff1c1;text-shadow:0 3px #442c38,0 0 35px #10233c}
+.panel h2 {font-size:13em}
+.panel p {font-size:clamp(20px,5.8em,32px);margin:.45em 0 .95em}
+.panel button {font:italic bold clamp(21px,5em,31px)/1 Georgia,serif;min-height:48px;padding:.52em 1.8em;border-radius:50px;border:1px solid #ffe2a0;background:#ffdb91;color:#35283a;box-shadow:inset 0 0 0 3px #ffdf98,inset 0 0 0 4px #98663c80,0 3px #a55b39,0 6px 20px #18203366}
+.panel button:hover {background:#ffefb7}
+.panel button.quiet {font:inherit;font-size:clamp(19px,4em,26px);box-shadow:none;color:#fff4ce;background:#172539da;padding:.3em 1em;margin-top:14px;min-height:44px}
+#crest {width:70em;overflow:visible}
+#breath {transform-origin:138px 141px;animation:breathe 4s ease-in-out infinite alternate}
+@keyframes breathe {to {transform:scaleY(1.055)}}
+#end {background:#091529ce;padding:0;z-index:4}
+#endText {font:normal clamp(40px,10em,74px)/1 Georgia,serif;margin:.4em 0}
+#endBest:empty {display:none}
+.float {position:fixed;pointer-events:none;transform:translate(-50%,-50%);animation:up 1.3s ease-out forwards;z-index:2}
+@keyframes up {15% {opacity:1} 100% {opacity:0;margin-top:-36px}}
+@media(max-height:530px){.panel {padding-bottom:4dvh;--unit:min(.8vw,.75dvh)}#crest{width:50em}.panel p{margin:.2em 0 .55em}.panel button.quiet{margin-top:7px}}
+@media(max-height:360px) {#title:has(#fresh:not([hidden])) #crest {width:32em}}
+@media(prefers-reduced-motion:reduce){#breath{animation:none}}
 </style>
 </head>
 <body>
-<canvas id="view"></canvas>
-<div id="grain"></div>
-<div id="vig"></div>
-
+<canvas id="view" aria-label="Color Lines board"></canvas>
+<div id="grain"></div><div id="safe"></div>
 <div id="hud">
-  <div class="fade"><div id="score">0</div><div id="best"></div><div id="freed"></div></div>
-  <div class="right">
-    <button id="home" title="All games" aria-label="All games"><svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor"><circle cx="5.5" cy="5.5" r="3.4"/><circle cx="14.5" cy="5.5" r="3.4"/><circle cx="5.5" cy="14.5" r="3.4"/><circle cx="14.5" cy="14.5" r="3.4"/></svg></button>
-    <button id="look" title="Balls" aria-label="Balls"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="7.6"/><path d="M10 10.2a1.3 1.3 0 1 1 1.4-1.6a2.8 2.8 0 1 1-3.6-2.3a4.4 4.4 0 1 1-3.1 5"/></svg></button>
-    <button id="snd" title="Sound" aria-label="Sound">&#9834;</button>
-    <button id="undo" class="fade" title="Take back the last move" aria-label="Take back the last move" disabled>&#8630;</button>
-    <button id="again" class="fade" title="Start over" aria-label="Start over">&#8634;</button>
+  <div id="tools"><button id="home" title="All games" aria-label="All games"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10 12 3l8 7v10h-6v-6h-4v6H4Z"/></svg></button><button id="look" title="Ball styles" aria-label="Ball styles"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4a9 9 0 1 0 1 17q3 0 2-3t3-3q6 1 4-5t-10-6M7 11h.4M11 8h.4M16 9h.4M8 16h.4"/></svg></button><button id="snd" title="Sound" aria-label="Sound"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4 5 9H2v6h3l6 5ZM15 8q4 4 0 8M18 5q7 7 0 14"/></svg></button></div>
+  <div id="stats">
+    <section><small>Score</small><div id="score">0</div><span id="freed"></span></section>
+    <section><small>Next</small><canvas id="next"></canvas></section>
+    <section><small>Best</small><div id="best">0</div></section>
   </div>
+  <div id="moves"><button id="undo" title="Undo move" aria-label="Undo move"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 10l6 6M4 10h10q7 0 7 6t-7 5"/></svg></button><button id="again" title="Restart" aria-label="Restart"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8a9 9 0 1 1-1 7M4 3v6h6"/></svg></button></div>
 </div>
-
 <div id="note" role="status"></div>
-
 <div id="title" class="panel on">
-  <h1>Foxfire</h1>
-  <p>Line up five of a kind.</p>
-  <button id="begin">Begin</button>
+  <svg id="crest" viewBox="0 0 300 174" aria-hidden="true">
+    <g fill="none" stroke="#fddd98">
+      <circle cx="150" cy="88" r="81" opacity=".35"/><circle cx="150" cy="88" r="73" opacity=".7"/>
+      <path d="M22 143Q150 194 278 143M44 151Q8 115 18 96Q51 112 44 151M256 151Q292 115 282 96Q249 112 256 151"/>
+    </g>
+    <path fill="#ffe6a0" d="M173 24A64 64 0 1 0 214 89A54 54 0 0 1 173 24"/>
+    <path fill="#fff5bd" d="M160 34q1 17 13 19-12 2-13 20-2-18-14-20 12-2 14-19M196 56l2 7 7 2-7 2-2 7-2-7-7-2 7-2M52 59l3 10 9 2-9 3-3 10-3-10-9-3 9-2M250 34l3 10 9 2-9 3-3 10-3-10-9-3 9-2"/>
+    <g id="breath">
+      <path fill="#b44932" d="M64 135C63 61 189 66 217 125Q201 169 76 149Z"/>
+      <path fill="#f48a42" d="M67 120Q92 58 175 94L156 136Z"/>
+      <path fill="#df5d32" d="M156 115Q149 91 152 73Q171 77 184 98L211 93Q221 70 239 62Q242 83 234 105L249 122Q231 139 205 143L159 128Z"/>
+      <path fill="#683345" d="M161 85L165 101 174 96ZM219 96L233 75 231 99Z"/>
+      <path fill="#ffdda0" d="M154 126Q166 98 202 131Q226 99 249 122Q224 141 202 146Z"/>
+      <path fill="none" stroke="#4c2934" stroke-width="3" stroke-linecap="round" d="M179 115q6 7 12 0M214 114q6 7 12-1"/>
+      <path fill="#402238" d="M196 129q5-3 12-1l-5 6Z"/>
+    </g>
+    <path fill="#ec713a" d="M141 106C33 63 18 158 131 160Q208 168 265 130Q188 149 128 122Q91 105 141 106Z"/>
+    <path fill="#ffe6b1" d="M165 157Q231 157 265 130Q216 141 168 134L181 143 158 145 179 151Z"/>
+    <path fill="none" stroke="#fba24d" stroke-width="1.5" d="M155 114Q169 102 178 105M209 101Q215 100 220 102M201 124Q195 113 196 105"/>
+    <path fill="none" stroke="#ffbe66" stroke-width="2" d="M150 150C25 149 71 83 120 106C64 95 95 134 153 137M133 145Q82 136 86 115"/>
+  </svg>
+  <h1>Color Lines</h1>
+  <p>Line up five of one color.</p>
+  <button id="begin">Play</button>
   <button id="fresh" class="quiet" hidden>New game</button>
 </div>
-
 <div id="end" class="panel">
   <h2 id="endTitle">No room left</h2>
-  <p id="endText"></p>
-  <p class="dim" id="endBest"></p>
+  <p id="endText"></p><p id="endBest"></p>
   <button id="replay">Play again</button>
 </div>
-
 <div id="upd">New version, tap to load</div>
 
-<script type="module" src="src/main.js?v=8e406636"></script>
+<script type="module" src="src/main.js?v=5b9cb0fa"></script>
 <script>
 // Loads the new game after a deployment. tools/stamp.mjs writes the same hash
 // into the module URL above and into version.json. The page asks for

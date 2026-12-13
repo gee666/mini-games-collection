@@ -1,17 +1,17 @@
 // The panel behind the ball button: one row per set, each showing its eight
 // balls turning. A tap on a row picks that set. It looks like the sound panel
 // (it borrows its .sp class) and closes the same way, on a tap anywhere else.
-import { SKINS } from './skins.js?v=8e406636';
-import { createWisps } from './wisps.js?v=8e406636';
+import { SKINS } from './skins.js?v=5b9cb0fa';
+import { createWisps } from './wisps.js?v=5b9cb0fa';
 
 const CSS = `
-.lk { width: 300px; padding: 8px 10px 10px; }
-.lk-row { display: block; width: 100%; margin: 0; padding: 4px 8px 6px; font: inherit; color: inherit; text-align: left; background: none; border: 1.5px solid transparent; border-radius: 16px 18px 16px 14px; cursor: pointer; transition: background .2s, border-color .2s; }
+.sp.lk { width: 300px; max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 8px 10px 10px; }
+.lk-row { touch-action: pan-y; display: block; width: 100%; margin: 0; padding: 4px 8px 6px; font: inherit; color: inherit; text-align: left; background: none; border: 1.5px solid transparent; border-radius: 16px 18px 16px 14px; cursor: pointer; transition: background .2s, border-color .2s; }
 .lk-row + .lk-row { margin-top: 2px; }
 .lk-row:hover { background: rgba(234,223,198,.08); }
 .lk-row.on { border-color: rgba(246,213,138,.75); background: rgba(246,213,138,.1); }
 .lk-row span { display: block; font-size: 20px; line-height: 1; opacity: .85; }
-.lk-row canvas { display: block; width: 100%; margin-top: 3px; }
+.lk-row canvas { aspect-ratio: 8; display: block; width: 100%; margin-top: 3px; }
 `;
 
 export function createChooser({ button, current, onPick }) {
@@ -71,7 +71,7 @@ export function createChooser({ button, current, onPick }) {
     box.classList.toggle('open', on);
     button.setAttribute('aria-expanded', on);
     cancelAnimationFrame(raf);
-    if (on) { paintRows(); place(); last = performance.now(); raf = requestAnimationFrame(frame); }
+    if (on) { paintRows(); place(); box.querySelector(".on").scrollIntoView({block:"nearest"}); last = performance.now(); raf = requestAnimationFrame(frame); }
   }
 
   button.setAttribute('aria-haspopup', 'dialog');

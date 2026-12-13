@@ -6,18 +6,18 @@ export const TAU = Math.PI * 2;
 // stone: the body colour as [hue, saturation, lightness]. glow: the light it gives off.
 export const KINDS = [
   null,
-  { stone: [212, 46, 25], glow: [130, 205, 240] },
-  { stone: [166, 44, 20], glow: [150, 225, 160] },
-  { stone: [284, 28, 27], glow: [240, 180, 190] },
-  { stone: [354, 38, 26], glow: [245, 145, 110] },
-  { stone: [228, 46, 31], glow: [170, 185, 255] },
-  { stone: [30, 36, 24], glow: [245, 215, 150] },
-  { stone: [190, 54, 22], glow: [250, 175, 150] },
-  { stone: [258, 38, 29], glow: [205, 185, 250] },
-  { stone: [338, 32, 30], glow: [250, 205, 190] },
-  { stone: [152, 36, 21], glow: [240, 228, 170] },
-  { stone: [230, 52, 19], glow: [255, 240, 190] },
-  { stone: [270, 46, 24], glow: [230, 215, 255] },
+  { stone: [45, 61, 82], glow: [255, 226, 165] },
+  { stone: [157, 35, 69], glow: [173, 240, 203] },
+  { stone: [192, 47, 68], glow: [140, 221, 240] },
+  { stone: [26, 79, 68], glow: [255, 172, 113] },
+  { stone: [344, 44, 69], glow: [245, 156, 152] },
+  { stone: [269, 34, 71], glow: [220, 187, 255] },
+  { stone: [173, 55, 25], glow: [156, 243, 214] },
+  { stone: [214, 48, 31], glow: [158, 205, 250] },
+  { stone: [337, 43, 32], glow: [250, 165, 175] },
+  { stone: [12, 59, 34], glow: [255, 178, 110] },
+  { stone: [42, 88, 67], glow: [255, 240, 160] },
+  { stone: [258, 38, 32], glow: [230, 215, 255] },
 ];
 export const kind = (rank) => KINDS[Math.max(1, Math.min(rank, KINDS.length - 1))];
 
@@ -47,7 +47,7 @@ export function rng(seed) {
 
 // a rounded square whose four corners differ a little, like a river stone
 export function stonePath(g, x, y, s, seed) {
-  const rnd = rng(seed * 977 + 13), r = [0, 0, 0, 0].map(() => s * (0.25 + rnd() * 0.07));
+  const rnd = rng(seed * 977 + 13), r = [0, 0, 0, 0].map(() => s * (0.16 + rnd() * 0.06));
   g.beginPath();
   g.moveTo(x + r[0], y);
   g.lineTo(x + s - r[1], y); g.quadraticCurveTo(x + s, y, x + s, y + r[1]);
@@ -59,7 +59,7 @@ export function stonePath(g, x, y, s, seed) {
 
 export const STONE_PAD = 0.14; // room around the stone in its sprite, as a share of its size
 
-// The body of a stone: a dark jewel-coloured wash with a lit rim.
+// The body of a stone: painted paper with a frond cut into opposite corners.
 export function stoneSprite(rank, size, dpr) {
   const pad = size * STONE_PAD, px = Math.ceil((size + pad * 2) * dpr);
   const cv = document.createElement('canvas'); cv.width = cv.height = px;
@@ -74,7 +74,7 @@ export function stoneSprite(rank, size, dpr) {
   }
   stonePath(g, 0, 0, size, rank);
   const body = g.createRadialGradient(size * 0.3, size * 0.24, size * 0.04, size * 0.5, size * 0.5, size * 0.85);
-  body.addColorStop(0, hsl(15, 1, 4)); body.addColorStop(0.5, hsl(2)); body.addColorStop(1, hsl(-10, 1, 6));
+  body.addColorStop(0, hsl(9, 1, 4)); body.addColorStop(0.5, hsl(2)); body.addColorStop(1, hsl(-10, 1, 6));
   g.fillStyle = body; g.fill();
 
   g.save(); g.clip();
@@ -82,25 +82,42 @@ export function stoneSprite(rank, size, dpr) {
   for (let i = 0; i < 30; i++) {
     const x = rnd() * size, y = rnd() * size, r = size * (0.08 + rnd() * 0.24);
     const b = g.createRadialGradient(x, y, 0, x, y, r), up = rnd() < 0.5;
-    b.addColorStop(0, hsl(up ? 16 : -12, 0.1)); b.addColorStop(0.7, hsl(up ? 16 : -12, 0.06)); b.addColorStop(1, hsl(0, 0));
+    b.addColorStop(0, hsl(up ? 16 : -12, 0.22)); b.addColorStop(0.74, hsl(up ? 16 : -12, 0.12)); b.addColorStop(1, hsl(0, 0));
     g.fillStyle = b; g.fillRect(x - r, y - r, r * 2, r * 2);
   }
   for (let i = 0; i < 70; i++) {
     g.fillStyle = `rgba(246,236,210,${0.03 + rnd() * 0.05})`;
     g.fillRect(rnd() * size, rnd() * size, 1, 1);
   }
-  // a faint ring behind the number
-  g.strokeStyle = 'rgba(246,236,210,.1)'; g.lineWidth = Math.max(1, size * 0.012);
-  circle(g, size / 2, size / 2, size * 0.37); g.stroke();
-  // light along the upper left, inside the edge
-  const rim = g.createLinearGradient(0, 0, size, size);
-  const warm = rank >= 9 ? 'rgba(255,226,160,' : `hsla(${h},${s + 20}%,${l + 42}%,`;
-  rim.addColorStop(0, warm + '.75)'); rim.addColorStop(0.45, warm + '.12)'); rim.addColorStop(1, warm + '.3)');
-  g.strokeStyle = rim; g.lineWidth = size * (rank >= 11 ? 0.07 : 0.045);
-  stonePath(g, 0, 0, size, rank); g.stroke();
-  g.restore();
+  const pale = l > 50;
+  g.scale(size / 100, size / 100);
+  g.lineWidth = 1;
+  g.strokeStyle = pale ? '#493a2940' : '#ffefb572';
+  stonePath(g, 4, 4, 92, rank); g.stroke();
 
-  g.strokeStyle = 'rgba(4,5,14,.75)'; g.lineWidth = Math.max(1, size * 0.014);
+  // Each successive pair puts out one more leaf, then a different flower.
+  g.translate(50, 50);
+  for (let i = 0; i < 2; i++) {
+    g.rotate(Math.PI);
+    g.fillStyle = g.strokeStyle = pale ? hsl(-43, .58, -15) : hsl(49, .65, -12);
+    g.beginPath(); g.moveTo(-39, -20); g.quadraticCurveTo(-38,-42,-12,-39); g.stroke();
+    for (let j = 0; j < Math.min(rank + 1, 5); j++) {
+      const a = j * .32;
+      g.beginPath(); g.ellipse(-15 - Math.cos(a) * 16, -14 - Math.sin(a) * 19, 4.5, 1.85, -.67 + a * 2, 0, TAU); g.fill();
+    }
+    if (rank > 3) {
+      const petals = rank + 1;
+      for (let j = 0; j < petals; j++) {
+        const a = TAU * j / petals;
+        g.beginPath(); g.ellipse(0 + Math.cos(a)*4, -36 + Math.sin(a)*4, 2.7, 1.2, a, 0, TAU); g.fill();
+      }
+    }
+    circle(g,-12,-39,1.6); g.fill();
+    g.strokeStyle = pale ? '#fffbe58a' : '#ffdc8d9c';
+    spiral(g, 31, -31, 8, 1.5, 0); g.stroke();
+  }
+  g.restore();
+  g.strokeStyle = pale ? '#ffebbc9c' : '#ffde9ba8'; g.lineWidth = 1;
   stonePath(g, 0, 0, size, rank); g.stroke();
   return cv;
 }

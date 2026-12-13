@@ -1,4 +1,4 @@
-// Chompers: a crocodile runs along the Nile, the way the little dinosaur runs
+// Crocodile Run: a crocodile runs along the Nile, the way the little dinosaur runs
 // in Chrome when the internet is down, but with three floors to use. It can
 // stay on the bank, hop up onto stone ledges, or drop into a pool and swim
 // under whatever floats on top. Tourists have lost their false teeth all along
@@ -10,12 +10,12 @@
 //
 // world.js has the rules and the layout, draw.js the picture, audio.js the
 // sound. Add ?debug to the URL for helpers on window.__dbg.
-import { createWorld, SURF } from './world.js?v=fd1b2717';
-import { createPainter } from './draw.js?v=fd1b2717';
-import { createSound } from './audio.js?v=fd1b2717';
-import { DAY_SECONDS } from './palette.js?v=fd1b2717';
-import { gameStorage } from '../../../shared/storage.js?v=fd1b2717';
-import { soundPanel } from '../../../shared/sound-panel.js?v=fd1b2717';
+import { createWorld, SURF } from './world.js?v=60708529';
+import { createPainter } from './draw.js?v=60708529';
+import { createSound } from './audio.js?v=60708529';
+import { DAY_SECONDS } from './palette.js?v=60708529';
+import { gameStorage } from '../../../shared/storage.js?v=60708529';
+import { soundPanel } from '../../../shared/sound-panel.js?v=60708529';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -34,19 +34,25 @@ let size = null;
 const world = createWorld({
   jump(from) { sound.jump(from); },
   land(kind) { sound.land(kind); if (kind === 'ground' || kind === 'stone') dust(); },
-  bonk() { sound.bonk(); },
   splash(x, k) { sound.splash(k); for (let i = 0; i < 6 + k * 8; i++) fx({ x: x + (Math.random() - 0.5) * 16, y: SURF - 1, vx: (Math.random() - 0.5) * 50, vy: -40 - Math.random() * 70 * k, g: 300, life: 0.6, col: 'water' }); },
-  dive() { sound.dive(); bubbles(5); },
+  dive() {
+    sound.dive(); bubbles(5);
+    if (!taught.dive && world.input.down) {
+      taught.dive = true;
+      store.set('taught', taught);
+    }
+  },
   surface() { sound.surface(); },
   kick() { sound.kick(); bubbles(3); },
   climb() { sound.climb(); },
   teeth(kind, x, y) {
     sound.teeth(kind === 'gold');
+    if (kind === 'gold') teach('gold', 'Gold pulls teeth closer!');
     const el = $('teeth'); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
     for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; fx({ x, y, vx: Math.cos(a) * 40, vy: Math.sin(a) * 40 - 20, g: 60, life: 0.45, col: kind === 'gold' ? 'gold' : 'bone' }); }
   },
-  shades() { sound.shades(); teach('shades', 'Shades take one bite'); },
-  shadesLost(x, y) { sound.shadesLost(); fx({ kind: 'shades', x, y, vx: -30, vy: -90, g: 300, life: 1, flip: true }); },
+  shades() { sound.shades(); teach('shades', 'Shades save one hit'); },
+  shadesLost(x, y) { sound.shadesLost(); teach('refill', '12 teeth earn new shades'); fx({ kind: 'shades', x, y, vx: -30, vy: -90, g: 300, life: 1, flip: true }); },
   hit() { sound.hit(); },
 });
 
@@ -56,8 +62,10 @@ function bubbles(n) { const c = world.croc, x = world.cam + c.cx + 29; for (let 
 
 // ------------------------------------------------------------- layout
 function layout() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
   size = painter.resize(Math.round(innerWidth * dpr), Math.round(innerHeight * dpr));
+  // Keep feet fixed in world space on rotation.
+  if (!world.idle) world.cam += world.croc.cx - size.CX;
   world.croc.cx = size.CX;
 }
 
@@ -86,8 +94,11 @@ view.addEventListener('contextmenu', (e) => e.preventDefault());
 
 const UP = new Set(['ArrowUp', 'Space', 'KeyW']), DOWN = new Set(['ArrowDown', 'KeyS']);
 addEventListener('keydown', (e) => {
-  if (e.target && e.target.tagName === 'INPUT') return;
+  if (panel.open) { if (e.code === 'Escape') panel.close(); return; }
+  if (e.target?.tagName === 'INPUT') return;
+  if (e.target?.tagName === 'BUTTON' && ['Space','Enter'].includes(e.code)) return;
   if (UP.has(e.code) || DOWN.has(e.code)) e.preventDefault();
+  if (e.repeat && phase !== 'play') return;
   if (phase === 'title' && (e.code === 'Space' || e.code === 'Enter')) { begin(); return; }
   if (phase === 'over' && (e.code === 'Space' || e.code === 'Enter') && deadFor > 1.4) { begin(); return; }
   if (phase === 'paused' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyP' || e.code === 'Escape')) { resume(); return; }
@@ -102,7 +113,11 @@ addEventListener('keyup', (e) => {
   if (DOWN.has(e.code)) held.keyDown = false;
   syncInput();
 });
-function clearHeld() { held.left.clear(); held.right.clear(); held.keyUp = held.keyDown = false; syncInput(); }
+function clearHeld() {
+  held.left.clear(); held.right.clear(); held.keyUp = held.keyDown = false;
+  world.input.jump = world.input.downPressed = false;
+  syncInput();
+}
 
 // ------------------------------------------------------------- notes
 let noteTimer = 0;
@@ -117,13 +132,14 @@ function teach(key, text) {
 }
 function lessons() {
   const c = world.croc, x = world.cam + c.cx;
-  if (!taught.jump) {
-    const near = world.obs.find((o) => o.x > x + 20 && o.x < x + 20 + world.speed * 1.3 && o.kind === 'jar');
-    if (near) teach('jump', touchUsed ? 'Tap the right side to jump' : 'Space to jump');
-  }
-  if (!taught.duck && world.obs.some((o) => o.low && o.x > x + 20 && o.x < x + 30 + world.speed * 1.2)) teach('duck', touchUsed ? 'Hold the left side to duck' : 'Hold Down to duck');
-  if (!taught.dive && c.mode === 'water') teach('dive', touchUsed ? 'Hold the left side to dive' : 'Hold Down to dive');
-  if (!taught.ledge && c.mode === 'ledge' && c.plat && c.plat.kind === 'stone') teach('ledge', touchUsed ? 'Left side drops you down' : 'Down drops you off');
+  const ahead = (kind) => world.obs.some(o => o.kind === kind && o.x > x + 24 && o.x < x + 24 + world.speed * 1.25);
+  if (!taught.jump && ahead('jar')) teach('jump', touchUsed ? 'Tap the right side to jump' : 'Space or click right to jump');
+  if (!taught.high && (ahead('thorns') || ahead('column'))) teach('high', touchUsed ? 'Hold the right side to jump high' : 'Hold Space to jump high');
+  if (!taught.boat && ahead('boat')) teach('boat', 'Dive below the hook');
+  if (!taught.hippo && ahead('hippo')) teach('hippo', 'Jump over the hippo');
+  if (!taught.duck && world.obs.some((o) => o.low && o.x > x + 20 && o.x < x + 30 + world.speed * 1.2)) teach('duck', touchUsed ? 'Hold the left side to duck' : 'Hold ↓ to duck');
+  if (!taught.dive && c.mode === 'water' && !world.input.down && !c.under) teach('dive', touchUsed ? 'Hold the left side to dive' : 'Hold ↓ or the left side to dive');
+  if (!taught.ledge && c.mode === 'ledge' && c.plat && c.plat.kind === 'stone') teach('ledge', touchUsed ? 'Left side drops you down' : '↓ drops you off');
 }
 
 // ------------------------------------------------------------- flow
@@ -131,11 +147,13 @@ function title() {
   world.reset(); world.croc.cx = size ? size.CX : 20; world.idle = true; phase = 'title';
 }
 function begin() {
+  document.activeElement?.blur();
   sound.start(); sound.start_();
   // after the first games every run opens differently
   world.reset(best > 0 || store.get('teethEver', 0) > 0); world.croc.cx = size.CX; world.idle = false;
   clearHeld();
   phase = 'play'; deadFor = 0;
+  $('note').classList.remove('on');
   $('title').classList.remove('on'); $('end').classList.remove('on'); $('paused').classList.remove('on');
   $('hud').classList.add('on'); $('pause').hidden = false;
   hintA = touchUsed ? 1 : 0;
@@ -143,11 +161,12 @@ function begin() {
 }
 function pause() {
   if (phase !== 'play') return;
-  phase = 'paused'; clearHeld();
+  phase = 'paused'; clearHeld(); $('note').classList.remove('on');
   $('paused').classList.add('on');
 }
 function resume() {
   if (phase !== 'paused') return;
+  document.activeElement?.blur();
   $('paused').classList.remove('on');
   phase = 'play'; last = performance.now();
 }
@@ -160,6 +179,7 @@ function finish() {
   $('endTitle').textContent = isBest && s > 0 ? 'New best!' : 'Snap!';
   $('endScore').textContent = fmt(s);
   $('endBest').textContent = isBest ? '' : 'Best ' + fmt(best);
+  $('hud').classList.remove('on');
   $('end').classList.add('on'); $('pause').hidden = true;
   setTimeout(() => { if (phase === 'over') $('replay').focus({ preventScroll: true }); }, 400);
 }
@@ -171,6 +191,7 @@ function hud() {
   if (world.teeth !== shownT) { $('teethN').textContent = world.teeth; shownT = world.teeth; }
 }
 
+$('snd').addEventListener('click', pause);
 $('begin').onclick = begin;
 $('replay').onclick = begin;
 $('resume').onclick = resume;
@@ -180,8 +201,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 const panel = soundPanel({
   store, button: $('snd'),
   onChange({ music, fx: level }, which, done) {
-    if (which) sound.start();
     sound.setLevels(music, level);
+    if (which || done) sound.start();
     if (which === 'fx' && done) sound.teeth(false);
   },
 });
@@ -192,34 +213,32 @@ function stepFx(dt) {
   world.fx = world.fx.filter((f) => f.life > 0 && !(f.bubble && f.y < SURF + 1));
 }
 
-let zT = 0, bubT = 0;
+let bubT = 0, titleTime = 0;
 function frame(ms) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0, (ms - last) / 1000)); last = ms;
   if (frame.held) return;
-  if (phase !== 'paused') clock += dt;
+  if (phase !== 'paused' && phase !== 'title') clock += dt;
   if (phase === 'play' || phase === 'dying' || phase === 'over') {
     acc += dt;
     const h = 1 / 120;
     while (acc >= h) {
       acc -= h;
       world.step(h);
-      if (world.over && phase === 'play') { phase = 'dying'; deadFor = 0; clearHeld(); }
+      if (world.over && phase === 'play') { phase = 'dying'; deadFor = 0; clearHeld(); hud(); $('note').classList.remove('on'); $('pause').hidden = true; }
     }
     if (phase === 'play') { lessons(); hud(); }
     if (phase === 'dying' || phase === 'over') { deadFor += dt; if (phase === 'dying' && deadFor > 1.1) finish(); }
     // bubbles trail from a croc under water
     if (world.croc.under && (bubT -= dt) < 0) { bubT = 0.25 + Math.random() * 0.4; bubbles(1); }
   }
-  if (phase === 'title') {
-    // the croc dozes; the z's float up
-    if ((zT -= dt) < 0) { zT = 1.1; fx({ kind: 'z', x: world.cam + world.croc.cx + 24, y: -6, vx: 6, vy: -9, g: 0, life: 2.4, col: 'bone' }); }
-  }
+
   if (phase !== 'paused') stepFx(dt);
   // the thumb hints fade once the player knows them
   if (phase === 'play' && touchUsed) hintA = Math.max(0.35, hintA - dt * 0.02);
   const p = dayOffset + clock / DAY_SECONDS;
-  painter.render(world, { t: clock, dt: phase === 'paused' ? 0 : dt, p, hint: phase === 'play' && touchUsed ? { a: hintA, up: held.right.size > 0, down: held.left.size > 0 } : null });
+  if (phase === 'title') titleTime += dt;
+  painter.render(world, { t: clock + titleTime, dt: phase === 'paused' ? 0 : dt, p, hint: phase === 'play' && touchUsed ? { a: hintA, up: held.right.size > 0, down: held.left.size > 0 } : null });
 }
 
 let resizeTimer = 0;
@@ -239,7 +258,7 @@ if (DEBUG) {
     begin, pause, resume, title,
     // a hidden tab gets no frames; these run them by hand
     run(sec, input = {}) { Object.assign(world.input, input); for (let i = 0; i < sec * 120; i++) { world.step(1 / 120); stepFx(1 / 120); clock += 1 / 120; } },
-    draw() { painter.render(world, { t: clock, dt: 1 / 60, p: dayOffset + clock / DAY_SECONDS, hint: touchUsed ? { a: 1, up: false, down: false } : null }); },
+    draw() { painter.render(world, { t: clock + titleTime, dt: 1 / 60, p: dayOffset + clock / DAY_SECONDS, hint: touchUsed ? { a: 1, up: false, down: false } : null }); },
     shot(x = 0, y = 0, w = 0, h = 0, z = 4) {
       const lo = painter.lo; w = w || lo.width; h = h || lo.height;
       const c = document.createElement('canvas'); c.width = w * z; c.height = h * z;

@@ -17,26 +17,29 @@
 // `which` is 'music' or 'fx' when one slider or switch moved, and `done` is true
 // when the finger has left the slider, which is a good moment to play a sample.
 //
-// A game that only had one on/off setting before, saved as `sound`, keeps it:
-// off there means both are off here.
+// No Web Audio on first play. Opt in per game, retaining saved mixer choices.
+// Where supported, mix with the player's music rather than replacing it.
+try {
+  if (navigator.audioSession) navigator.audioSession.type = 'ambient';
+} catch { /* Some browsers expose only a subset of the session types. */ }
 
 const DEFAULT = 0.8; // slider position that gives level 1
 const ROWS = [['music', 'Background'], ['fx', 'Game sounds']];
 
 const CSS = `
-.sp { position: fixed; z-index: 50; width: 236px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 12px 16px 14px; color: #eadfc6; background: rgba(12,16,30,.92);
+.sp { position: fixed; z-index: 50; width: 236px; max-height: calc(100dvh - 16px); overflow-y: auto; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 12px 16px 14px; color: #eadfc6; background: rgba(12,16,30,.92);
   border: 1.5px solid rgba(234,223,198,.4); border-radius: 20px 24px 22px 18px; box-shadow: 0 10px 34px rgba(0,0,0,.6); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
   font: 500 22px/1.1 Caveat, 'Segoe Print', cursive; text-shadow: none; text-align: left; pointer-events: auto; touch-action: manipulation;
   opacity: 0; transform: translateY(-6px) scale(.97); transform-origin: top right; visibility: hidden; transition: opacity .2s, transform .2s, visibility 0s .2s; }
 .sp.open { opacity: 1; transform: none; visibility: visible; transition: opacity .2s, transform .2s; }
 .sp-row + .sp-row { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(234,223,198,.16); }
-.sp-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; cursor: pointer; }
+.sp-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; cursor: pointer; }
 .sp-switch { position: relative; flex: none; width: 46px; height: 26px; margin: 0; -webkit-appearance: none; appearance: none; border-radius: 13px; background: rgba(234,223,198,.2); border: 1.5px solid rgba(234,223,198,.4); cursor: pointer; transition: background .2s; }
 .sp-switch::after { content: ''; position: absolute; left: 2px; top: 2px; width: 19px; height: 19px; border-radius: 50%; background: #eadfc6; opacity: .6; transition: transform .2s, opacity .2s; }
 .sp-switch:checked { background: #d9a646; border-color: #f6d58a; }
 .sp-switch:checked::after { transform: translateX(20px); opacity: 1; }
 .sp-switch:focus-visible, .sp-vol:focus-visible { outline: 2px dashed #eadfc6; outline-offset: 3px; }
-.sp-vol { display: block; width: 100%; height: 30px; margin: 4px 0 0; padding: 0; -webkit-appearance: none; appearance: none; background: none; cursor: pointer; touch-action: pan-y; transition: opacity .2s; }
+.sp-vol { display: block; width: 100%; height: 40px; margin: 0 0 0; padding: 0; -webkit-appearance: none; appearance: none; background: none; cursor: pointer; touch-action: pan-y; transition: opacity .2s; }
 .sp-row.off .sp-vol { opacity: .4; }
 .sp-vol::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, #f6d58a var(--at, 80%), rgba(234,223,198,.22) var(--at, 80%)); }
 .sp-vol::-moz-range-track { height: 6px; border-radius: 3px; background: rgba(234,223,198,.22); }
@@ -46,8 +49,8 @@ const CSS = `
 `;
 
 function read(store) {
-  const saved = store.get('audio', null) || {}, legacyOff = store.get('sound', true) === false && !store.get('audio', null);
-  const one = (o) => ({ on: o && typeof o.on === 'boolean' ? o.on : !legacyOff, vol: o && o.vol >= 0 && o.vol <= 1 ? o.vol : DEFAULT });
+  const saved = store.get('audio', null) || {};
+  const one = (o) => ({ on: o?.on === true, vol: Number.isFinite(o?.vol) && o.vol >= 0 && o.vol <= 1 ? o.vol : DEFAULT });
   return { music: one(saved.music), fx: one(saved.fx) };
 }
 
@@ -106,7 +109,7 @@ export function soundPanel({ store, button, onChange }) {
   // keys and taps inside the panel are for the panel, not for the game under it
   for (const type of ['pointerdown', 'pointerup', 'click', 'keydown', 'touchstart']) box.addEventListener(type, (e) => e.stopPropagation());
   box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { open(false); button.focus(); } });
-  document.addEventListener('pointerdown', (e) => { if (e.target !== button && !button.contains(e.target)) open(false); });
+  document.addEventListener('pointerdown', (e) => { if (box.classList.contains('open') && !button.contains(e.target)) open(false); });
   addEventListener('resize', () => { if (box.classList.contains('open')) place(); });
 
   paint();

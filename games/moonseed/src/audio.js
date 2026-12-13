@@ -1,11 +1,11 @@
-// All sound is made here, none is loaded. Merges pluck a note from a
+// Merges pluck a note from a
 // five-note scale, so whatever falls together sounds right. Under it runs a
 // quiet drone and the sea.
 //
 // The two go through separate gains: `bg` for the drone and the sea, `fx` for
 // everything the game plays. setLevels() sets both; see shared/sound-panel.js.
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=154eaddc';
+import { RECORDED, musicLoop } from '../../../shared/music.js?v=6930a590';
 // the recorded tracks; with RECORDED off, the music made below plays instead
 const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
 const MUSIC_GAIN = 0.55;
@@ -14,10 +14,15 @@ const SCALE = [0, 2, 4, 7, 9]; // D major pentatonic
 const ROOT = 146.83;           // D3
 
 export class Sound {
-  constructor() { this.ctx = null; this.music = 1; this.level = 1; }
+  constructor() { this.ctx = null; this.music = 0; this.level = 0; }
 
   start() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); if (this.track) this.track.start(); return; }
+    if ((!this.music && !this.level) || document.hidden) return;
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      if (this.music) this.startMusic();
+      return;
+    }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const c = (this.ctx = new AC());
@@ -34,13 +39,30 @@ export class Sound {
       this.wet.connect(d); d.connect(lp); lp.connect(g); g.connect(d); lp.connect(this.fx);
     }
     this.bus = c.createGain(); this.bus.connect(this.fx); this.bus.connect(this.wet);
-    if (RECORDED) { this.track = musicLoop(c, this.bg, MUSIC, { gain: MUSIC_GAIN }); this.track.start(); } else this.ambience();
+    if (this.music) this.startMusic();
+  }
+
+  startMusic() {
+    if (RECORDED) {
+      this.track ||= musicLoop(this.ctx, this.bg, MUSIC, { gain: MUSIC_GAIN });
+      this.track.start();
+    } else if (!this.sea) {
+      this.ambience();
+      this.sea = true;
+    }
   }
 
   // music: the drone and the sea. level: the game's own sounds. 0 is silent, 1 is normal.
   setLevels(music, level) {
+    if (!music && this.music) this.track?.stop();
     this.music = music; this.level = level;
     if (!this.ctx) return;
+    if (!music && !level) {
+      this.bg.gain.setValueAtTime(0, this.ctx.currentTime);
+      this.fx.gain.setValueAtTime(0, this.ctx.currentTime);
+      this.ctx.suspend();
+      return;
+    }
     this.bg.gain.setTargetAtTime(music, this.ctx.currentTime, 0.08);
     this.fx.gain.setTargetAtTime(level, this.ctx.currentTime, 0.08);
   }

@@ -30,12 +30,12 @@
 // painted after that is also cut out of the sheet. So a stone in front of a
 // lit window hides it, and a firefly passes behind a tree.
 
-import { butterfly } from './characters.js?v=23d05b01';
-import { clearing } from './meadow.js?v=23d05b01';
-import { LW, BH, RAMP, makeRng } from './rules.js?v=23d05b01';
-import { makeTextures, makeSprites, makeHills, paperOver, rgb, mix, tone, vivid, TAU, CREAM, INK } from './paint.js?v=23d05b01';
-import { drawGirl, step } from './girl.js?v=23d05b01';
-import { drawHare, stride } from './hare.js?v=23d05b01';
+import { butterfly } from './characters.js?v=edbe8891';
+import { clearing } from './meadow.js?v=edbe8891';
+import { LW, BH, RAMP, makeRng } from './rules.js?v=edbe8891';
+import { makeTextures, makeSprites, makeHills, paperOver, rgb, mix, tone, vivid, TAU, CREAM, INK } from './paint.js?v=edbe8891';
+import { drawGirl, step } from './girl.js?v=edbe8891';
+import { drawHare, stride } from './hare.js?v=edbe8891';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const D = 5;            // the eye is this far behind the hare
@@ -637,6 +637,15 @@ export function makeScene(cv, skyCv, seed = 1) {
     }
     for (const gf of game.gifts) {
       const d = gf.z - camZ;
+      if (gf.fair && gf.lane === 0 && d > 1.5 && d < 48) {
+        const lantern=sp.lantern[0];
+        add(d,sp.bunting,0,0,1,1,.016*Math.sin(2*time),clamp((48-d)/20,0,1));
+        for (const side of [-1,1]) for (let j=-1;j<=2;j++) {
+          const depth=d+4*j;
+          if (depth<1.5) continue;
+          add(depth,lantern,side*2.08,0,.78,.78,0,clamp((48-depth)/18,0,1),lantern.lit);
+        }
+      }
       if (gf.got || d < 1.3 || d > 48) continue;
       add(d - 0.02, sp[gf.kind][0], gf.lane * LW, gf.y - 0.4 + Math.sin(time * 2.2) * 0.08, 1.25, 1.25, 0, 1, null, 'gift');
     }
@@ -646,7 +655,7 @@ export function makeScene(cv, skyCv, seed = 1) {
       if (m.d < 1.6) { m.d = 36 + Math.random() * 14; m.x = (Math.random() - 0.5) * 16; m.y = 0.2 + Math.random() * 3.4; }
       add(m.d, null, m.x + Math.sin(time * 0.9 + m.ph) * 0.5, m.y + Math.sin(time * 1.3 + m.ph * 2) * 0.3, 1, 1, 0, 1, null, 'mote').m = m;
     }
-    const hare = add(D + 0.05, null, game.x, game.y, 1, 1, 0, 1, null, 'hare');
+    add(D + 0.05, null, game.x, game.y, 1, 1, 0, 1, null, 'hare');
     list.sort((a, b) => b.d - a.d);
 
     lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.globalCompositeOperation = 'source-over'; lctx.globalAlpha = 1;
@@ -708,7 +717,45 @@ export function makeScene(cv, skyCv, seed = 1) {
     ctx.globalAlpha = 1;
 
     drawAir(game, P, time, dt);
-    void hare;
+    signpost(game,time);
+    if (game.safe > 0 && game.rescuedAt != null) {
+      const age = game.time - game.rescuedAt;
+      if (age < 1.45) {
+        const sc = v.f/D, y = gy(game.x-v.camX,D,game.y+.58);
+        ctx.save();
+        ctx.globalAlpha=clamp(2-age*1.38,0,1);
+        for (let i=0;i<8;i++) {
+          ctx.save();
+          const a = TAU*i/8+age*1.6;
+          ctx.translate(gx(game.x-v.camX,D)+Math.cos(a)*sc*(.35+age),
+            y+sc*(Math.sin(a)*.52-age*(.7+i%3*.25)));
+          ctx.rotate(Math.cos(a)*.6);
+          butterfly(ctx,time+i,sc*.014); ctx.restore();
+        }
+        ctx.restore();
+      }
+    }
+  }
+
+  // A single waymark, on the current path only. Light it when the
+  // input will clear the obstacle, then let the artwork speak for itself.
+  function signpost(game,time) {
+    const cue = game.waymark();
+    if (!cue) return;
+    const { obstacle:o, ahead, active, direction } = cue;
+    const angle = direction * Math.PI / 2;
+    const d=D+o.z-game.z, dx=game.lane*LW-v.camX+bend(d);
+    const r=clamp(v.H*.026,11,21)*(active?1.06+.065*Math.sin(15*time):.89);
+    const h={stone:2.35,barrow:1.86,wall:.78,dolmen:1.7,brook:.1}[o.type];
+    ctx.save();
+    ctx.translate(gx(dx,d),gy(dx,d,h)-r-4);
+    ctx.globalAlpha=clamp((1.3-ahead)*5,0,1)*clamp((ahead-.06)*8,0,1);
+    ctx.fillStyle=active?'#ffe093':'#184551';
+    ctx.strokeStyle=active?'#5c4635':'#fff1cb';
+    ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.fill();ctx.stroke();
+    ctx.rotate(angle);ctx.scale(r,r);ctx.lineWidth=.17;ctx.lineJoin=ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(-.44,-.08);ctx.lineTo(0,-.54);ctx.lineTo(.44,-.08);
+    ctx.moveTo(0,-.5);ctx.lineTo(0,.48);ctx.stroke();ctx.restore();
   }
 
   function drawTurf(o){
@@ -795,7 +842,8 @@ export function makeScene(cv, skyCv, seed = 1) {
     // what it carries goes round it: the clover, and the toadstool while its spring lasts
     if (game.state !== 'over') {
       const orbit = (s, ph, al) => { const a = time * 2.2 + ph, k = 0.5 * sc, x = sx + Math.cos(a) * 0.55 * sc, y = sy - 0.75 * sc + Math.sin(a * 1.3) * 0.12 * sc; ctx.globalAlpha = al; ctx.drawImage(s.cv, x - k / 2, y - k / 2, k, k); ctx.globalAlpha = 1; };
-      if (game.clover) orbit(sp.clover[0], 0, 1);
+      const age = game.time - game.cloverAt;
+      if (game.clover && age < 1.6) orbit(sp.clover[0], 0, clamp(1.6-age,0,1));
       if (game.high > 0) orbit(sp.shroom[0], Math.PI, game.high < 2 && Math.sin(time * 22) > 0 ? 0.35 : 1);
     }
     if (game.state === 'over' && game.cause !== 'brook' && game.overT > 0.9) {
@@ -874,6 +922,6 @@ export function makeScene(cv, skyCv, seed = 1) {
     }
   }
 
-  const api = { v, resize, draw, spark, reset(s) { land.reset(s); v.camX = 0; v.lift = 0; v.turn=0; parts.length=0; Object.assign(pose,{lean:0,duck:0,wasAir:false,squash:1,sqV:0}); }, land, sprites: sp, tex, runner: 'hare' };
+  const api = { v, resize, draw, spark, hop: drawClearing.hop, reset(s) { land.reset(s); v.camX = 0; v.lift = 0; v.turn=0; parts.length=0; Object.assign(pose,{lean:0,duck:0,wasAir:false,squash:1,sqV:0}); }, land, sprites: sp, tex, runner: 'hare' };
   return api;
 }

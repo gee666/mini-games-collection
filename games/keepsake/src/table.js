@@ -12,7 +12,7 @@
 // place is stamped onto `board`, a canvas the size of the picture, and costs
 // nothing after that.
 
-import { makeCut, pieceOutline, REACH } from './cut.js?v=9f3684fc';
+import { makeCut, pieceOutline, seamsOutline, REACH } from './cut.js?v=92cbef28';
 
 const TRAY = 0, LOOSE = 1, HOME = 2, HELD = 3;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -42,6 +42,7 @@ export function createTable(canvas, hooks) {
   let list = [], listOld = true, edgesOnly = false, scroll = 0, scrollV = 0;
   let ghost = false, gone = 0, fin = null;
   let held = null, gest = null, lastTap = null;
+  let selected = -1, hinted = -1, miss = null;
   const pts = new Map();
   const glides = [], fx = [], sparks = [];
   let need = true, lastT = 0;
@@ -53,6 +54,7 @@ export function createTable(canvas, hooks) {
     const cs = getComputedStyle(insets);
     safe.t = parseFloat(cs.paddingTop) || 0; safe.r = parseFloat(cs.paddingRight) || 0; safe.b = parseFloat(cs.paddingBottom) || 0; safe.l = parseFloat(cs.paddingLeft) || 0;
     arrange();
+    if (P) { Object.assign(cam, fitCam()); camTo = null; }
     need = true;
   }
 
@@ -60,19 +62,32 @@ export function createTable(canvas, hooks) {
   // no height to spare, so it runs down the right side instead.
   function arrange() {
     hudH = 54 + safe.t;
-    const side = vw > vh && vh < 560;
-    const slot = clamp(Math.round(Math.min(vw, vh) * 0.17), 58, 88);
+    const compact = vw <= 550, side = !compact && vw > vh && vh < 560;
+    // Fit entire rows where possible. Spend extra space on pieces only if
+    // the picture can keep its size, e.g. a wide picture on an upright phone.
+    tray.pager = !side && vw >= 780 && P && P.n > (vw - safe.l - safe.r) / 103 ? 44 : 0;
+    const span = (side ? vh - hudH - safe.b : vw - safe.l - safe.r) - 12 - 2 * tray.pager;
+    const across = Math.max(1, Math.round(span / clamp(Math.min(vw,vh)*.195, 62, 103)));
+    const slot = Math.min(114, span / across);
+    const room = !P ? 0 : side
+      ? vw - safe.l - safe.r - 40 - (span - 16) * P.W / P.H
+      : vh - hudH - safe.b - (compact ? 58 : 0) - 40 - (span - 16) * P.H / P.W;
     tray.vert = side; tray.slot = slot;
-    tray.rows = !side && vh >= 860 && P && P.n >= 150 ? 2 : 1;
+    tray.rows = P ? Math.min(Math.ceil(P.n / across), clamp(Math.floor(room / slot), 1, compact || side ? 3 : 2)) : 1;
     if (side) {
-      tray.w = slot + 12 + safe.r; tray.h = vh - hudH; tray.x = vw - tray.w + gone * tray.w; tray.y = hudH; tray.pad = 6;
-      stage.x = safe.l; stage.y = 0; stage.w = tray.x - safe.l; stage.h = vh;
+      tray.w = slot * tray.rows + 12 + safe.r; tray.h = vh - hudH - safe.b;
+      tray.x = vw - tray.w + gone * tray.w; tray.y = hudH; tray.pad = 6;
+      stage.x = safe.l; stage.y = 0; stage.w = tray.x - safe.l - gone * safe.r; stage.h = vh - safe.b;
     } else {
-      tray.h = slot * tray.rows + 12 + safe.b; tray.w = vw; tray.x = 0; tray.y = vh - tray.h + gone * tray.h; tray.pad = 6 + safe.l;
-      stage.x = 0; stage.y = 0; stage.w = vw; stage.h = tray.y;
+      tray.h = slot * tray.rows + 12 + safe.b; tray.w = vw - safe.l - safe.r;
+      tray.x = safe.l; tray.y = vh - tray.h + gone * tray.h; tray.pad = 6 + tray.pager;
+      stage.x = safe.l; stage.y = 0; stage.w = tray.w; stage.h = tray.y - (compact ? 58 * (1 - gone) : 0);
+      canvas.parentElement.style.setProperty('--toolsY', (tray.h + 6) + 'px');
     }
-    // the finished picture moves over to leave room for the card that names the time
-    if (fin) { if (vh > 480) stage.h -= (150 + safe.b) * gone; else stage.w -= 230 * gone; }
+    if (fin) {
+      if (vh > 480 || vw <= vh) stage.h -= (154 + safe.b) * gone;
+      else stage.w -= 219 * gone;
+    }
     stage.cx = stage.x + stage.w / 2; stage.cy = hudH + (stage.h - hudH) / 2;
     if (P) {
       tray.scale = (slot - 8) / (Math.max(P.pw, P.ph) * 1.5);
@@ -108,12 +123,12 @@ export function createTable(canvas, hooks) {
   function slotAt(x, y) {
     const a = (tray.vert ? y - tray.y : x - tray.x) - tray.pad + scroll;
     const col = Math.floor(a / tray.slot);
-    const row = tray.vert ? 0 : clamp(Math.floor((y - tray.y - 6) / tray.slot), 0, tray.rows - 1);
+    const row = clamp(Math.floor(((tray.vert ? x - tray.x : y - tray.y) - 6) / tray.slot), 0, tray.rows - 1);
     return col < 0 ? 0 : col * tray.rows + row;
   }
   function slotCentre(i) {
     const col = Math.floor(i / tray.rows), row = i % tray.rows, a = tray.pad + col * tray.slot + tray.slot / 2 - scroll;
-    return tray.vert ? [tray.x + 6 + tray.slot / 2, tray.y + a] : [tray.x + a, tray.y + 6 + row * tray.slot + tray.slot / 2];
+    return tray.vert ? [tray.x + 6 + (row + .5) * tray.slot, tray.y + a] : [tray.x + a, tray.y + 6 + row * tray.slot + tray.slot / 2];
   }
 
   // ------------------------------------------------------------------ building a puzzle
@@ -136,6 +151,7 @@ export function createTable(canvas, hooks) {
       st: new Uint8Array(n), xs: new Float32Array(n), ys: new Float32Array(n), tray: [], order: [], placed: 0,
       board: document.createElement('canvas'), bctx: null,
     };
+    Q.seams = seamsOutline(new Path2D(), cut, pw, ph);
     Q.board.width = W; Q.board.height = H; Q.bctx = Q.board.getContext('2d');
     const bev = clamp(Math.min(pw, ph) * 0.014, 0.7, 2.2);
     let g = null, t0 = performance.now();
@@ -188,11 +204,13 @@ export function createTable(canvas, hooks) {
       for (let i = n - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0, t = Q.tray[i]; Q.tray[i] = Q.tray[j]; Q.tray[j] = t; }
     }
     P = Q;
+    selected = hinted = -1; lastTap = miss = null;
     for (let id = 0; id < n; id++) if (P.st[id] === HOME) bake(id);
-    listOld = true; scroll = 0; scrollV = 0; gone = 0; fin = null; held = null; gest = null; pts.clear();
+    listOld = true; edgesOnly = false; scroll = 0; scrollV = 0; gone = 0; fin = null; held = null; gest = null; pts.clear();
     glides.length = fx.length = sparks.length = 0;
     arrange();
     Object.assign(cam, fitCam()); camTo = null;
+    if (P.placed === P.n) requestAnimationFrame(now => { if (P === Q && !fin) finish(now); });
     need = true;
   }
 
@@ -239,6 +257,8 @@ export function createTable(canvas, hooks) {
   }
 
   function grab(id, x, y, gx, gy, s, lifts, pid) {
+    selected = -1;
+    if (hinted !== id) hinted = -1;
     P.st[id] = HELD;
     held = { id, x, y, gx, gy, s, lift: 0, lifts, t0: performance.now() };
     gest = { type: 'drag', pid };
@@ -255,7 +275,7 @@ export function createTable(canvas, hooks) {
   }
   function heldStep(dt) {
     const h = held, far = tray.vert ? tray.x - h.x : tray.y - h.y;
-    const liftTo = h.lifts ? 46 * smooth(0, 70, gone < 1 ? far : 999) : 0;
+    const liftTo = h.lifts ? Math.min(40, Math.max(0, h.y - hudH - 25)) * smooth(0, 65, gone < 1 ? far : 999) : 0;
     const k = 1 - Math.pow(0.0001, dt / 260);
     h.lift += (liftTo - h.lift) * k;
     const sp = heldSpot(h);
@@ -269,8 +289,30 @@ export function createTable(canvas, hooks) {
     }
   }
 
+  // A tap places only a correct match. A drag can also park a piece off the frame.
+  function matches(id, x, y) {
+    const dx = (x - homeX(id)) / P.pw, dy = (y - homeY(id)) / P.ph;
+    const tolerance = clamp(24 / (cam.z * Math.min(P.pw, P.ph)), .53, .72);
+    return Math.max(Math.abs(dx), Math.abs(dy)) <= tolerance;
+  }
+  function tryTap(x, y) {
+    const id = selected, [wx, wy] = toWorld(x, y);
+    if (!matches(id, wx - P.pw/2, wy - P.ph/2)) {
+      miss = { x, y, t: performance.now() }; need = true; return;
+    }
+    const i = P.tray.indexOf(id);
+    if (i < 0) { selected = hinted = -1; return; }
+    P.tray.splice(i, 1); listOld = true;
+    grab(id, x, y, P.pw/2, P.ph/2, cam.z, false, null);
+    gest = null; drop();
+  }
   function drop() {
     const h = held, id = h.id, sp = heldSpot(h);
+    // On touch accept the finger itself too, for players aiming through it.
+    if (h.lifts && !inTray(h.x,h.y)) {
+      const [x,y] = toWorld(h.x,h.y);
+      if (matches(id,x-P.pw/2,y-P.ph/2)) { sp.cx = h.x; sp.cy = h.y; }
+    }
     held = null; need = true;
     if (inTray(sp.cx, sp.cy)) {
       // back onto the tape, in front of the piece it was dropped on
@@ -281,9 +323,8 @@ export function createTable(canvas, hooks) {
     } else {
       const [wcx, wcy] = toWorld(sp.cx, sp.cy);
       let x = wcx - P.pw / 2, y = wcy - P.ph / 2;
-      const hx = homeX(id), hy = homeY(id), small = Math.min(P.pw, P.ph);
-      const near = clamp(20 / cam.z, small * 0.3, small * 0.6);
-      if (Math.hypot(x - hx, y - hy) < near) {
+      if (matches(id, x, y)) {
+        hinted = -1;
         // it counts as placed from this moment; the light comes when it has slid in
         P.st[id] = HOME; P.placed++;
         glides.push({ id, x0: x, y0: y, t0: performance.now(), dur: 140 });
@@ -294,6 +335,8 @@ export function createTable(canvas, hooks) {
         if (hooks.drop) hooks.drop();
       }
     }
+    limitScroll();
+    if (edgesOnly && !shown().length && hooks.allEdges) hooks.allEdges();
     if (hooks.change) hooks.change();
   }
 
@@ -335,6 +378,12 @@ export function createTable(canvas, hooks) {
     if (pts.size > 2) return;
     const finger = e.pointerType !== 'mouse';
     if (inTray(p.x, p.y)) {
+      if (tray.pager && (p.x < tray.x + tray.pager || p.x >= tray.x + tray.w - tray.pager)) {
+        const dir = p.x < tray.x + tray.pager ? -1 : 1;
+        scroll += dir * (tray.w - tray.pad * 2); scrollV = 0;
+        limitScroll(); need = true;
+        return;
+      }
       const i = slotAt(p.x, p.y), l = shown(), id = !fin && i < l.length ? l[i] : -1;
       const g = { type: 'tray', pid: e.pointerId, x0: p.x, y0: p.y, id, mode: 'wait', finger, v: 0, lt: e.timeStamp, timer: 0 };
       // holding still on a piece also lifts it, for those who do not think to pull
@@ -342,7 +391,7 @@ export function createTable(canvas, hooks) {
       gest = g; scrollV = 0;
       return;
     }
-    const id = fin ? -1 : hitLoose(p.x, p.y, finger);
+    const id = fin || selected >= 0 ? -1 : hitLoose(p.x, p.y, finger);
     if (id >= 0) {
       const [wx, wy] = toWorld(p.x, p.y);
       P.order.splice(P.order.indexOf(id), 1);
@@ -387,7 +436,7 @@ export function createTable(canvas, hooks) {
       const tx = p.x - g.x0, ty = p.y - g.y0;
       const run = tray.vert ? ty : tx, out = tray.vert ? -tx : -ty; // out: towards the table
       if (g.mode === 'wait') {
-        if (g.id >= 0 && (g.finger ? out > 9 && out > Math.abs(run) : Math.hypot(tx, ty) > 4)) { fromTray(g, p.x, p.y); return; }
+        if (g.id >= 0 && (g.finger ? out > 8 && out > Math.abs(run) * .55 : Math.hypot(tx, ty) > 4)) { fromTray(g, p.x, p.y); return; }
         if (Math.abs(run) > 7) { g.mode = 'scroll'; if (g.timer) clearTimeout(g.timer); }
         else return;
       }
@@ -411,13 +460,25 @@ export function createTable(canvas, hooks) {
     }
     if (g.pid !== e.pointerId) return;
     gest = null;
-    if (g.type === 'drag') { if (held) drop(); return; }
+    if (g.type === 'drag') {
+      if (held) {
+        if (e.type === 'pointerup') { held.x = e.clientX; held.y = e.clientY; }
+        drop();
+      }
+      return;
+    }
     if (g.type === 'tray') {
       if (g.timer) clearTimeout(g.timer);
+      if (g.mode === 'wait' && g.id >= 0 && e.type === 'pointerup') {
+        selected = selected === g.id ? -1 : g.id;
+        hinted = -1; lastTap = null; need = true;
+        if (hooks.pick) hooks.pick();
+      }
       if (g.mode === 'scroll' && e.timeStamp - g.lt < 80) scrollV = clamp(g.v, -4, 4);
       return;
     }
-    if (g.type === 'pan' && !g.far && e.timeStamp - g.t0 < 300) {
+    if (g.type === 'pan' && !g.far && e.timeStamp - g.t0 < 460) {
+      if (selected >= 0 && e.type === 'pointerup') { tryTap(g.x0, g.y0); return; }
       // two quick taps on bare table: the whole frame, or closer in around the taps
       const t = lastTap; lastTap = { x: g.x0, y: g.y0, t: e.timeStamp };
       if (t && e.timeStamp - t.t < 340 && Math.hypot(t.x - g.x0, t.y - g.y0) < 30) {
@@ -454,10 +515,12 @@ export function createTable(canvas, hooks) {
     const { W, H, pw, ph } = P, bw = W * z, bh = H * z;
 
     ctx.save();
-    if (gone < 1) { ctx.beginPath(); ctx.rect(0, 0, tray.vert ? tray.x : vw, tray.vert ? vh : tray.y); ctx.clip(); }
+    if (!fin) {
+      ctx.beginPath(); ctx.rect(stage.x, hudH, stage.w, stage.h-hudH); ctx.clip();
+    }
 
     // the frame: a shallow dark tray with a fine gold line around it
-    ctx.fillStyle = 'rgba(3,9,13,.5)'; ctx.fillRect(ox, oy, bw, bh);
+    ctx.fillStyle = '#102631'; ctx.fillRect(ox, oy, bw, bh);
     let gr = ctx.createLinearGradient(0, oy, 0, oy + 14);
     gr.addColorStop(0, 'rgba(0,0,0,.4)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = gr; ctx.fillRect(ox, oy, bw, 14);
@@ -467,7 +530,20 @@ export function createTable(canvas, hooks) {
     ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(246,213,138,.6)'; ctx.strokeRect(ox - 4, oy - 4, bw + 8, bh + 8);
     ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(234,223,198,.16)'; ctx.strokeRect(ox - 9, oy - 9, bw + 18, bh + 18);
 
-    if (ghost && !fin) { ctx.globalAlpha = 0.3; ctx.drawImage(P.img, ox, oy, bw, bh); ctx.globalAlpha = 1; }
+    // Small brass corner inlays and a tracing of the actual cut.
+    ctx.fillStyle = '#edce89';
+    for (const x of [ox-5,ox+bw+5]) for (const y of [oy-5,oy+bh+5]) {
+      ctx.save(); ctx.translate(x,y); ctx.rotate(Math.PI/4); ctx.fillRect(-3,-3,6,6); ctx.restore();
+    }
+    if (ghost && !fin) {
+      ctx.globalAlpha = .46; ctx.drawImage(P.img, ox, oy, bw, bh); ctx.globalAlpha = 1;
+      ctx.save(); ctx.translate(ox,oy); ctx.scale(z,z);
+      ctx.globalAlpha = smooth(7, 24, Math.min(pw,ph)*z);
+      if (Math.min(pw,ph)*z > 7) {
+        ctx.lineWidth = .85/z; ctx.strokeStyle = '#fff3cd88'; ctx.stroke(P.seams);
+      }
+      ctx.restore();
+    }
     ctx.drawImage(P.board, ox, oy, bw, bh);
 
     // loose pieces, oldest first; the ones off screen are skipped
@@ -480,6 +556,24 @@ export function createTable(canvas, hooks) {
       sprite(ctx, id, x, y, z);
     }
 
+    if (hinted >= 0 || held) {
+      const id = held ? held.id : hinted;
+      const sp = held && heldSpot(held);
+      const [x,y] = sp ? toWorld(sp.cx,sp.cy) : [0,0];
+      if (id === hinted || matches(id,x-pw/2,y-ph/2) || (held?.lifts && matches(id,x-pw/2,y-ph/2+held.lift/z))) {
+        ctx.save(); ctx.translate(ox+homeX(id)*z,oy+homeY(id)*z); ctx.scale(z,z);
+        ctx.fillStyle='#ffc75677'; ctx.fill(P.paths[id]);
+        ctx.lineWidth=3/z; ctx.strokeStyle='#ffefa4'; ctx.stroke(P.paths[id]); ctx.restore();
+      }
+    }
+    if (miss) {
+      const k = Math.max(0,(now - miss.t)/430);
+      if (k >= 1) miss = null;
+      else {
+        ctx.globalAlpha=1-k; ctx.beginPath(); ctx.arc(miss.x,miss.y,7+14*k,0,Math.PI*2);
+        ctx.lineWidth=2; ctx.strokeStyle='#ffb896'; ctx.stroke(); ctx.globalAlpha=1;
+      }
+    }
     // pieces sliding the last bit into place
     for (let i = glides.length - 1; i >= 0; i--) {
       const g = glides[i], k = clamp((now - g.t0) / g.dur, 0, 1), e = ease(k);
@@ -529,7 +623,7 @@ export function createTable(canvas, hooks) {
   function drawTray() {
     const { x, y, w, h, vert, slot } = tray;
     let gr = vert ? ctx.createLinearGradient(x, 0, x + w, 0) : ctx.createLinearGradient(0, y, 0, y + h);
-    gr.addColorStop(0, 'rgba(24,36,42,.86)'); gr.addColorStop(1, 'rgba(13,21,27,.95)');
+    gr.addColorStop(0, 'rgba(27,60,64,.94)'); gr.addColorStop(1, 'rgba(12,37,46,.93)');
     ctx.fillStyle = gr; ctx.fillRect(x, y, w, h);
     ctx.fillStyle = 'rgba(246,213,138,.38)';
     if (vert) ctx.fillRect(x, y, 1, h); else ctx.fillRect(x, y, w, 1);
@@ -538,11 +632,19 @@ export function createTable(canvas, hooks) {
 
     const l = shown(), len = trayLen(), s = tray.scale;
     ctx.save();
-    ctx.beginPath(); ctx.rect(vert ? x - 8 : x, vert ? y : y - 8, vert ? w + 8 : w, vert ? h : h + 8); ctx.clip();
+    ctx.beginPath(); ctx.rect(x + tray.pager, y, w - 2 * tray.pager, h); ctx.clip();
     const first = Math.max(0, Math.floor((scroll - tray.pad) / slot) - 1) * tray.rows;
     const last = Math.min(l.length, (Math.ceil((scroll + len) / slot) + 1) * tray.rows);
     for (let i = first; i < last; i++) {
       const [cx, cy] = slotCentre(i), px = cx - (P.pw / 2) * s, py = cy - (P.ph / 2) * s;
+      // A faint stitched well under each cutout.
+      ctx.beginPath(); ctx.arc(cx,cy,slot*.445,0,Math.PI*2);
+      ctx.fillStyle='#061a2438'; ctx.fill();
+      ctx.lineWidth=.8; ctx.strokeStyle='#e8d7ad30'; ctx.setLineDash([2,4]); ctx.stroke(); ctx.setLineDash([]);
+      if (l[i] === selected) {
+        ctx.fillStyle='#e7c47d40'; ctx.strokeStyle='#ffe493'; ctx.lineWidth=2;
+        ctx.beginPath(); ctx.arc(cx,cy,slot*.47,0,Math.PI*2); ctx.fill(); ctx.stroke();
+      }
       ctx.globalAlpha = 0.6; shadow(ctx, px, py, s, 0.8); ctx.globalAlpha = 1;
       sprite(ctx, l[i], px, py, s);
     }
@@ -550,7 +652,15 @@ export function createTable(canvas, hooks) {
 
     // the ends fade out where there is more to scroll to, and a thin line shows how far along we are
     const m = maxScroll();
-    if (m > 0) {
+    if (m > .1) {
+      if (tray.pager) {
+        for (const dir of [-1,1]) {
+          const cx = x + (dir < 0 ? 22 : w - 22), cy = y + (h-safe.b)/2;
+          ctx.strokeStyle = (dir < 0 ? scroll > 1 : scroll < m-1) ? '#f7dc9c' : '#65807a';
+          ctx.lineWidth = 2; ctx.beginPath();
+          ctx.moveTo(cx-dir*4,cy-9); ctx.lineTo(cx+dir*4,cy); ctx.lineTo(cx-dir*4,cy+9); ctx.stroke();
+        }
+      }
       const fade = (a, b, on) => {
         if (!on) return;
         gr = vert ? ctx.createLinearGradient(0, a, 0, b) : ctx.createLinearGradient(a, 0, b, 0);
@@ -559,7 +669,9 @@ export function createTable(canvas, hooks) {
         if (vert) ctx.fillRect(x + 2, Math.min(a, b), w, Math.abs(b - a)); else ctx.fillRect(Math.min(a, b), y + 2, Math.abs(b - a), h);
       };
       const a0 = vert ? y : x;
-      fade(a0, a0 + 26, scroll > 2); fade(a0 + len, a0 + len - 26, scroll < m - 2);
+      if (!tray.pager) {
+        fade(a0, a0 + 26, scroll > 2); fade(a0 + len, a0 + len - 26, scroll < m - 2);
+      }
       const bar = Math.max(24, (len * len) / (len + m)), at = (scroll / m) * (len - bar - 8) + 4;
       ctx.fillStyle = 'rgba(246,213,138,.45)';
       if (vert) ctx.fillRect(x + 3, y + at, 2, bar); else ctx.fillRect(x + at, y + 3, bar, 2);
@@ -617,7 +729,7 @@ export function createTable(canvas, hooks) {
     }
     if (fin && gone < 1) { gone = Math.min(1, gone + dt / 700); const c = camTo; arrange(); camTo = c; busy = true; }
     if (held) { heldStep(dt); busy = true; }
-    if (busy || need || glides.length || fx.length || sparks.length || fin) { need = false; draw(now); }
+    if (busy || need || miss || glides.length || fx.length || sparks.length || fin) { need = false; draw(now); }
   }
   measure();
   requestAnimationFrame(frame);
@@ -629,11 +741,30 @@ export function createTable(canvas, hooks) {
     get n() { return P ? P.n : 0; },
     get done() { return !!fin; },
     setGhost(v) { ghost = !!v; need = true; },
-    setEdges(v) { edgesOnly = !!v; listOld = true; scroll = 0; scrollV = 0; need = true; },
+    get hasEdges() { return P && P.tray.some(id => P.edge[id]); },
+    hint() {
+      if (!P || held || fin) return false;
+      if (!shown().length && P.order.length) {
+        const id = P.order.pop();
+        P.tray.unshift(id); P.st[id] = TRAY; listOld = true;
+        if (hooks.change) hooks.change();
+      }
+      const l = shown();
+      if (!l.length) return false;
+      if (selected < 0) selected = l[Math.floor(scroll / tray.slot) * tray.rows] ?? l[0];
+      hinted = selected;
+      const at = Math.floor(l.indexOf(selected) / tray.rows) * tray.slot;
+      scrollV = 0; scroll = clamp(scroll, at + tray.slot + 2*tray.pad - trayLen(), at); limitScroll();
+      const z = Math.max(fitZ, 44 / Math.min(P.pw,P.ph));
+      camTo = z === fitZ ? fitCam() : { x: homeX(selected)+P.pw/2, y: homeY(selected)+P.ph/2, z };
+      need = true; return true;
+    },
+    setEdges(v) { selected = hinted = -1; edgesOnly = !!v; listOld = true; scroll = 0; scrollV = 0; need = true; },
     fit() { if (P) camTo = fitCam(); },
     // every loose piece goes back on the tape, at its front
     sweep() {
       if (!P || fin || !P.order.length) return 0;
+      this.setEdges(false);
       const k = P.order.length;
       for (const id of P.order) P.st[id] = TRAY;
       P.tray = P.order.reverse().concat(P.tray); P.order = [];

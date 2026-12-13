@@ -6,7 +6,7 @@
 // Shapes are given as functions that trace a path. Sprites are painted once
 // into small canvases, in paces, with the origin at the foot of the thing.
 
-import { makeRng } from './rules.js?v=23d05b01';
+import { makeRng } from './rules.js?v=edbe8891';
 
 export const TAU = Math.PI * 2;
 export const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
@@ -531,6 +531,35 @@ function toadstool(P) {
   for (const [x, y, r] of [[-0.13, -0.44, 0.04], [0.06, -0.5, 0.05], [0.18, -0.4, 0.03], [-0.02, -0.38, 0.025]]) P.dot(x, y, r, CREAM, 0.95);
 }
 
+// The same strand is hung twice over the fair. Keeping the lamps
+// separate lets their light come through the wash at dusk.
+function bunting(P) {
+  const y = x => -3.38 + .68*(1-(x/2.25)**2);
+  const cord = Array.from({length:41},(_,i)=>{
+    const x=(i-20)*.1125;
+    return [x,y(x)];
+  });
+  P.stroke(poly(cord,false), [73,62,58], .95, .036);
+  const cloth=[[211,107,61],[244,191,88],[44,117,113],[247,222,162]];
+  for(let i=-5;i<=5;i++){
+    const x=i*.395, left=y(x-.16), right=y(x+.16);
+    const tip=y(x)+(i%2 ? .39 : .49);
+    P.wash(poly([[x-.16,left],[x+.16,right],[x+.03,tip]]),
+      cloth[(i+5)%4], {ew:.025,lw:.009,box:[left,tip],light:.18});
+    P.stroke(spiral(x,y(x)+.14,.074,1.3),CREAM,.86,.017);
+  }
+  for (const side of [-1,1]){
+    const x=side*2.25;
+    P.wash(poly([[x-.06,0],[x-.035,-3.45],[x+.035,-3.45],[x+.06,0]]),
+      [110,73,57],{ew:.02,lw:.01});
+    P.wash(circ(x,-3.46,.093),GOLD,{ew:.02,lw:.01});
+    for(let i=0;i<10;i++){
+      const yy=-3.26+i*.31;
+      P.stroke(poly([[x-.05,yy],[x+.05,yy+.08]],false),GOLD,.87,.048);
+    }
+  }
+}
+
 function cloud(P, r) {
   const col=[255,247,220], h=.58+r()*.32;
   P.wash(g=>{
@@ -590,6 +619,7 @@ export function makeSprites(tex, seed = 1) {
     wisp: [S(0.9, 0.9, 150, wisp)],
     seed: [S(0.9, 1, 150, seedHead)],
     shroom: [S(0.9, 0.9, 150, toadstool)],
+    bunting: S(5,3.8,105,bunting),
     cloud: many(4, () => S(7, 2, 56, cloud)),
     glow: glowSprite([255, 224, 150]),
     glowCool: glowSprite([210, 236, 255]),

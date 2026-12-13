@@ -9,17 +9,39 @@
 const HIJAZ = [0, 1, 4, 5, 7, 8, 10];
 const hz = (deg, base = 146.83) => base * Math.pow(2, (HIJAZ[((deg % 7) + 7) % 7] + 12 * Math.floor(deg / 7)) / 12);
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=fd1b2717';
+import { RECORDED, musicLoop } from '../../../shared/music.js?v=60708529';
 // the recorded tracks; with RECORDED off, the music made below plays instead
 const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
 const MUSIC_GAIN = 0.55;
 
 export function createSound() {
   let ac = null, out = null, bg = null, noise = null, timer = 0, track = null;
-  let music = 1, level = 1, beat = 0, nextAt = 0, deg = 7, busy = 0.5;
+  let suspendedByMute = false;
+  let music = 0, level = 0, beat = 0, nextAt = 0, deg = 7, busy = 0.5;
+
+  function startMusic() {
+    if (!music) return;
+    if (RECORDED) {
+      track ??= musicLoop(ac, bg, MUSIC, { gain: MUSIC_GAIN });
+      track.start();
+    } else if (!timer) {
+      backdrop();
+      nextAt = ac.currentTime + 0.3;
+      timer = setInterval(schedule, 90);
+    }
+  }
 
   function start() {
-    if (ac) { if (ac.state === 'suspended') ac.resume(); if (track) track.start(); return true; }
+    if (!music && !level) return false;
+    if (ac) {
+      // A quick second tap can arrive before suspend() has settled.
+      if (suspendedByMute || ac.state === 'suspended' || ac.state === 'interrupted') {
+        suspendedByMute = false;
+        ac.resume().catch(() => {});
+      }
+      startMusic();
+      return true;
+    }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
     ac = new AC();
@@ -29,11 +51,7 @@ export function createSound() {
     out.connect(comp); bg.connect(comp); comp.connect(ac.destination);
     const len = ac.sampleRate * 2; noise = ac.createBuffer(1, len, ac.sampleRate);
     const d = noise.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    if (RECORDED) { track = musicLoop(ac, bg, MUSIC, { gain: MUSIC_GAIN }); track.start(); } else {
-      backdrop();
-      nextAt = ac.currentTime + 0.3;
-      timer = setInterval(schedule, 90);
-    }
+    startMusic();
     return true;
   }
 
@@ -120,13 +138,25 @@ export function createSound() {
   return {
     start,
     setLevels(m, l) {
+      if (!m && music) track?.stop();
       music = m; level = l;
       if (!ac) return;
-      bg.gain.setTargetAtTime(0.8 * m, ac.currentTime, 0.05); out.gain.setTargetAtTime(0.8 * l, ac.currentTime, 0.05);
+      if (!m && !l) {
+        for (const node of [bg, out]) {
+          node.gain.cancelScheduledValues(ac.currentTime);
+          node.gain.setValueAtTime(0, ac.currentTime);
+        }
+        if (!suspendedByMute) {
+          suspendedByMute = true;
+          ac.suspend().catch(() => {});
+        }
+        return;
+      }
+      bg.gain.setTargetAtTime(0.8 * m, ac.currentTime, 0.05);
+      out.gain.setTargetAtTime(0.8 * l, ac.currentTime, 0.05);
     },
     jump(from) { blip(from === 'water' ? 200 : 260, 520, 0.1, 0.06); },
     land(kind) { hiss(0.07, kind === 'raft' ? 700 : 400, 0.12, 'lowpass'); },
-    bonk() { blip(240, 120, 0.08, 0.08); },
     splash(k = 1) { hiss(0.32 * k + 0.05, 1600, 0.16 * k, 'bandpass', 0, 0.6); blip(500, 150, 0.12, 0.03 * k, 'sine'); },
     dive() { for (let i = 0; i < 4; i++) blip(260 + Math.random() * 200, 700 + Math.random() * 500, 0.05, 0.04, 'sine', i * 0.06 + Math.random() * 0.03); },
     surface() { blip(380, 900, 0.06, 0.05, 'sine'); },

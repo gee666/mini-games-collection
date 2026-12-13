@@ -1,13 +1,13 @@
-// All sound is made here, none is loaded.
+// Recorded music or a procedural score, with synthesized game sounds.
 //
 // Background: a slow four-chord loop with a soft beat, the kind of tape you
-// would play on a roof in the evening. The pad gets darker as the sun goes
+// would play on the pier in the evening. The pad gets darker as the sun goes
 // down, the beat only runs while a game is on, and crickets take over at night.
 // Game sounds: the hop, the bounce, rim, board, net and the chimes for a basket.
 //
 // The two go through separate gains, `bg` and `fx`; see shared/sound-panel.js.
 
-import { RECORDED, musicLoop } from '../../../shared/music.js?v=0a7d373f';
+import { RECORDED, musicLoop } from '../../../shared/music.js?v=ec11d64a';
 // the recorded tracks; with RECORDED off, the music made below plays instead
 const MUSIC = ['a', 'b'].map((n) => new URL(`../music/${n}.mp3`, import.meta.url));
 const MUSIC_GAIN = 0.55;
@@ -20,10 +20,15 @@ const C2 = 65.41;
 const hz = (semi) => C2 * 2 ** (semi / 12);
 
 export class Sound {
-  constructor() { this.ctx = null; this.music = 1; this.level = 1; this.day = 0.7; this.beat = false; }
+  constructor() { this.ctx = null; this.music = 0; this.level = 0; this.day = 0.7; this.beat = false; }
 
   start() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); if (this.track) this.track.start(); return; }
+    if ((!this.music && !this.level) || document.hidden) return;
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      this.startMusic();
+      return;
+    }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const c = (this.ctx = new AC());
@@ -43,19 +48,36 @@ export class Sound {
     // the pad goes through one filter that follows the sun
     this.padLp = c.createBiquadFilter(); this.padLp.type = 'lowpass'; this.padLp.frequency.value = 900; this.padLp.Q.value = 0.4;
     this.padLp.connect(this.bg);
-    if (RECORDED) { this.track = musicLoop(c, this.bg, MUSIC, { gain: MUSIC_GAIN }); this.track.start(); } else {
+    this.startMusic();
+    document.addEventListener('visibilitychange', () => { if (document.hidden) c.suspend(); else if (this.music || this.level) c.resume(); });
+  }
+
+  startMusic() {
+    if (!this.music) return;
+    const c = this.ctx;
+    if (RECORDED) {
+      this.track ??= musicLoop(c, this.bg, MUSIC, { gain: MUSIC_GAIN });
+      this.track.start();
+    } else if (!this.timer) {
       this.ambience();
       this.stepAt = c.currentTime + 0.15; this.stepNo = 0;
       this.timer = setInterval(() => this.schedule(), 90);
     }
-    document.addEventListener('visibilitychange', () => { if (document.hidden) c.suspend(); else c.resume(); });
   }
 
   setLevels(music, level) {
+    if (!music && this.music) this.track?.stop();
     this.music = music; this.level = level;
     if (!this.ctx) return;
     this.bg.gain.setTargetAtTime(music, this.ctx.currentTime, 0.08);
     this.fx.gain.setTargetAtTime(level, this.ctx.currentTime, 0.08);
+    if (!music && !level) {
+      // Silence queued sounds before freezing the audio clock. The panel
+      // calls start() in the enabling gesture to wake this same context.
+      this.bg.gain.setValueAtTime(0, this.ctx.currentTime);
+      this.fx.gain.setValueAtTime(0, this.ctx.currentTime);
+      this.ctx.suspend();
+    }
   }
 
   // 1 afternoon .. 0 sunset .. -1 night
@@ -76,7 +98,7 @@ export class Sound {
 
   ambience() {
     const c = this.ctx;
-    // the city far below: low noise that swells a little
+    // the tide under the pier: low noise that swells a little
     const n = c.createBufferSource(); n.buffer = this.noiseBuffer(); n.loop = true;
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380;
     const g = c.createGain(); g.gain.value = 0;

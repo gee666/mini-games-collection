@@ -1,4 +1,4 @@
-// The pieces on the board. By default they are plain balls with a painted
+// The pieces on the board. Alongside the charms are balls with a painted
 // surface that turns slowly (skins.js holds the sets). The old wisps are one
 // of the sets: small glowing drops with faces, each colour wearing something
 // from the forest on its head, so they can be told apart without colour.
@@ -8,7 +8,7 @@
 // moving wisp is drawn as a stream: a run of overlapping discs along its path,
 // and a piece that leaves the board goes up as light (vanish).
 
-import { skinById, buildSkin, flatMap, DEFAULT_SKIN } from './skins.js?v=8e406636';
+import { skinById, buildSkin, flatMap, DEFAULT_SKIN } from './skins.js?v=5b9cb0fa';
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -135,6 +135,46 @@ function paintSprite(kind, R, dpr) {
   return c;
 }
 
+// Pigment settles at the edges of a charm. The stamped silhouette is unique
+// to its colour, so even an unlit board can be read without colour.
+function charm(kind, p) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 144;
+  const g = c.getContext('2d');
+  g.translate(72, 72); g.scale(1.4, 1.4);
+  const disc = (x,y,r,color) => {
+    g.fillStyle = color; g.beginPath(); g.arc(x,y,r,0,TAU); g.fill();
+  };
+  disc(0,0,51,p.deep);
+  disc(0,-2,48,p.base);
+  g.save(); g.clip();
+  for (let i=0; i<170; i++) {
+    const x = Math.random()*100-50, y = Math.random()*100-50;
+    g.globalAlpha = 0.035 + Math.random()*0.06;
+    disc(x,y,Math.random()*17, y + Math.random()*55 < 27 ? p.light : p.deep);
+  }
+  g.restore();
+  g.strokeStyle = p.light; g.lineWidth = 2;
+  g.beginPath(); g.arc(0,-2,45,0,TAU); g.stroke();
+  g.beginPath(); g.arc(0,-1,39,3.5,4.45); g.stroke();
+  disc(-9,-39,2,p.light);
+  const stamps = [
+    '', // flame, sun, leaf, droplet, star, heart, diamond, wild moon
+    'M0 29 C-24 28 -28 9 -17 -6 Q-17 6 -10 5 C-13 -11 6 -14 1 -32 C28 -10 32 24 0 29Z',
+    'M0 -34 L7 -18 23 -23 18 -7 34 0 18 7 23 23 7 18 0 34 -7 18 -23 23 -18 7 -34 0 -18 -7 -23 -23 -7 -18Z',
+    'M-25 27 Q-21 18 -19 14 Q-32 -16 25 -26 Q27 22 -13 18 L12 -12 -28 31Z',
+    'M0 -32 C-3 -22 -22 -4 -22 8 A22 22 0 0 0 22 8 C22 -4 3 -22 0 -32Z',
+    'M0 -34 L9 -11 33 -10 14 6 20 28 0 15 -20 28 -14 6 -33 -10 -9 -11Z',
+    'M0 28 C-59 -12 -14 -39 0 -16 C14 -39 59 -12 0 28Z',
+    'M0 -33 L26 0 0 33 -26 0Z M0 -14 L-10 0 0 14 10 0Z',
+    'M7 -29 A30 30 0 1 0 28 12 A24 24 0 0 1 7 -29 M16 -24 L20 -14 30 -10 20 -6 16 4 12 -6 2 -10 12 -14Z'
+  ];
+  const stamp = new Path2D(stamps[kind]);
+  g.fillStyle = kind === 8 ? '#6261ae' : p.deep; g.fill(stamp);
+  if (kind === 2) disc(0,0,10,p.light);
+  return c;
+}
+
 export function createWisps(own = false) {
   let pal = WISP_PAL, R = 0, dpr = 1, sprites = [], glows = [], skin = skinById(DEFAULT_SKIN), built = null, pats = [];
   const faced = () => skin.id === 'wisps';
@@ -142,7 +182,9 @@ export function createWisps(own = false) {
   function layout(radius, ratio, force, opts) {
     if (radius === R && ratio === dpr && !force) return;
     R = radius; dpr = ratio;
-    if (faced()) { pal = WISP_PAL; built = null; sprites = pal.map((p, k) => (p ? paintSprite(k, R, dpr) : null)); } else {
+    if (skin.id === 'charms') {
+      pal = WISP_PAL; built = null; sprites = pal.map((p, k) => p && charm(k, p));
+    } else if (faced()) { pal = WISP_PAL; built = null; sprites = pal.map((p, k) => (p ? paintSprite(k, R, dpr) : null)); } else {
       built = buildSkin(skin, R, dpr, opts);
       pal = built.kinds.map((k) => (k ? k.pal : null));
       sprites = [];
@@ -209,6 +251,10 @@ export function createWisps(own = false) {
     g.save();
     if (o.alpha !== undefined) g.globalAlpha = o.alpha;
     g.translate(x, y + R); g.rotate(o.rot || 0); g.scale(sx, sy); g.translate(0, -R);
+    if (skin.id === 'charms') {
+      g.drawImage(sprites[kind], -R, -R, 2 * R, 2 * R);
+      g.restore(); return;
+    }
     if (!faced()) { ball(g, kind, o.spin); g.restore(); return; }
     g.drawImage(sprites[kind], -S / 2, -S * 0.56, S, S);
     if (kind === 8) {
@@ -340,7 +386,7 @@ export function createWisps(own = false) {
     // turns per second of a ball at rest
     get speed() { return skin.speed || 0; },
     // how much of a cell a piece fills: the wisps leave room for their hats
-    get fill() { return faced() ? 0.36 : 0.45; },
+    get fill() { return faced() ? 0.36 : skin.id === 'charms' ? 0.415 : 0.45; },
   };
 }
 

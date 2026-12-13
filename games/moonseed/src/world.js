@@ -10,7 +10,7 @@
 // best stone so far. Stars come out, the moon fills, the carvings on the
 // standing stones start to glow and the bellflowers light up as it grows.
 
-import { TAU, rng, spiral, glow } from './glyphs.js?v=154eaddc';
+import { TAU, rng, spiral, glow } from './glyphs.js?v=6930a590';
 
 const PI = Math.PI;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -145,8 +145,8 @@ function slab(g, L, rnd, spots) {
   const { bx, by, S, m, pad, gap, cell } = L;
   const x = bx - m, y = by - m, w = S + 2 * m, R = S * 0.08;
   for (let i = 0; i < 9; i++) { g.fillStyle = 'rgba(1,3,10,.075)'; rr(g, x - i * 1.6, y + S * 0.022 - i * 0.5, w + i * 3.2, w + i * 3.2, R + i * 1.6); g.fill(); }
-  wash(g, (c) => rr(c, x, y, w, w, R), [222, 38, 15], rnd, [x, y, w, w], 46, 0.09);
-  g.strokeStyle = 'rgba(150,205,215,.26)'; g.lineWidth = 1.4; rr(g, x + 1, y + 1, w - 2, w - 2, R - 1); g.stroke();
+  wash(g, (c) => rr(c, x, y, w, w, R), [185, 36, 24], rnd, [x, y, w, w], 63, 0.27);
+  g.strokeStyle = 'rgba(254,215,152,.83)'; g.lineWidth = 1.4; rr(g, x + 1, y + 1, w - 2, w - 2, R - 1); g.stroke();
   g.strokeStyle = 'rgba(2,4,12,.8)'; g.lineWidth = 1.2; rr(g, x, y, w, w, R); g.stroke();
 
   // a plaited cord carved round the rim
@@ -154,7 +154,7 @@ function slab(g, L, rnd, spots) {
   const pts = perimeter(x + inset, y + inset, w - 2 * inset, R - inset, n), amp = m * 0.2;
   g.lineWidth = Math.max(1, m * 0.085); g.lineJoin = 'round';
   for (const s of [1, -1]) {
-    g.strokeStyle = s > 0 ? 'rgba(150,210,208,.34)' : 'rgba(110,160,200,.3)';
+    g.strokeStyle = s > 0 ? 'rgba(236,204,143,.8)' : 'rgba(138,209,192,.55)';
     g.beginPath();
     for (let i = 0; i <= n; i++) {
       const p = pts[i % n], o = Math.sin((i / n) * loops * TAU) * amp * s;
@@ -163,18 +163,22 @@ function slab(g, L, rnd, spots) {
     g.stroke();
   }
   spots.rim = pts;
+  // Gold pinheads hold the braided border at the turns.
+  for (const tx of [x + .031*w, x + .969*w]) for (const ty of [y + .031*w, y + .969*w]) {
+    circle(g, tx, ty, m*.44); g.fillStyle = '#183340'; g.fill(); g.strokeStyle = '#dab477'; g.stroke();
+    g.save(); g.translate(tx,ty); g.rotate(PI/4); g.fillStyle='#ffdf9c'; g.fillRect(-m*.17,-m*.17,m*.34,m*.34); g.restore();
+  }
 
   // the bed the stones lie in
-  rr(g, bx, by, S, S, S * 0.055); g.fillStyle = 'rgba(4,7,18,.5)'; g.fill();
+  rr(g, bx, by, S, S, S * 0.055); g.fillStyle = 'rgba(6,25,38,.84)'; g.fill();
   g.strokeStyle = 'rgba(140,195,205,.14)'; g.lineWidth = 1; g.stroke();
   for (let i = 0; i < 16; i++) {
     const cx = bx + pad + (i % 4) * (cell + gap), cy = by + pad + ((i / 4) | 0) * (cell + gap);
-    rr(g, cx, cy, cell, cell, cell * 0.26);
-    g.fillStyle = 'rgba(3,5,15,.5)'; g.fill();
+    wash(g, c => rr(c, cx, cy, cell, cell, cell * .18), [199 + rnd() * 6, 40, 22], rnd, [cx,cy,cell,cell], 16, .19);
     const edge = g.createLinearGradient(cx, cy, cx + cell, cy + cell);
     edge.addColorStop(0, 'rgba(0,0,6,.6)'); edge.addColorStop(0.5, 'rgba(0,0,6,0)'); edge.addColorStop(1, 'rgba(150,205,220,.16)');
     g.strokeStyle = edge; g.lineWidth = 1.5; g.stroke();
-    g.strokeStyle = 'rgba(150,205,220,.055)'; g.lineWidth = 1;
+    g.strokeStyle = 'rgba(150,205,220,.14)'; g.lineWidth = 1;
     spiral(g, cx + cell / 2, cy + cell / 2, cell * 0.2, 1.7, i * 1.3); g.stroke();
   }
 }
@@ -259,6 +263,12 @@ export function paintLand(cv, L) {
       if (free(x, y, ku * 3)) tree(g, x, y, ku * (7 + rnd() * 5), ku * (3.4 + rnd() * 1.6), rnd);
     }
   }
+  for (const side of [0, 1]) {
+    g.save(); g.translate(side ? W : 0,H); g.scale(side ? -1 : 1,1);
+    const h = L.portrait ? Math.min(W * .29, H - sy - sw + 7) : Math.min(sx * .95,H * .52);
+    foliage(g,h,rnd);
+    g.restore();
+  }
   slab(g, L, rnd, spots);
   return spots;
 }
@@ -288,7 +298,7 @@ export function makeHeaven(L) {
     g.save(); g.translate(x, y);
     g.lineWidth = 1;
     for (let i = 0; i < 3; i++) {
-      g.strokeStyle = `rgba(255,244,210,${(0.05 + 0.07 * lit) * (1 - i * 0.28) * (0.7 + 0.3 * Math.sin(t * 0.5 + i * 2))})`;
+      g.strokeStyle = `rgba(255,244,210,${(0.2 + 0.12 * lit) * (1 - i * 0.28) * (0.7 + 0.3 * Math.sin(t * 0.5 + i * 2))})`;
       circle(g, 0, 0, r * (1.55 + i * 0.6 + 0.05 * Math.sin(t * 0.4 + i))); g.stroke();
     }
     // dots on the outer ring, turning slowly
@@ -300,7 +310,7 @@ export function makeHeaven(L) {
     g.rotate(-0.42);
     g.fillStyle = 'rgba(70,96,135,.4)'; circle(g, 0, 0, r); g.fill();
     g.strokeStyle = 'rgba(200,220,240,.28)'; g.stroke();
-    const f = clamp(lit, 0.05, 1);
+    const f = .25 + .75 * lit;
     g.beginPath(); g.arc(0, 0, r, -PI / 2, PI / 2);
     if (f < 0.5) g.ellipse(0, 0, r * (1 - 2 * f), r, 0, PI / 2, -PI / 2, true);
     else g.ellipse(0, 0, r * (2 * f - 1), r, 0, PI / 2, PI * 1.5, false);
@@ -370,6 +380,87 @@ export function makeHeaven(L) {
 }
 
 // ------------------------------------------------------------- what moves on the land
+// Painted elder sprays arc inwards from the edges. Bake them into the land.
+function foliage(g,h,rnd) {
+  g.scale(h / 100,h / 100);
+  for (let i=0; i<6; i++) {
+    g.save();
+    g.translate(i*4,6); g.rotate(i*.22-.08);
+    const len = 106-i*10;
+    g.strokeStyle = i%2 ? '#3e8981' : '#32686c';
+    g.lineWidth = 1.15;
+    g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(-8,-len*.57,8,-len);g.stroke();
+    for (let j=1;j<=7;j++) {
+      const p=j/8, x=-16*p+24*p*p;
+      for (const s of [1,-1]) {
+        const a = .8*s + .2, size = (1.22-p*.6)*(8+rnd()*4);
+        g.save();g.translate(x,-len*p);g.rotate(a);
+        g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(-size*.75,-size,-1,-size*1.56);g.quadraticCurveTo(size*.65,-size,0,0);
+        g.fillStyle=hsl([166+rnd()*28,38,14+rnd()*18]);g.fill();
+        g.strokeStyle='#acf6ce40';g.lineWidth=.46;g.beginPath();g.moveTo(0,0);g.lineTo(-.5,-size);g.stroke();
+        g.restore();
+      }
+    }
+    g.fillStyle = i%2 ? '#de9666' : '#d5b976';
+    for(const [x,y] of [[8,0],[12,3],[6,5]]) {circle(g,x,y-len,1.95);g.fill();}
+    g.restore();
+  }
+}
+
+const shapes = {
+  tail: new Path2D('M-17 -28 Q-36 -9 -51 -18 Q-43 -4 -14 -8Z'),
+  bib: new Path2D('M-4 -54 Q33 -49 29 -21 Q25 -2 1 -4 Q-22 -9 -14 -34Z'),
+  wing: new Path2D('M2 -47 Q-16 -56 -29 -33 Q-34 -21 -42 -13 Q-21 -9 -9 -19 Q6 -28 2 -47'),
+  beak: new Path2D('M27 -76 Q47 -73 52 -55 Q37 -62 25 -56 Q30 -66 27 -76'),
+  stripe: new Path2D('M33 -74 Q38 -72 39 -71 Q42 -66 38 -58 L33 -58 Q37 -66 33 -74'),
+  heart: new Path2D('M0 6 Q-12 -2 -6 -6 Q-3 -8 0 -4 Q4 -9 7 -5 Q11 -1 0 6'),
+};
+
+function puffin(g,b,t,joy,prog) {
+  const {x,y,size,face}=b, ink='#112537', cream='#fff0c7', coral='#f38048';
+  const hop = joy < 1 ? Math.abs(Math.sin(joy*TAU)) * (1-joy) : 0;
+  const oval = (c,x,y,w,h,a=0) => {
+    g.fillStyle=c; g.beginPath();g.ellipse(x,y,w,h,a,0,TAU);g.fill();
+  };
+  const paint = (key,c) => { g.fillStyle=c;g.fill(shapes[key]); };
+  g.save();g.translate(x,y);g.scale(face*size/90,size/90);
+  oval('#06152588',0,1,33,4);
+  g.translate(0,-hop*18);
+  for (const foot of [-11,10]) oval(coral,foot,-2,9,3.4,-.06);
+  paint('tail',ink);
+  g.scale(1,1+Math.sin(t*2.4)*.014);
+  oval('#436379',-1,-33,33,34);oval(ink,0,-32,33,33);
+  paint('bib',cream);
+  g.save();g.translate(0,-44);g.rotate(hop*.96);g.translate(0,44);
+  paint('wing','#29495e');
+  g.strokeStyle='#598991';g.lineWidth=1.35;spiral(g,-15,-33,10,1.6,-1.7);g.stroke();
+  g.restore();
+  g.translate(3,-62); g.rotate(.055*Math.sin(t*1.6) - hop*.28);g.translate(-3,62);
+  oval('#7b9ea1',3,-64,30,27);
+  oval(ink,4,-63,30,27);
+  oval(cream,9,-62,23,20,-.14);
+  oval('#f8bb89',8,-53,5.5,2.9);
+  const blink = Math.max(.06,Math.min(1,Math.abs((t+.7)%4.7-2.35)*9));
+  oval(ink,12,-66,5.4,6*blink);
+  if(blink>.6) oval('#fffaf0',14,-68,1.6,1.6);
+  oval('#ffcb6c',26,-64,5,10,.1);
+  paint('beak',coral);paint('stripe','#ffcb6c');
+  g.beginPath();g.moveTo(28,-61);g.quadraticCurveTo(39,-63,51,-56);g.strokeStyle='#993c34';g.lineWidth=1.4;g.stroke();
+  if (prog>5.5) {
+    // A wreath of tiny sea pinks for the first 64.
+    for (let j=0;j<6;j++) {
+      const x=j*7-16, y=-87+Math.pow(j-3,2);
+      oval('#74af8f',x-3,y-3,5,2,.6);oval('#ffb293',x,y,4,4);oval('#fff0aa',x,y,1.8,1.8);
+    }
+  }
+  if (joy<1.45) {
+    g.translate(23+joy*9,-95-joy*15);
+    g.globalAlpha=Math.min(1,(1.45-joy)*2);
+    paint('heart','#ff9680');
+  }
+  g.restore();
+}
+
 export function makeScene(L, spots) {
   const { W, H, hor, shore, ku } = L, GH = H - shore, rnd = rng(777);
 
@@ -385,7 +476,7 @@ export function makeScene(L, spots) {
   const flies = Array.from({ length: 34 }, () => ({ x: rnd() * W, y: hor * 0.85 + rnd() * (H - hor * 0.85), a: 0.2 + rnd() * 0.5, b: 0.15 + rnd() * 0.4, ph: rnd() * TAU, r: 14 + rnd() * 30, s: 1.6 + rnd() * 1.6, front: rnd() < 0.25 }));
 
   // grass along the bottom edge, tall in the corners and short under the wish button
-  const maxH = clamp(H * 0.12, 54, 124), blades = [];
+  const maxH = Math.min(clamp(H * 0.12, 54, 124), L.portrait ? (H-L.by-L.S-L.m)*.46 : H), blades = [];
   for (let x = -6; x < W + 6; x += 5 + rnd() * 7) {
     const e = Math.abs((2 * x) / W - 1), h = maxH * (0.2 + 0.8 * e ** 1.7) * (0.45 + rnd() * 0.55);
     blades.push({ x, h, lean: (rnd() - 0.5) * 0.5, ph: rnd() * TAU, w: 2 + h * 0.035, tone: (rnd() * 3) | 0 });
@@ -422,7 +513,12 @@ export function makeScene(L, spots) {
     g.globalCompositeOperation = 'source-over';
   }
 
+  const side = L.bx - L.m;
+  const bird = L.portrait ?
+    { x:L.bx + L.S * .89, y:L.by - L.m + 2, size: Math.min(L.S*.178, (L.by - L.m) * .42, 86), face:-1 } :
+    { x:side * .54, y:H * .87, size:Math.min(side*.39, H*.28, 154), face:1 };
   return {
+    pet(x,y) { return Math.hypot(x - bird.x, y - bird.y + bird.size/2) < bird.size * .56; },
     // behind the stones: mist, the lit window, chimney smoke, carvings, fireflies
     back(g, t, prog) {
       for (const m of mists) {
@@ -467,9 +563,12 @@ export function makeScene(L, spots) {
     },
 
     // in front of everything: grass, fern curls, bellflowers
-    front(g, t, prog) {
+    front(g, t, prog, joy) {
       const wind = (x, ph) => Math.sin(t * 0.9 + x * 0.012 + ph) * 0.6 + Math.sin(t * 0.37 + x * 0.004) * 0.4;
       g.lineCap = 'round';
+      g.save();
+      // No blades in front of the bottom row, even on small phones.
+      g.beginPath(); g.rect(0,0,W,H); g.rect(L.bx,L.by,L.S,L.S); g.clip('evenodd');
       for (const c of curls) {
         const sw = wind(c.x, c.ph) * c.h * 0.05, tx = c.x + c.dir * c.h * 0.22 + sw, ty = H - c.h, r = c.h * 0.11;
         g.strokeStyle = '#143c44'; g.lineWidth = Math.max(2, c.h * 0.028);
@@ -495,6 +594,15 @@ export function makeScene(L, spots) {
           g.restore();
         }
       }
+      // The bird stands on the nearest rock, ahead of the taller flowers.
+      if (!L.portrait) {
+        const {x,y,size} = bird;
+        g.fillStyle = '#193845';
+        g.beginPath(); g.ellipse(x,y+size*.25,size*.71,size*.27,0,0,TAU); g.fill();
+        g.strokeStyle = '#4b7d7d'; g.lineWidth = 1.5;
+        g.beginPath(); g.ellipse(x,y+size*.25,size*.71,size*.27,0,PI,TAU); g.stroke();
+      }
+      puffin(g, bird, t, joy, prog);
       for (let tone = 0; tone < 3; tone++) {
         g.fillStyle = TONES[tone]; g.beginPath();
         for (const b of blades) {
@@ -506,6 +614,7 @@ export function makeScene(L, spots) {
         }
         g.fill();
       }
+      g.restore();
       fliesDraw(g, t, prog, true);
     },
   };

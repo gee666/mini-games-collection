@@ -1,24 +1,13 @@
-// Sundunk: tap to hop a basketball into the open hoop before the sun goes down.
-//
-// The play is the old one-button basketball game. A tap throws the ball up and
-// a little towards the hoop, and the hoops take turns, left and right. What is
-// different here is the clock: there is no bar. The sun sets at the end of the
-// street while you play and every basket pushes it back up. When it is gone
-// the game is over, the city lights come on and paper lanterns rise.
-//
-//   game.js    the rules: ball, hoops, the cloth net, score and sun
-//   sky.js     the sky, sun and far city, one fragment shader
-//   scene.js   the roof, poles, hoops, bulbs, birds and ball on a 2D canvas
-//   audio.js   the tape loop and the game sounds
-//
+// Basketball on a harbour pier. A tap hops towards the open net.
+// Every basket buys a little more daylight.
 // Add ?debug to the URL for helpers on window.__dbg.
 
-import { gameStorage } from '../../../shared/storage.js?v=0a7d373f';
-import { soundPanel } from '../../../shared/sound-panel.js?v=0a7d373f';
-import { Game, R } from './game.js?v=0a7d373f';
-import { makeSky } from './sky.js?v=0a7d373f';
-import { drawScene, palette, wirePoint } from './scene.js?v=0a7d373f';
-import { Sound } from './audio.js?v=0a7d373f';
+import { gameStorage } from '../../../shared/storage.js?v=ec11d64a';
+import { soundPanel } from '../../../shared/sound-panel.js?v=ec11d64a';
+import { Game, R } from './game.js?v=ec11d64a';
+import { makeSky } from './sky.js?v=ec11d64a';
+import { drawScene, palette, wirePoint } from './scene.js?v=ec11d64a';
+import { Sound } from './audio.js?v=ec11d64a';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -30,34 +19,41 @@ game.best = store.get('best', 0);
 const sound = new Sound();
 const sky = makeSky($('sky'));
 const cv = $('fx'), ctx = cv.getContext('2d');
-if (!sky.ok) document.body.classList.add('nogl');
+let paused = false, needsDraw = true;
+let taughtHop = store.get('hopped', false);
 
 const panel = soundPanel({
   store, button: $('snd'),
   onChange({ music, fx }, which, done) {
     sound.setLevels(music, fx);
+    if ((which || done) && (music || fx)) sound.start();
     if (which === 'fx' && done) sound.chime(4, 0.1);
   },
 });
 
 const v = { W: 0, H: 0, S: 1, x0: 0, VW: 10, VH: 20, gy: 18, left: 0, right: 10, wireY: 2, sag: 0.9, dpr: 1 };
 const fx = { trail: [], parts: [], pops: [], birds: [], far: [], flash: 0, hot: 0, wave: { t: -9, side: 1 }, sun: { x: 5, y: 5, r: 1.3 } };
-let day = 0.66, time = 0, last = 0, shownScore = -1, shownBest = -1, tickIn = 0, dayIn = 0, overAt = 0;
+let day = 0.66, time = 0, last = 0, shownScore = -1, tickIn = 0, dayIn = 0, overAt = 0;
 
 // ------------------------------------------------------------------ layout
 function resize() {
+  needsDraw = true;
   const W = innerWidth, H = innerHeight;
   if (!W || !H) return;
-  const S = Math.min(W / 10, H / 11.5);
+  const S = Math.min(W / 10, H / 12.2);
   const safe = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sab')) || 0;
   v.W = W; v.H = H; v.S = S; v.dpr = Math.min(devicePixelRatio || 1, 2);
   v.VW = Math.min(W / S, 15); v.VH = H / S; v.x0 = (W - v.VW * S) / 2;
   v.gy = v.VH - clamp(v.VH * 0.1, 1.3, 2.1) - safe / S;
   v.left = -v.x0 / S; v.right = v.VW + v.x0 / S;
-  v.wireY = clamp(v.VH * 0.11, 1.7, 2.6);
+  v.wireY = clamp(v.VH * 0.082, 1.15, 2.8);
+  v.sag = clamp(v.VH * 0.085, .85, 2.4);
+  fx.trail.length = 0;
   cv.width = Math.round(W * v.dpr); cv.height = Math.round(H * v.dpr);
   cv.style.width = W + 'px'; cv.style.height = H + 'px';
   sky.resize(W, H, devicePixelRatio || 1);
+  const top = parseFloat(getComputedStyle($('hud')).top) || 0;
+  game.top = (top + clamp(H * .08, 44, 68) + 3) / S;
   game.layout(v.VW, v.gy);
   document.body.classList.toggle('wide', W > H);
 }
@@ -99,6 +95,7 @@ function handle(e) {
       break;
     case 'score': {
       sound.score(e.streak, e.swish); sound.fold();
+      if (game.baskets % 3 === 0) fx.whaleAt = time;
       fx.flash = 1; fx.wave = { t: time, side: e.side };
       const n = e.swish ? 26 : 14, col = e.swish ? [255, 214, 130] : [255, 170, 110];
       for (let i = 0; i < n; i++) { const a = rnd(0, 6.283), s = rnd(2, 8); spark(e.x + rnd(-0.6, 0.6), e.y + 0.5, Math.cos(a) * s, Math.sin(a) * s - 2, rnd(0.5, 1), rnd(0.05, 0.11), col); }
@@ -115,14 +112,16 @@ function handle(e) {
       pop('+1', e.x, e.y - 0.6, 0.85, '#ffd9a0');
       bump();
       break;
+    case 'grace': note('Last shot', 1600); break;
     case 'over':
       sound.over(); sound.beat = false;
       store.set('best', game.best);
       overAt = time;
       $('overScore').textContent = e.score;
       $('overBest').textContent = e.record && e.score > 0 ? 'New best' : 'Best ' + game.best;
-      document.body.classList.remove('busy');
-      setTimeout(() => { if (game.state === 'over') $('over').classList.add('on'); }, 1700);
+      document.body.classList.remove('busy','on');
+      $('note').classList.remove('show');
+      setTimeout(() => { if (game.state === 'over') $('over').classList.add('on'); }, 780);
       break;
   }
 }
@@ -185,8 +184,12 @@ function updateFx(dt, P) {
 // -------------------------------------------------------------------- frame
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now; time += dt;
-
+  const frozen = paused || panel.open || document.hidden;
+  const dt = frozen ? 0 : Math.min(0.05, (now - last) / 1000 || 0);
+  last = now;
+  if (frozen && !needsDraw) return;
+  needsDraw = false;
+  time += dt;
   game.update(dt);
   for (const e of game.events) handle(e);
   game.events.length = 0;
@@ -197,19 +200,23 @@ function frame(now) {
   day += (want - day) * (1 - Math.exp(-dt * (st === 'over' ? 0.7 : st === 'ready' ? 2.4 : 5)));
   const P = palette(day), up = Math.max(day, 0);
   const r = clamp(v.VW * 0.13, 1.25, 1.7) * (1 + 0.22 * (1 - up));
-  const yLow = v.gy + 0.85 * r, yHigh = Math.max(v.gy - 13, 3.2);
+  const yLow = v.gy - .175 * Math.min(v.W,v.H)/v.S + .95*r, yHigh = Math.max(v.gy - 14, 3.2);
   fx.sun.x = v.VW / 2; fx.sun.r = r;
   fx.sun.y = day >= 0 ? yLow + (yHigh - yLow) * up ** 0.85 : yLow - day * 3;
 
-  updateFx(dt, P);
+  if (st === 'title') {
+    fx.sun.r = Math.min(v.W,v.H) / v.S * .21;
+    fx.sun.y = .425*v.VH + .05*Math.sin(time*.6);
+  }
+  if (!frozen) updateFx(dt, P);
 
   if ((dayIn -= dt) <= 0) { dayIn = 0.2; sound.setDay(day); }
   if (st === 'play' && game.sun < 0.2) { if ((tickIn -= dt) <= 0) { tickIn = 0.55; sound.tick(); } } else tickIn = 0;
   if (game.score !== shownScore) { shownScore = game.score; $('score').textContent = shownScore; }
-  const bestNow = Math.max(game.best, game.score);
-  if (bestNow !== shownBest) { shownBest = bestNow; $('best').textContent = game.best > 0 ? 'best ' + bestNow : ''; }
+  $('remaining').style.transform = 'scaleX(' + game.sun + ')';
+  $('remaining').style.background = game.sun < .2 ? '#ff785a' : '#ffcf72';
 
-  sky.draw(v, fx.sun, day, fx.flash, time);
+  sky.draw(v, fx.sun, day, fx.flash, time, fx.whaleAt);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, cv.width, cv.height);
   const k = v.S * v.dpr;
@@ -221,14 +228,38 @@ function frame(now) {
 function begin() {
   sound.start(); sound.beat = true; sound.begin();
   game.reset();
-  fx.trail.length = 0; fx.pops.length = 0;
+  document.activeElement?.blur();
+  if (!taughtHop) note('Tap again in midair', 4100);
+  fx.trail.length = 0; fx.pops.length = 0; fx.whaleAt = null;
   $('title').classList.remove('on'); $('over').classList.remove('on');
   document.body.classList.add('on');
 }
 
+function pause(on) {
+  if (!['play','grace','ready'].includes(game.state)) return;
+  document.activeElement?.blur();
+  paused = on;
+  $('paused').classList.toggle('on', on);
+  $('pause').style.visibility = on ? 'hidden' : '';
+  sound.beat = !on;
+}
+$('pause').onclick = () => pause(true);
+$('resume').onclick = () => pause(false);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && game.state !== 'ready') pause(true);
+});
 function tap() {
+  if (paused) return;
   if (panel.open) { panel.close(); return; }
-  if (game.tap()) document.body.classList.add('busy');
+  if (game.state === 'play' && !game.ball.ground && !taughtHop) {
+    taughtHop = true;
+    store.set('hopped', true);
+    $('note').classList.remove('show');
+  }
+  if (game.tap()) {
+    document.activeElement?.blur();
+    document.body.classList.add('busy');
+  }
 }
 
 cv.addEventListener('pointerdown', (e) => { e.preventDefault(); if (e.button) return; tap(); });
@@ -238,8 +269,11 @@ $('title').addEventListener('click', (e) => { if (e.target.id !== 'begin') begin
 addEventListener('keydown', (e) => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'KeyM') { panel.toggleAll(); return; }
+  if (panel.open) return;
+  if (e.code === 'Escape' || e.code === 'KeyP') { pause(!paused); return; }
   if (!['Space', 'ArrowUp', 'Enter', 'KeyW'].includes(e.code)) return;
-  if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+  if (document.activeElement?.matches('input,button') && document.activeElement.matches(':focus-visible') && ['Enter','Space'].includes(e.code)) return;
+  if (paused) { e.preventDefault(); pause(false); return; }
   e.preventDefault();
   if ($('title').classList.contains('on') || $('over').classList.contains('on')) begin(); else tap();
 });

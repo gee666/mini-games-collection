@@ -354,6 +354,7 @@ function rainbowWool(x, y, z, o) {
 // Kinds: 1 ember, 2 honey, 3 moss, 4 dew, 5 plum, 6 rose, 7 fern, 8 the moon wisp that fits any colour.
 // key is the colour a kind is known by: its glow, its light threads and its fireflies.
 export const SKINS = [
+  { id: 'charms', name: 'Charms' },
   {
     id: 'planets', name: 'Planets', tilt: 0.38, roll: -0.32, speed: 1 / 30,
     light: { amb: 0.14, wrap: 0.28, spec: 0.5, pow: 40, sheen: 0.12, trans: 0, atmo: 0.75, edge: 0.1, grain: 0.07 },
@@ -426,7 +427,7 @@ export const SKINS = [
   },
   { id: 'wisps', name: 'Wisps' },
 ];
-export const DEFAULT_SKIN = 'planets';
+export const DEFAULT_SKIN = 'charms';
 export const skinById = (id) => SKINS.find((s) => s.id === id) || SKINS.find((s) => s.id === DEFAULT_SKIN);
 
 // ------------------------------------------------------------- painting

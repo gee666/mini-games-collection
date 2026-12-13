@@ -252,6 +252,7 @@ export function holes(s) {
 export function toJSON(s) {
   return {
     b: Array.from(s.board), l: Array.from(s.link), q: s.queue, g: s.bag, h: s.hold, p: s.piece ? s.piece.k : 0,
+    falling: s.piece && [s.piece.x, s.piece.y, s.piece.r], canHold: s.canHold,
     sc: s.score, li: s.lines, co: s.combo, bb: s.b2b, so: s.song,
   };
 }
@@ -266,7 +267,12 @@ export function fromJSON(j, rand = Math.random) {
   s.queue = j.q.slice(); s.bag = j.g.slice(); s.hold = ok(j.h) ? j.h : 0;
   s.score = Math.max(0, j.sc | 0); s.lines = Math.max(0, j.li | 0); s.level = 1 + Math.floor(s.lines / 10);
   s.combo = j.co | 0; s.b2b = !!j.bb; s.song = Math.max(0, Math.min(SONG_FULL, j.so | 0));
-  // the piece that was falling starts again from the top
-  if (ok(j.p)) place(s, j.p); else spawn(s);
+  // Old saves only know the kind. New ones also keep the last placement.
+  const [x, y, r] = Array.isArray(j.falling) ? j.falling : [];
+  if (ok(j.p) && [x,y,r].every(Number.isInteger) && r >= 0 && r < 4 &&
+      y >= -4 && y < ROWS && fits(s,j.p,r,x,y)) s.piece = {k:j.p,x,y,r};
+  else if (ok(j.p)) place(s, j.p);
+  else spawn(s);
+  s.canHold = j.canHold !== false;
   return s.over ? null : s;
 }
