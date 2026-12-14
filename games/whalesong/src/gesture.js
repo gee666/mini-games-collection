@@ -3,6 +3,9 @@
 // if it hits the wall or the thumb rolls back to its starting point.
 const TAP_RADIUS = 5, TAP_MS = 310, NUDGE = 7;
 const VERTICAL = 11, FLICK = 38;
+// While sinking, the thumb drifts sideways a little; only a clear sideways
+// move from where the sink began steers the stone.
+const STEER = 16;
 
 export function gesture(start, cell, { shift, sink, turn, keep, drop }) {
   const x0 = start.clientX, y0 = start.clientY, t0 = start.timeStamp;
@@ -10,6 +13,7 @@ export function gesture(start, cell, { shift, sink, turn, keep, drop }) {
   const row = Math.max(18, Math.min(34, cell * .8));
   let axis = '', tap = true, direction = 0, next = 0, peak = 0, sunk = 0;
   let samples = [[t0, 0]];
+  let anchor = 0, steered = false;
 
   function slide(x) {
     if (!direction) {
@@ -37,7 +41,7 @@ export function gesture(start, cell, { shift, sink, turn, keep, drop }) {
     if (Math.hypot(dx, dy) > TAP_RADIUS) tap = false;
     if (!axis) {
       if (x >= NUDGE && x >= y) axis = 'x';
-      else if (y >= VERTICAL && y > x) axis = 'y';
+      else if (y >= VERTICAL && y > x) { axis = 'y'; anchor = dx; }
     }
     if (axis === 'x') return slide(dx);
     if (axis !== 'y') {
@@ -45,11 +49,24 @@ export function gesture(start, cell, { shift, sink, turn, keep, drop }) {
       return;
     }
 
+    // Sinking and steering share one touch: drag down, then slide sideways
+    // without lifting the finger.
+    // The first step needs a clear sideways move; after that it steps like
+    // an ordinary slide.
+    if (!steered) {
+      const steer = Math.max(STEER, stride * .5);
+      if (Math.abs(dx - anchor) >= steer) {
+        steered = true;
+        anchor += Math.sign(dx - anchor) * (steer - NUDGE);
+      }
+    }
+    if (steered) slide(dx - anchor);
+
     samples.push([event.timeStamp, dy]);
     samples = samples.filter(([t]) => event.timeStamp - t <= 100);
     const [t, lastY] = samples[0];
     const speed = (dy - lastY) / Math.max(1, event.timeStamp - t);
-    if (end && y >= FLICK && y > x * 1.2) {
+    if (end && !steered && y >= FLICK && y > x * 1.2) {
       if (dy > 0 && (ms < 225 || speed > .9)) return drop();
       if (dy < 0 && !sunk && (ms < 290 || speed < -.55)) return keep();
     }

@@ -10,15 +10,15 @@
 // drawn over it in 2D, back to front: sky and scenery, the well, the stones,
 // the sea bed and kelp in front, the bubbles that hold the next stones.
 // Add ?debug to the URL for a few helpers on window.__dbg.
-import { onGraphicsRestore } from '../../../shared/recovery.js?v=b868c493';
-import { gesture } from './gesture.js?v=b868c493';
-import * as R from './rules.js?v=b868c493';
-import { COLS, ROWS, TOP, SHAPES, BOX, SONG_FULL } from './rules.js?v=b868c493';
-import { createStones, PAL, glowColor } from './stones.js?v=b868c493';
-import { createSea } from './sea.js?v=b868c493';
-import { createSound } from './audio.js?v=b868c493';
-import { gameStorage } from '../../../shared/storage.js?v=b868c493';
-import { soundPanel } from '../../../shared/sound-panel.js?v=b868c493';
+import { onGraphicsRestore } from '../../../shared/recovery.js?v=374a8782';
+import { gesture } from './gesture.js?v=374a8782';
+import * as R from './rules.js?v=374a8782';
+import { COLS, ROWS, TOP, SHAPES, BOX, SONG_FULL } from './rules.js?v=374a8782';
+import { createStones, PAL, glowColor } from './stones.js?v=374a8782';
+import { createSea } from './sea.js?v=374a8782';
+import { createSound } from './audio.js?v=374a8782';
+import { gameStorage } from '../../../shared/storage.js?v=374a8782';
+import { soundPanel } from '../../../shared/sound-panel.js?v=374a8782';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

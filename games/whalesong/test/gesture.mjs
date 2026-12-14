@@ -44,3 +44,13 @@ test('vertical flicks are distinct from slow sinking', () => {
   assert.deepEqual(play([[1,25,300],[1,54,700]]), ['sink','sink']);
   assert.deepEqual(play([[2,13,70],[0,1,110]]), []);
 });
+
+test('one touch can sink a stone and then steer it sideways', () => {
+  // Drag down slowly, then slide right without lifting.
+  assert.deepEqual(play([[1,25,300],[2,54,700],[20,56,800],[50,57,900]]), ['sink','sink',1,1]);
+  // And left, then back right.
+  assert.deepEqual(play([[0,30,300],[-18,31,400],[-48,31,500],[-20,32,600]]), ['sink',-1,-1,1]);
+  // Small drift while sinking does not steer, and steering cancels a flick.
+  assert.deepEqual(play([[1,25,300],[8,54,700],[-9,70,800]]), ['sink','sink','sink']);
+  assert.deepEqual(play([[0,20,60],[30,60,120]]), ['sink',1,'sink','sink']);
+});

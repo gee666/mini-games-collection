@@ -52,7 +52,7 @@ The old falling-block game on the floor of a night sea. Carved stones sink into 
 
 The whale is the part that is not in the old game. Cleared rows fill a shell of ten chambers, and four rows at once fill six of them. When the shell is full you can call the whale. It swims past behind the well, and its song shakes every stone straight down into the holes under it. Any rows that fill up that way are cleared too.
 
-Tap to turn. Nudge sideways to move one column or keep dragging to move farther. Drag down to lower the stone, flick down to drop it or flick up to hold it. You can also tap the hold bubble or a full shell. On a keyboard the arrows move and turn, Space drops, C keeps, Z turns the other way, S calls the whale and P pauses. The well is saved after every stone.
+Tap to turn. Nudge sideways to move one column or keep dragging to move farther. Drag down to lower the stone, and slide sideways without lifting your finger to steer it at the last moment. Flick down to drop it or flick up to hold it. You can also tap the hold bubble or a full shell. On a keyboard the arrows move and turn, Space drops, C keeps, Z turns the other way, S calls the whale and P pauses. The well is saved after every stone.
 
 The water and sky are a fragment shader, and the colour of the water changes with each level. The rocks, standing stones and the island with its lighthouse are painted once per screen size. The kelp, jellyfish, fish, bubbles and the whale are drawn every frame. The cells of one piece are drawn joined as a single stone, and stay joined until a cleared row or the song parts them. The rules are in `games/whalesong/src/rules.js`, apart from all drawing. Add `?debug` to the URL for helpers on `window.__dbg`.
 
