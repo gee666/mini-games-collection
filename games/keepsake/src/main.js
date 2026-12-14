@@ -17,14 +17,14 @@
 //
 // Add ?debug to the URL for a few helpers on window.__dbg.
 
-import { onGraphicsRestore } from '../../../shared/recovery.js?v=aec5ff1a';
-import { gameStorage } from '../../../shared/storage.js?v=aec5ff1a';
-import { soundPanel } from '../../../shared/sound-panel.js?v=aec5ff1a';
-import { COUNTS, gridFor, makeCut, seamsOutline } from './cut.js?v=aec5ff1a';
-import { openStore } from './db.js?v=aec5ff1a';
-import { createTable } from './table.js?v=aec5ff1a';
-import { createRoom } from './room.js?v=aec5ff1a';
-import { createSound } from './audio.js?v=aec5ff1a';
+import { onGraphicsRestore } from '../../../shared/recovery.js?v=08f075aa';
+import { gameStorage } from '../../../shared/storage.js?v=08f075aa';
+import { soundPanel } from '../../../shared/sound-panel.js?v=08f075aa';
+import { COUNTS, gridFor, makeCut, seamsOutline } from './cut.js?v=08f075aa';
+import { openStore } from './db.js?v=08f075aa';
+import { createTable } from './table.js?v=08f075aa';
+import { createRoom } from './room.js?v=08f075aa';
+import { createSound } from './audio.js?v=08f075aa';
 
 const $ = (id) => document.getElementById(id);
 const store = gameStorage('keepsake');

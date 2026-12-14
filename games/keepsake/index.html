@@ -50,7 +50,7 @@
   .tag,.seal { position:absolute; top:7%; padding:5px 9px; font-size:15px; background:#0d303b; color:#ffedc3; box-shadow:0 2px 6px #06192960 }
   .tag { left:5%; border-radius:12px }
   .seal { right:5%; border-radius:50%; display:grid; padding:5px; background:var(--gold); color:#234147 }
-  #add { margin:clamp(20px,4vh,40px) auto 0; display:inline-flex; gap:10px; align-items:center; border:1px solid #f5db9c99; border-radius:30px; padding:0 24px; min-height:46px; background:#10323ae6; color:#fff1cd; font-size:18px }
+  #add { margin:0 auto clamp(20px,4vh,36px); display:inline-flex; gap:10px; align-items:center; border:1px solid #f5db9c99; border-radius:30px; padding:0 24px; min-height:46px; background:#10323ae6; color:#fff1cd; font-size:18px }
   #add:hover { background:#265258 }
   @media(max-width:660px) and (orientation:portrait) {
     header { padding:27px 0 22px }
@@ -170,8 +170,8 @@
     </svg>
     <h1>Jigsaw Puzzles</h1>
   </header>
-  <ul id="grid"></ul>
   <button id="add"><svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linecap="round"><path d="M13 4H3v17h18V11M4 18l5-6 4 4 3-3 5 5M19 2v7m-3.5-3.5h7"/><circle cx="8" cy="8" r="1"/></svg>Add a photo</button>
+  <ul id="grid"></ul>
 </main>
 
 <div id="hud">
@@ -225,7 +225,7 @@
 <div id="upd">New version, tap to load</div>
 <input id="file" type="file" accept="image/*" hidden>
 
-<script type="module" src="src/main.js?v=aec5ff1a"></script>
+<script type="module" src="src/main.js?v=08f075aa"></script>
 <script>
 // Loads the new game after a deployment. tools/stamp.mjs writes the same hash
 // into the module URL above and into version.json. The page asks for
