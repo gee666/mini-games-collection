@@ -12,9 +12,9 @@
 // place is stamped onto `board`, a canvas the size of the picture, and costs
 // nothing after that.
 
-import { makeCut, pieceOutline, seamsOutline, REACH } from './cut.js?v=08f075aa';
+import { makeCut, pieceOutline, seamsOutline, REACH } from './cut.js?v=d5393665';
 
-import { painting, filmCanvas } from './paintings.js?v=08f075aa';
+import { painting, filmCanvas } from './paintings.js?v=d5393665';
 
 const TRAY = 0, LOOSE = 1, HOME = 2, HELD = 3;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

@@ -90,7 +90,8 @@
   .corner { position:absolute; top:calc(7px + var(--st)); z-index:1 }
   #setClose { right:calc(10px + var(--sr)) }
   #setDel { left:calc(10px + var(--sl)) }
-  #setDel.sure { width:auto; border-radius:24px; padding:0 18px; color:#ffac93 }
+  #setCrop { right:calc(62px + var(--sr)) }
+  #setDel.sure,#setCrop.sure { width:auto; border-radius:24px; padding:0 18px; color:#ffac93 }
   .sheet,.opts,.count,.go { display:flex; align-items:center; justify-content:center }
   .sheet { gap:28px; flex-direction:column; animation:rise .3s }
   .shot { position:relative; border:7px solid #f9edcd; box-shadow:0 12px 25px #021019; transform:rotate(-.65deg) }
@@ -103,11 +104,11 @@
   .count button:disabled { opacity:.4 }
   .count span { min-width:126px; text-align:center }
   .count b { font-size:30px; font-weight:400 }
-  #setRange { width:96%; height:38px; appearance:none; background:none; cursor:pointer; margin:0; touch-action:none }
-  #setRange::-webkit-slider-runnable-track { height:5px; border-radius:5px; background:linear-gradient(to right,#ffda91 var(--at),#456067 var(--at)) }
-  #setRange::-webkit-slider-thumb { appearance:none; width:26px; height:26px; margin-top:-10.5px; background:#ffdf9d; border:3px double #84582c; border-radius:50%; box-shadow:0 2px 6px #061e26 }
-  #setRange::-moz-range-track { height:5px; border-radius:5px; background:linear-gradient(to right,#ffda91 var(--at),#456067 var(--at)) }
-  #setRange::-moz-range-thumb { width:22px; height:22px; background:#ffdf9d; border:3px double #84582c; border-radius:50% }
+  #setRange,#cropZoom { width:96%; height:38px; appearance:none; background:none; cursor:pointer; margin:0; touch-action:none }
+  #setRange::-webkit-slider-runnable-track,#cropZoom::-webkit-slider-runnable-track { height:5px; border-radius:5px; background:linear-gradient(to right,#ffda91 var(--at),#456067 var(--at)) }
+  #setRange::-webkit-slider-thumb,#cropZoom::-webkit-slider-thumb { appearance:none; width:26px; height:26px; margin-top:-10.5px; background:#ffdf9d; border:3px double #84582c; border-radius:50%; box-shadow:0 2px 6px #061e26 }
+  #setRange::-moz-range-track,#cropZoom::-moz-range-track { height:5px; border-radius:5px; background:linear-gradient(to right,#ffda91 var(--at),#456067 var(--at)) }
+  #setRange::-moz-range-thumb,#cropZoom::-moz-range-thumb { width:22px; height:22px; background:#ffdf9d; border:3px double #84582c; border-radius:50% }
   .go { gap:10px }
   .big,.quiet { border-radius:28px; padding:0 19px; min-height:48px; background:#ffdf9d; color:#152e35; border:1px solid #fbe4b4a6; white-space:nowrap; font-size:18px }
   .big:only-child,#setPlay:has(+ [hidden]) { padding:0 55px }
@@ -124,6 +125,23 @@
     .go button { padding:0 11px; font-size:16px; min-height:44px }
   }
   @media(max-height:420px) { .opts { gap:4px } }
+  /* Framing a photo */
+  #crop { position:fixed; inset:0; z-index:8; display:none; background:#041c27d9; padding:calc(62px + var(--st)) calc(16px + var(--sr)) calc(16px + var(--sb)) calc(16px + var(--sl)) }
+  #crop.on { display:block; animation:rise .3s }
+  #cropView { position:absolute; inset:0; width:100%; height:100%; touch-action:none; cursor:grab }
+  #cropView:active { cursor:grabbing }
+  #cropClose { right:calc(10px + var(--sr)) }
+  .cropBar { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(14px + var(--sb)); width:min(calc(100% - 32px - var(--sl) - var(--sr)),520px); display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px 14px; pointer-events:none }
+  .cropBar > * { pointer-events:auto }
+  .shapes { display:flex; gap:6px }
+  .shapes button { width:44px; height:44px; padding:0; display:grid; place-items:center; border-radius:50%; border:1px solid #f9e5b375; background:#0b2631e8; color:#fff1cd }
+  .shapes button.on { background:var(--gold); color:#122f36 }
+  #cropZoom { flex:1 1 100% }
+  @media(orientation:landscape) and (max-height:560px) {
+    #crop { padding-top:calc(14px + var(--st)); padding-left:calc(62px + var(--sl)) }
+    .cropBar { left:auto; right:calc(14px + var(--sr)); transform:translateY(50%); bottom:50%; width:200px; flex-direction:column }
+    #cropClose { right:auto; left:calc(10px + var(--sl)) }
+  }
   #lid { position:fixed; z-index:5; top:64px; left:12px; border:4px solid #f7e8c7; box-shadow:0 8px 24px #041016b0; display:none; cursor:grab }
   #lid.on { display:block }
   #lid img { display:block; max-width:min(42vw,300px); max-height:min(32vh,300px); pointer-events:none }
@@ -200,6 +218,7 @@
 <div id="setup" role="dialog" aria-label="Choose the number of pieces">
   <button id="setDel" class="corner" title="Delete this picture" aria-label="Delete this picture" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15M9.5 7V4.500h5V7M6.5 7l.9 12.500h9.200L17.5 7M10 10.500v6M14 10.500v6"/></svg></button>
   <button id="setClose" class="corner" title="Close" aria-label="Close"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  <button id="setCrop" class="corner" title="Frame this picture" aria-label="Frame this picture" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 2.5v15h15M2.5 6.5h15v15"/></svg></button>
   <div class="sheet">
     <div class="shot"><img id="setImg" alt="" draggable="false"><canvas id="setCut"></canvas></div>
     <div class="opts">
@@ -214,6 +233,21 @@
   </div>
 </div>
 
+<div id="crop" role="dialog" aria-label="Frame the picture">
+  <canvas id="cropView"></canvas>
+  <button id="cropClose" class="corner" title="Close" aria-label="Close"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  <div class="cropBar">
+    <input id="cropZoom" type="range" min="0" max="1000" step="1" value="0" aria-label="Scale">
+    <div class="shapes">
+      <button data-a="0" title="Any shape" aria-label="Any shape"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+      <button data-a="1.5" title="Wide" aria-label="Wide"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="12" rx="1.5"/></svg></button>
+      <button data-a="1" title="Square" aria-label="Square"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="5" width="14" height="14" rx="1.5"/></svg></button>
+      <button data-a="0.6666666666666666" title="Tall" aria-label="Tall"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="3" width="12" height="18" rx="1.5"/></svg></button>
+    </div>
+    <button id="cropDone" class="big">Done</button>
+  </div>
+</div>
+
 <div id="win" role="status">
   <h2>Complete!</h2>
   <p id="winText"></p>
@@ -225,7 +259,7 @@
 <div id="upd">New version, tap to load</div>
 <input id="file" type="file" accept="image/*" hidden>
 
-<script type="module" src="src/main.js?v=08f075aa"></script>
+<script type="module" src="src/main.js?v=d5393665"></script>
 <script>
 // Loads the new game after a deployment. tools/stamp.mjs writes the same hash
 // into the module URL above and into version.json. The page asks for

@@ -3,7 +3,8 @@
 // picture files themselves and a browser lets a site keep hundreds of
 // megabytes, so no server is needed.
 //
-//   pics   { id, blob, thumb, w, h, added }      the player's pictures
+//   pics   { id, blob, thumb, w, h, added, orig, crop }   the player's pictures:
+//          blob is the framed part, orig the photo as it came and crop where the frame sits on it
 //   saves  { id, cols, rows, seed, n, ... }      one unfinished puzzle per picture
 //
 // If the browser refuses (some private windows do), everything still works

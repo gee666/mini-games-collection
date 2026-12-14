@@ -6,6 +6,7 @@
 //   table.js   the frame, the loose pieces, the tape of pieces, all input
 //   paintings.js  motion inside the six original pictures
 //   room.js    the cloth and the light on it, the dust in the air
+//   crop.js    the sheet where a photo of the player's own is framed
 //   db.js      the player's pictures and unfinished puzzles, in IndexedDB
 //   audio.js   the music box and the knocks and bells
 //
@@ -17,18 +18,20 @@
 //
 // Add ?debug to the URL for a few helpers on window.__dbg.
 
-import { onGraphicsRestore } from '../../../shared/recovery.js?v=08f075aa';
-import { gameStorage } from '../../../shared/storage.js?v=08f075aa';
-import { soundPanel } from '../../../shared/sound-panel.js?v=08f075aa';
-import { COUNTS, gridFor, makeCut, seamsOutline } from './cut.js?v=08f075aa';
-import { openStore } from './db.js?v=08f075aa';
-import { createTable } from './table.js?v=08f075aa';
-import { createRoom } from './room.js?v=08f075aa';
-import { createSound } from './audio.js?v=08f075aa';
+import { onGraphicsRestore } from '../../../shared/recovery.js?v=d5393665';
+import { gameStorage } from '../../../shared/storage.js?v=d5393665';
+import { soundPanel } from '../../../shared/sound-panel.js?v=d5393665';
+import { COUNTS, gridFor, makeCut, seamsOutline } from './cut.js?v=d5393665';
+import { openStore } from './db.js?v=d5393665';
+import { createTable } from './table.js?v=d5393665';
+import { createRoom } from './room.js?v=d5393665';
+import { createSound } from './audio.js?v=d5393665';
+import { createCropper } from './crop.js?v=d5393665';
 
 const $ = (id) => document.getElementById(id);
 const store = gameStorage('keepsake');
 const LONG = 2048; // a picture is kept no larger than this on its long side
+const ORIG = 3072; // the photo as it came is kept this large, so it can be framed again
 
 // the pictures that come with the game
 const BUILT = [
@@ -128,7 +131,7 @@ $('add').onclick = () => $('file').click();
 
 async function refresh() {
   const own = (await db.pics()).sort((a, b) => b.added - a.added)
-    .map((r) => ({ id: r.id, w: r.w, h: r.h, thumb: urlOf(r.id + ':s', r.thumb), full: () => urlOf(r.id, r.blob), own: true }));
+    .map((r) => ({ id: r.id, w: r.w, h: r.h, thumb: urlOf(r.id + ':s', r.thumb), full: () => urlOf(r.id, r.blob), own: true, rec: r }));
   pics = own.concat(BUILT);
   saves.clear();
   for (const s of await db.saves()) saves.set(s.id, s);
@@ -156,22 +159,60 @@ function paint() {
   });
 }
 
-// A new picture: scaled down if it is huge, kept as a JPEG with a small copy
-// for the gallery, then offered for cutting straight away.
+// ------------------------------------------------------------------ the player's own pictures
+const cropper = createCropper({
+  root: $('crop'), view: $('cropView'), bar: document.querySelector('.cropBar'), zoom: $('cropZoom'),
+  done: $('cropDone'), close: $('cropClose'), shapes: [...document.querySelectorAll('.shapes button')],
+  tick: () => sound.tick(),
+});
+// The framing sheet covers the gallery and the buttons while it is open.
+async function frameIt(src, w, h, crop) {
+  $('gallery').inert = $('hud').inert = true;
+  const got = await cropper.edit(src, w, h, crop);
+  $('gallery').inert = $('hud').inert = false;
+  return got;
+}
+// The framed part of a photo, kept as a JPEG with a small copy for the gallery.
+async function cutOut(src, c) {
+  const k = Math.min(1, LONG / Math.max(c.w, c.h)), cv = document.createElement('canvas');
+  cv.width = Math.max(1, Math.round(c.w * k)); cv.height = Math.max(1, Math.round(c.h * k));
+  const g = cv.getContext('2d');
+  g.fillStyle = '#f1ecdf'; g.fillRect(0, 0, cv.width, cv.height);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(src, c.x, c.y, c.w, c.h, 0, 0, cv.width, cv.height);
+  const t = 360 / Math.min(cv.width, cv.height);
+  const small = shrink(cv, cv.width, cv.height, Math.max(cv.width, cv.height) * Math.min(1, t));
+  const out = { blob: await toBlob(cv, 0.9), thumb: await toBlob(small, 0.8), w: cv.width, h: cv.height };
+  if (!out.blob || !out.thumb) throw new Error('encode');
+  return out;
+}
+function forget(id) {
+  for (const k of [id, id + ':s', id + ':o']) if (urls.has(k)) { URL.revokeObjectURL(urls.get(k)); urls.delete(k); }
+}
+
+// A new picture: scaled down if it is huge, framed by the player, then
+// offered for cutting straight away.
 async function addPicture(file) {
-  if (!file || cur || !db) return;
+  if (!file || cur || !db || cropper.open) return;
   loading(true);
+  let orig;
   try {
     let src, sw, sh;
     try { src = await createImageBitmap(file); sw = src.width; sh = src.height; }
     catch (e) { const u = URL.createObjectURL(file); try { src = await loadImage(u); } finally { URL.revokeObjectURL(u); } sw = src.naturalWidth; sh = src.naturalHeight; }
     if (!sw || !sh) throw new Error('empty');
-    const cv = shrink(src, sw, sh, LONG, '#f1ecdf');
+    orig = shrink(src, sw, sh, ORIG, '#f1ecdf');
     if (src.close) src.close();
-    const k = 360 / Math.min(cv.width, cv.height);
-    const small = shrink(cv, cv.width, cv.height, Math.max(cv.width, cv.height) * Math.min(1, k));
-    const rec = { id: 'u:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), blob: await toBlob(cv, 0.9), thumb: await toBlob(small, 0.8), w: cv.width, h: cv.height, added: Date.now() };
-    if (!rec.blob || !rec.thumb) throw new Error('encode');
+  } catch (e) {
+    loading(false); note('That file would not open'); return;
+  }
+  loading(false);
+  const crop = await frameIt(orig, orig.width, orig.height, null);
+  if (!crop) return;
+  loading(true);
+  try {
+    const rec = { id: 'u:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...(await cutOut(orig, crop)), orig: await toBlob(orig, 0.9), crop, added: Date.now() };
+    if (!rec.orig) throw new Error('encode');
     if (!(await db.putPic(rec))) { loading(false); note('No room left to keep it'); return; }
     db.persist();
     await refresh();
@@ -182,6 +223,34 @@ async function addPicture(file) {
     loading(false); note('That file would not open');
   }
 }
+// Frame one of the player's pictures again, from the photo as it came.
+// Pictures added before framing existed start from the picture itself.
+async function reframe(p) {
+  const r = p.rec, from = r.orig || r.blob;
+  closeSetup();
+  loading(true);
+  let im;
+  try { im = await loadImage(urlOf(p.id + ':o', from)); }
+  catch (e) { loading(false); note('That picture would not open'); return; }
+  loading(false);
+  const crop = await frameIt(im, im.naturalWidth, im.naturalHeight, r.orig ? r.crop : null);
+  if (!crop) { openSetup(p); return; }
+  loading(true);
+  try {
+    const rec = { ...r, ...(await cutOut(im, crop)), orig: from, crop };
+    if (!(await db.putPic(rec))) { loading(false); note('No room left to keep it'); openSetup(p); return; }
+    // the old cut no longer fits the new picture
+    await db.delSave(p.id);
+    const done = store.get('done', {});
+    if (done[p.id]) { delete done[p.id]; store.set('done', done); }
+    for (const k of [p.id, p.id + ':s']) if (urls.has(k)) { URL.revokeObjectURL(urls.get(k)); urls.delete(k); }
+    await refresh();
+    loading(false);
+    openSetup(pics.find((x) => x.id === p.id));
+  } catch (e) {
+    loading(false); note('That picture would not open');
+  }
+}
 $('file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; addPicture(f); };
 // a picture can also be dropped on the page or pasted
 addEventListener('dragover', (e) => { e.preventDefault(); if (!cur) document.body.classList.add('drop'); });
@@ -189,15 +258,15 @@ addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.class
 addEventListener('drop', (e) => {
   e.preventDefault(); document.body.classList.remove('drop');
   const f = [...(e.dataTransfer ? e.dataTransfer.files : [])].find((x) => /^image\//.test(x.type));
-  if (f && !$('setup').classList.contains('on')) addPicture(f);
+  if (f && !$('setup').classList.contains('on') && !cropper.open) addPicture(f);
 });
 addEventListener('paste', (e) => {
   const f = [...(e.clipboardData ? e.clipboardData.files : [])].find((x) => /^image\//.test(x.type));
-  if (f && !$('setup').classList.contains('on')) addPicture(f);
+  if (f && !$('setup').classList.contains('on') && !cropper.open) addPicture(f);
 });
 
 // ------------------------------------------------------------------ how many pieces
-const BIN = $('setDel').innerHTML;
+const BIN = $('setDel').innerHTML, FRAME = $('setCrop').innerHTML;
 const pick = { pic: null, seed: 1, grid: null, save: null };
 
 function openSetup(p) {
@@ -218,6 +287,8 @@ function openSetup(p) {
   $('setNew').hidden = !pick.save;
   $('setDel').hidden = !p.own; $('setDel').classList.remove('sure');
   $('setDel').innerHTML = BIN;
+  $('setCrop').hidden = !p.own; $('setCrop').classList.remove('sure');
+  $('setCrop').innerHTML = FRAME;
   count();
   $('setup').classList.add('on');
   $('gallery').inert = $('hud').inert = true;
@@ -281,10 +352,17 @@ $('setDel').onclick = async () => {
   if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Delete?'; return; }
   closeSetup();
   await db.delPic(p.id);
-  for (const k of [p.id, p.id + ':s']) if (urls.has(k)) { URL.revokeObjectURL(urls.get(k)); urls.delete(k); }
+  forget(p.id);
   const done = store.get('done', {});
   if (done[p.id]) { delete done[p.id]; store.set('done', done); }
   refresh();
+};
+
+// Framing again throws away an unfinished puzzle, so then it asks first.
+$('setCrop').onclick = () => {
+  const b = $('setCrop'), p = pick.pic;
+  if (pick.save && !b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Start over?'; return; }
+  reframe(p);
 };
 
 // ------------------------------------------------------------------ playing
@@ -429,6 +507,7 @@ function keepLidIn() {
 }
 addEventListener('resize', () => { placeNote(); if ($('setup').classList.contains('on')) drawCut(); if ($('lid').classList.contains('on')) keepLidIn(); });
 addEventListener('keydown', (e) => {
+  if (cropper.open) { if (e.key === 'Escape') cropper.cancel(); else if (e.key === 'Enter') { e.preventDefault(); cropper.accept(); } return; }
   if (e.key !== 'Escape') return;
   if ($('setup').classList.contains('on')) closeSetup(); else if ($('lid').classList.contains('on')) setLid(false);
 });
@@ -454,6 +533,6 @@ if (new URLSearchParams(location.search).has('debug')) {
     open: (i) => openSetup(pics[i]),
     start: (i, n) => play(pics[i], { ...gridFor(pics[i].w, pics[i].h, n), seed: 7 }, null),
     solve: (k = 1) => table.solve(k), scatter: (k = 10) => table.scatter(k),
-    add: addPicture, save, leave,
+    add: addPicture, reframe: (i) => reframe(pics[i]), cropper, save, leave,
   };
 }

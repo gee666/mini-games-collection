@@ -80,7 +80,7 @@ At dusk the apartment windows light up behind the hoops. Each net moves as the b
 
 Finish a built-in picture to see its own short animation. The original print stays intact.
 
-A jigsaw table in a moonlit garden. Pick one of six painted pictures or add a photo of your own, choose a size from 2 to about 1000 pieces, and put it back together. Pieces never turn. They wait on a tape along the edge of the screen. Drag a piece or tap to select it and tap again to place it near its spot. There it slides in, lights up and stays.
+A jigsaw table in a moonlit garden. Pick one of six painted pictures or add a photo of your own and frame it: drag the photo, pinch or slide to scale it, and pull the corners or sides of the frame, or pick a wide, square or tall shape. The frame button on your own picture's sheet frames it again from the photo as it came. Choose a size from 2 to about 1000 pieces, and put it back together. Pieces never turn. They wait on a tape along the edge of the screen. Drag a piece or tap to select it and tap again to place it near its spot. There it slides in, lights up and stays.
 
 Pinch or use the wheel to zoom, and drag the bare table to move around. Two quick taps show the whole frame again. The eye button brings out the finished picture as a card you can drag about and tap to enlarge. The small button on that card puts a faint copy of the picture inside the frame. Another button keeps only the edge pieces on the tape, and another sends every loose piece back to it. On a phone held sideways the tape runs down the right side.
 
