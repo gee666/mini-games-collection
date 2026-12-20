@@ -35,7 +35,7 @@ test('a small swipe shifts exactly once, including down/up with no move event', 
 test('continuous slides tolerate jitter and allow reversing, including at walls', () => {
   assert.deepEqual(play([[8,0,30],[35,1,85],[32,3,99],[37,2,120],[17,0,175]]), [1,1,-1]);
   assert.deepEqual(play([[-120,0,80],[-97,1,150]],24,true), [-1,1]);
-  assert.deepEqual(play([[10,0,30],[15,90,90]]), [1]);
+  assert.deepEqual(play([[10,0,30],[45,30,400]]), [1,1]);
 });
 
 test('vertical flicks are distinct from slow sinking', () => {
@@ -50,7 +50,20 @@ test('one touch can sink a stone and then steer it sideways', () => {
   assert.deepEqual(play([[1,25,300],[2,54,700],[20,56,800],[50,57,900]]), ['sink','sink',1,1]);
   // And left, then back right.
   assert.deepEqual(play([[0,30,300],[-18,31,400],[-48,31,500],[-20,32,600]]), ['sink',-1,-1,1]);
-  // Small drift while sinking does not steer, and steering cancels a flick.
+  // Small drift while sinking does not steer.
   assert.deepEqual(play([[1,25,300],[8,54,700],[-9,70,800]]), ['sink','sink','sink']);
-  assert.deepEqual(play([[0,20,60],[30,60,120]]), ['sink',1,'sink','sink']);
+  // A slow diagonal drag still steers and sinks.
+  assert.deepEqual(play([[0,20,200],[30,60,700]]), ['sink',1,'sink','sink']);
+});
+
+test('a sharp move roughly down always lands, ignoring sideways drift', () => {
+  // Quick flicks that lean up to ~30° land, and any step they made is undone.
+  assert.deepEqual(play([[0,20,60],[30,60,120]]), ['sink','drop']);
+  assert.deepEqual(play([[10,0,30],[15,90,90]]), [1,-1,'drop']);
+  assert.deepEqual(play([[-8,20,30],[-22,60,70],[-35,110,110]]), ['drop']);
+  // A drag that wanders sideways first, then ends in a sharp downward stroke,
+  // keeps its steps and lands.
+  assert.deepEqual(play([[0,30,300],[40,32,600],[44,40,700],[50,100,760]]), ['sink',1,1,'sink','drop']);
+  // Too sideways to count as down: it moves instead.
+  assert.deepEqual(play([[30,10,40],[70,60,110]]), [1,1,1]);
 });

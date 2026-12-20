@@ -1,5 +1,5 @@
-import { drawWhale } from './whale.js?v=374a8782';
-import { createReef } from './reef.js?v=374a8782';
+import { drawWhale } from './whale.js?v=159ed865';
+import { createReef } from './reef.js?v=159ed865';
 
 // The sea around the well.
 //

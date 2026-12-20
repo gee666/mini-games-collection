@@ -3,7 +3,7 @@
 // as one stone carrying one knot. A cell is painted once for every way it can
 // be joined to its neighbours and kept as a small picture, so a full well
 // costs a couple of hundred drawImage calls a frame.
-import { SHAPES, BOX } from './rules.js?v=374a8782';
+import { SHAPES, BOX } from './rules.js?v=159ed865';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

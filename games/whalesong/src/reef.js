@@ -1,7 +1,7 @@
 // The two halves of a row are read from the shore towards the well.
 // Keep the stone sequence, not screen coordinates, so a colony can be
 // re-grown on a different shore when the phone turns.
-import { PAL } from './stones.js?v=374a8782';
+import { PAL } from './stones.js?v=159ed865';
 
 const { sin, cos, PI, min, max } = Math;
 const clamp = u => max(0, min(1, u));
