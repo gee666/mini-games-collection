@@ -9,6 +9,10 @@
 // a wisp calls the bells in, a dandelion seed carries you over everything for a
 // few seconds, and a toadstool makes your jumps high enough to land on a barrow.
 //
+// Leverets wait on the paths. Found ones run along and raise what a bell is
+// worth. The third moon opens a gate, and behind it the way goes over the sky.
+// All bells ever caught add up, and earn new colours for the scarf.
+//
 // The country is made up as you go: meadow, wood, moor and village follow one
 // another in no fixed order, and the day goes round from morning to night and
 // back while you run. The hour is kept, so the next run starts where the last
@@ -16,20 +20,22 @@
 //
 //   rules.js   the paths, what stands on them, the hare; no drawing
 //   paint.js   watercolour: washes, paper, and every sprite, painted once
+//   flora.js   trees, arches, the gate, and what lies on the paths
 //   girl.js    the girl, drawn every frame
 //   hare.js    the hare, who can run in her place
 //   scene.js   the hill, the country on it, the sky, the hours
+//   dream.js   the road over the sky, behind the gate
 //   audio.js   the harp, the wind and the game sounds
 //
 // Add ?debug to the URL for helpers on window.__dbg.
 
-import { onGraphicsRestore } from '../../../shared/recovery.js?v=cc392606';
-import { gameStorage } from '../../../shared/storage.js?v=cc392606';
-import { soundPanel } from '../../../shared/sound-panel.js?v=cc392606';
-import { Game, autopilot, LW } from './rules.js?v=cc392606';
-import { makeScene, hourAt } from './scene.js?v=cc392606';
-import { Sound } from './audio.js?v=cc392606';
-import { paintLocket } from './characters.js?v=cc392606';
+import { onGraphicsRestore } from '../../../shared/recovery.js?v=29c6ad41';
+import { gameStorage } from '../../../shared/storage.js?v=29c6ad41';
+import { soundPanel } from '../../../shared/sound-panel.js?v=29c6ad41';
+import { Game, autopilot, LW } from './rules.js?v=29c6ad41';
+import { makeScene, hourAt } from './scene.js?v=29c6ad41';
+import { Sound } from './audio.js?v=29c6ad41';
+import { paintLocket, setDye, DYES } from './characters.js?v=29c6ad41';
 
 const $ = (id) => document.getElementById(id);
 const DAY = 140;    // seconds of running from one morning to the next
@@ -55,7 +61,34 @@ let mode = 'title', paused = false, starting = false, auto = false;
 let tod = store.get('tod', 0.03), time = 0, last = 0;
 let shownScore = -1, shownBest = -1, dark = null, nightIn = 0;
 let quality = Math.min(devicePixelRatio || 1, 2), slow = 0;
-let pace = 1, lastLuck = -1;
+let pace = 1, lastLuck = -1, lastMult = 0, lastMoons = -1;
+let far = store.get('far', 0), passedFar = false;
+let purse = store.get('purse', 0);
+
+// ------------------------------------------------------------------- scarves
+const DYE_COST = [0, 100, 300, 700, 1500];
+let worn = Math.min(store.get('dye', 0), DYES.length - 1);
+function dressUp() {
+  setDye(worn);
+  document.querySelectorAll('#dyes button').forEach((b, i) => {
+    const open = purse >= DYE_COST[i];
+    b.classList.toggle('sel', i === worn); b.classList.toggle('shut', !open);
+    b.setAttribute('aria-pressed', i === worn);
+    b.setAttribute('aria-label', open ? 'Scarf ' + (i + 1) : 'Scarf ' + (i + 1) + ', ' + (DYE_COST[i] - purse) + ' more bells');
+    b.querySelector('b').textContent = open ? '' : DYE_COST[i] - purse;
+    b.style.setProperty('--got', Math.min(1, purse / (DYE_COST[i] || 1)));
+  });
+}
+for (const [i, [dark, wool, light, trim]] of DYES.entries()) {
+  const b = document.createElement('button');
+  b.innerHTML = `<svg viewBox="0 0 44 44" aria-hidden="true"><circle class="ring" cx="22" cy="22" r="18" pathLength="100"/><circle cx="22" cy="22" r="14" fill="${wool}" stroke="${dark}" stroke-width="1.6"/><path d="M22 22c0-3 4-3 4 0s-7 5-8 0 5-9 10-6 5 13-2 15" fill="none" stroke="${light}" stroke-width="2" stroke-linecap="round"/><circle cx="14" cy="28" r="1.8" fill="${trim}"/></svg><b></b>`;
+  b.onclick = (e) => {
+    e.stopPropagation();
+    if (purse < DYE_COST[i]) { b.animate([{ transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'none' }], { duration: 180 }); return; }
+    worn = i; store.set('dye', i); dressUp(); paintLockets(); greet(3 + i);
+  };
+  $('dyes').append(b);
+}
 
 function showLuck() {
   const charge = game.clover ? 1 : game.charge / game.cost;
@@ -65,6 +98,23 @@ function showLuck() {
   $('luck').classList.toggle('ready', game.clover);
   $('luck').setAttribute('aria-label', game.clover ? 'Clover ready' : (game.cost-game.charge)+' bells to a clover');
   if (game.clover) $('luck').animate([{transform:'scale(1)'},{transform:'scale(1.3) rotate(90deg)'},{transform:'scale(1) rotate(180deg)'}],{duration:600});
+}
+
+function showFinds() {
+  if (game.mult !== lastMult) {
+    const up = game.mult > lastMult && lastMult > 0; lastMult = game.mult;
+    $('mult').textContent = '×' + game.mult; $('mult').classList.toggle('on', game.mult > 1);
+    if (up) $('mult').animate([{ transform: 'scale(1)' }, { transform: 'scale(1.7) rotate(-8deg)' }, { transform: 'scale(1)' }], { duration: 480, easing: 'ease-out' });
+  }
+  const m = game.gate || game.dream ? 3 : game.moons;
+  if (m !== lastMoons) {
+    lastMoons = m;
+    [...$('moons').children].forEach((c, i) => {
+      const on = i < m; if (on && !c.classList.contains('on')) c.animate([{ transform: 'scale(.4)' }, { transform: 'scale(1.8)' }, { transform: 'scale(1)' }], { duration: 520 });
+      c.classList.toggle('on', on);
+    });
+    $('moons').setAttribute('aria-label', m + ' of 3 moons');
+  }
 }
 
 let redraw = true;
@@ -108,9 +158,25 @@ function handle(e) {
     case 'move': if (!quiet) sound.move(); break;
     case 'bump': sound.bump(); buzz(8); scene.spark('dust', game.x + e.dir * 0.4, game.y + 0.4); break;
     case 'gift':
+      if (e.kind === 'leveret') {
+        sound.friend(game.young); buzz(8);
+        scene.spark('friend', game.x, game.y + .5, 0, game.young < 3 || lastMult < 4 ? '×' + game.mult : '+250');
+        teach('leveret', 'A friend makes bells worth more');
+        break;
+      }
+      if (e.kind === 'moon') {
+        sound.moon(game.gate ? 3 : game.moons); buzz(8);
+        scene.spark('gift', game.x, game.y + .6);
+        if (!game.gate) teach('moon', 'Three moons open a gate');
+        break;
+      }
       sound.gift(); scene.spark('gift', game.x, game.y + 0.6);
       teach(e.kind, { clover: 'A clover saves you once', wisp: 'The wisp calls the bells', seed: 'The seed carries you over', shroom: 'Jump high for a while' }[e.kind]);
       break;
+    case 'fled': scene.flee(); break;
+    case 'close': sound.close(); scene.spark('close', game.x + e.side * .5, game.y + .9, 0, '+' + e.n); break;
+    case 'dream': sound.dreaming = true; sound.gate(); buzz(20); note(''); break;
+    case 'wake': sound.dreaming = false; sound.gate(); break;
     case 'saved':
       sound.saved(); buzz(12);
       if (store.get('told:refill', false)) note('Saved by a clover!', 1050);
@@ -119,12 +185,15 @@ function handle(e) {
       scene.spark('leaves', game.x, game.y + 0.6);
       break;
     case 'over':
-      sound.crash(e.kind); sound.running = false; buzz(30);
+      sound.crash(e.kind); sound.running = false; sound.dreaming = false; buzz(30);
       scene.spark(e.kind === 'brook' ? 'splash' : 'burst', game.x, game.y + 0.4, 0.3);
       store.set('best', game.best); store.set('tod', tod % 1);
       $('overHead').textContent = e.kind === 'brook' ? 'Splash' : 'Tumbled';
       $('overScore').textContent = e.score.toLocaleString('en-US');
-      $('overBest').textContent = e.record && e.score > 0 ? 'New best' : 'Best ' + game.best.toLocaleString('en-US');
+      far = Math.max(far, Math.floor(game.z)); store.set('far', far);
+      const before = purse; purse += e.bells; store.set('purse', purse); dressUp();
+      const scarf = DYE_COST.some((c) => c > before && c <= purse);
+      $('overBest').textContent = scarf ? 'A new scarf!' : e.record && e.score > 0 ? 'New best' : 'Best ' + game.best.toLocaleString('en-US');
       mode = 'over'; note('');
       document.body.classList.remove('busy');
       setTimeout(() => { if (mode === 'over') $('over').classList.add('on'); }, 880);
@@ -177,7 +246,14 @@ function frame(now) {
 
   scene.draw(game, tod, time, step);
   redraw = false; // A paused frame still needs repainting if draw threw.
-  if (mode === 'play') showLuck();
+  if (mode === 'play') {
+    showLuck(); showFinds();
+    sound.drive = Math.max(0, Math.min(1, (game.speed - 8.6) / 10));
+    if (!passedFar && far > 60 && game.z > far) {
+      passedFar = true; note('Farthest yet', 1500); sound.gift();
+      scene.spark('friend', game.x, game.y + .6);
+    }
+  }
 
   const sc = mode === 'title' ? 0 : mode === 'over' ? shownScore : game.score;
   if (sc !== shownScore) { shownScore = sc; $('score').textContent = sc.toLocaleString('en-US'); }
@@ -202,6 +278,7 @@ function begin() {
     const seed = (Math.random() * 2 ** 31) | 0;
     game.reset(seed, { teach: !store.get('taught', false) });
     scene.reset(seed);
+    scene.farthest = far; passedFar = false; lastMult = 0; lastMoons = -1; sound.dreaming = false;
     $('count').textContent = '0';
     strokes.clear(); pace=1;
     mode = 'play'; paused = false; starting = false; sound.running = true;
@@ -289,6 +366,7 @@ paintLockets();
 for (const b of document.querySelectorAll('.who button')) {
   b.addEventListener('click', (e) => { e.stopPropagation(); setRunner(b.dataset.r); });
 }
+dressUp(); paintLockets();
 setRunner(store.get('who', 'hare'), false);
 function greet(pitch = scene.runner === 'girl' ? 5 : 2) {
   if (mode !== 'title') return;

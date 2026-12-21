@@ -1,6 +1,6 @@
 // Character paint, in hundredths of a pace. The same ears, scarf and
 // colours carry from the little choice portraits into the run.
-import { TAU, paperOver } from './paint.js?v=cc392606';
+import { TAU, paperOver } from './paint.js?v=29c6ad41';
 
 export const fur = '#ffefd0';
 export const shade = '#d4b495';
@@ -48,17 +48,39 @@ export function ear(g, b, x, y, side, rotation, length, bend, front) {
   g.restore(); g.restore();
 }
 
-// A pair of woven ends. Vary the control points separately so a ripple
-// travels to the tips even while the shoulders stay level.
+// The scarf is woven in the colours the player has earned. dark, wool, light, trim.
+export const DYES = [
+  ['#174858', '#22777a', '#6fb5a3', '#ffd985'],
+  ['#7c2f3c', '#c9544a', '#f0a184', '#ffe3a0'],
+  ['#3c3570', '#6f62b5', '#b3a5e4', '#ffd9c4'],
+  ['#8a5418', '#dd9a35', '#ffd98c', '#fff4cf'],
+  ['#20344f', '#e9e3cf', '#9fc6d8', '#7fb0d8'],
+];
+let dye = DYES[0];
+export const setDye = (i) => { dye = DYES[i] || DYES[0]; };
+
+// A pair of woven ends. The ripple travels to the tips even while the
+// shoulders stay level.
 export function scarf(g,b,time,wind,fold=0) {
-  const wave = Math.sin(time*6), tip = Math.cos(time*7.2);
+  const [dark, wool, light, trim] = dye;
   g.save(); g.scale(1-fold*.3,1-fold*.36);
-  const x = -47-wind*20, y=17+tip*6;
-  b.path('#174858',[[-9,0],[-19,15,-14,22,x*.59,29+wave*4],[x*.56,21],[x*.7,19+wave*4],[-23,15,-25,4,-19,-1]]);
-  b.path('#22777a',[[-17,0],[-31,2,x+12,17+wave*6,x-9,y-7],[x-5,y],[x-11,y+4],[x+15,y+8,-29,8,-12,9]],'#174854');
-  b.path(null,[[x,y-4],[x+1,y+4]],'#ffd985',2);
-  b.path('#206471',[[-24,-6],[-12,-2,13,-2,24,-6],[26,0,22,6],[0,15,-22,6],[-26,1,-24,-6]],'#173f52');
-  b.path(null,[[-22,0],[0,8,22,0]],'#6fb5a3',2);
+  function end(len,drop,width,phase,col) {
+    const top=[], low=[], n=14;
+    for(let i=0;i<=n;i++){
+      const t=i/n, x=-15-len*t-wind*22*t, y=5+drop*t+Math.sin(time*7.4-t*5.2+phase)*10*t*(1-.3*t);
+      const w=width*(.62+.38*t);
+      top.push([x,y-w]); low.unshift([x,y+w]);
+    }
+    const [tx,ty]=top[n], [lx,ly]=low[0];
+    b.path(col,[...top,[(tx+lx)/2+7,(ty+ly)/2],...low],dark,1.3);
+    b.path(null,[...top.slice(1,n)].map(([x,y],i)=>[x,y+width*.62]),light,1.5);
+    for(const k of [n-1,n-3]) b.path(null,[top[k],low[n-k]],trim,2);
+  }
+  end(38,25,5.6,1.4,dark);
+  end(58,8,7,0,wool);
+  b.path(wool,[[-24,-6],[-12,-2,13,-2,24,-6],[26,0,22,6],[0,15,-22,6],[-26,1,-24,-6]],dark);
+  b.path(null,[[-22,0],[0,8,22,0]],light,2);
+  for(let i=-2;i<=2;i++) b.path(null,[[i*8-1.5,6-Math.abs(i)*1.3],[i*8+1.5,8.6-Math.abs(i)*1.3]],trim,1.2);
   b.oval(-16,5,4.8,4.8,'#d79845',0,'#6b4c40');
   b.oval(-17,4,2.5,2.5,'#ffe5a0');
   g.restore();

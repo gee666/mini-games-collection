@@ -1,7 +1,9 @@
 // All sound is made here.
 //
 // Background: a small harp turning over four chords in six-eight, a low drone
-// under it and now and then a whistle. Wind all day, a bird or two, crickets
+// under it, a whistle that has a tune of its own, and a frame drum that comes in
+// with the run and quickens with it. Over the sky the drum and the drone stop
+// and the harp goes up among glass. Wind all day, a bird or two, crickets
 // at night, when the harp also plays less. Game sounds: the bells, which climb
 // a scale while they are picked up in a row, and the hare's jumps and landings.
 //
@@ -11,12 +13,17 @@ const BEAT = 0.27;   // one eighth note
 // D, B minor, G, A: bass note, then the notes the harp picks from (semitones above D2)
 const CHORDS = [[0, [12, 16, 19, 24, 28]], [-3, [9, 12, 16, 21, 24]], [-7, [5, 12, 17, 21, 24]], [-5, [7, 11, 16, 19, 23]]];
 const PENTA = [0, 2, 4, 7, 9];
+// The whistle's tune, a bar to a line: [step of the scale, eighths]
+const TUNE = [
+  [[5, 2], [4, 1], [3, 2], [2, 1]], [[4, 3], [2, 2], [4, 1]], [[4, 2], [5, 1], [4, 2], [3, 1]], [[1, 3], [3, 3]],
+  [[2, 1], [3, 1], [5, 1], [7, 2], [6, 1]], [[5, 2], [4, 1], [2, 3]], [[4, 1], [5, 1], [6, 1], [5, 2], [4, 1]], [[3, 2], [1, 1], [3, 3]],
+];
 const D2 = 73.42;
 const hz = (semi) => D2 * 2 ** (semi / 12);
 
 export class Sound {
   constructor() {
-    this.ctx = null; this.music = 0; this.level = 0; this.night = 0; this.running = false;
+    this.ctx = null; this.music = 0; this.level = 0; this.night = 0; this.running = false; this.dreaming = false; this.drive = 0;
   }
 
   start() {
@@ -110,12 +117,22 @@ export class Sound {
     const c = this.ctx;
     if (!this.music || !c || c.state !== 'running') return;
     if (this.stepAt < c.currentTime - 0.5) this.stepAt = c.currentTime + 0.05;
-    while (this.stepAt < c.currentTime + 0.25) { this.playStep(this.stepNo++, this.stepAt); this.stepAt += BEAT; }
+    while (this.stepAt < c.currentTime + 0.25) { this.playStep(this.stepNo++, this.stepAt); this.stepAt += BEAT * (this.running && !this.dreaming ? 1 - .2 * this.drive : 1); }
   }
 
   playStep(no, t) {
     if (!this.music) return;
     const s = no % 6, bar = Math.floor(no / 6), [bass, notes] = CHORDS[bar % 4], quiet = this.night > 0.5;
+    if (this.dreaming) {
+      const up = [0, 2, 4, 3, 1, 4][s];
+      this.pluck(hz(notes[up] + 12), t, .042, 2.6);
+      if (s % 3 === 0) { this.glass(hz(notes[(bar + s) % 5] + 24), t, 2.4); this.pluck(hz(bass + 24), t, .04, 2.6); }
+      return;
+    }
+    if (this.running) {
+      const hit = [1, 0, .34, .66, 0, .42][s] * (.55 + .45 * this.drive);
+      if (hit) this.drum(t, hit, s === 0 ? 74 : s === 3 ? 92 : 118);
+    }
     if (s === 0) { this.pluck(hz(bass + 12), t, 0.07, 2.4); if (bar % 2 === 0) this.drone(hz(bass), t, BEAT * 12); }
     // the harp rocks up and down the chord; some notes are left out
     const shape = [0, 2, 1, 3, 2, 4][s], lilt = s === 1 || s === 4 ? 0.02 : 0;
@@ -125,10 +142,30 @@ export class Sound {
       if (s % 2) this.pluck(hz(notes[4 - shape] + 12), t + lilt, .031, 1.25);
       this.reply--;
     }
-    // a whistle phrase every few bars
-    if (s === 0 && bar % 8 === 4 && !quiet) {
-      let at = t, k = 5 + ((Math.random() * 4) | 0);
-      for (let i = 0; i < 5; i++) { const len = BEAT * (i === 4 ? 3 : i % 2 ? 1 : 2); this.whistle(hz(24 + pent(k)), at, len); at += len; k += Math.random() < 0.6 ? 1 : -1; }
+    // the tune: eight bars of it, then eight without
+    if (s === 0 && bar % 16 >= 4 && bar % 16 < 12) {
+      let at = t; const low = quiet ? 12 : 24, beat = BEAT * (this.running ? 1 - .2 * this.drive : 1);
+      for (const [k, n] of TUNE[bar % 16 - 4]) { this.whistle(hz(low + pent(k)), at, beat * n * .92); at += beat * n; }
+    }
+  }
+
+  // a frame drum: skin and a little stick
+  drum(t, vol, f) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(f * 1.5, t); o.frequency.exponentialRampToValueAtTime(f, t + .05);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.13 * vol, t + .005); g.gain.exponentialRampToValueAtTime(.0001, t + .22);
+    o.connect(g); g.connect(this.bg); o.start(t); o.stop(t + .24);
+    const n = c.createBufferSource(), b = c.createBiquadFilter(), ng = c.createGain(); n.buffer = this.noiseBuffer(); b.type = 'bandpass'; b.frequency.value = 1500; b.Q.value = .8;
+    ng.gain.setValueAtTime(.016 * vol, t); ng.gain.exponentialRampToValueAtTime(.0001, t + .035); n.connect(b); b.connect(ng); ng.connect(this.bg); n.start(t, Math.random()); n.stop(t + .05);
+  }
+
+  // a wet finger on the rim of a glass
+  glass(f, t, len) {
+    const c = this.ctx;
+    for (const d of [-3, 4]) {
+      const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f; o.detune.value = d;
+      g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(.013, t + len * .35); g.gain.linearRampToValueAtTime(.0001, t + len);
+      o.connect(g); g.connect(this.bg); g.connect(this.wetBg); o.start(t); o.stop(t + len + .05);
     }
   }
 
@@ -229,6 +266,21 @@ export class Sound {
 
   saved() { if (!this.ok()) return; this.burst(this.ctx.currentTime, 'highpass', 3000, 0.5, 0.08, 0.3); [2, 4, 7].forEach((s, i) => this.chime(s + 5, 0.08, i * 0.06)); }
   gift() { [0, 2, 4, 7, 9, 12].forEach((s, i) => this.chime(s + 5, 0.075, i * 0.05, 1.3)); }
+  // a leveret squeaks, twice, and the bells answer
+  friend(n) {
+    if (!this.ok()) return;
+    const c = this.ctx, t0 = c.currentTime;
+    for (const i of [0, 1]) {
+      const t = t0 + i * .11, o = c.createOscillator(), g = c.createGain(); o.type = 'triangle';
+      o.frequency.setValueAtTime(900 + n * 120, t); o.frequency.exponentialRampToValueAtTime(1500 + n * 160 + i * 200, t + .06);
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.05, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + .09);
+      o.connect(g); g.connect(this.fx); g.connect(this.wet); o.start(t); o.stop(t + .1);
+    }
+    [0, 2, 5].forEach((s, i) => this.chime(s + 3 + n, .07, .2 + i * .07));
+  }
+  moon(n) { [0, 4, 7].slice(0, n).concat(n > 2 ? [9, 12, 14] : []).forEach((s, i) => this.chime(s + 2, .08, i * .11, 2.2)); }
+  close() { if (!this.ok()) return; this.burst(this.ctx.currentTime, 'bandpass', 2600, 1.4, .09, .2).frequency.exponentialRampToValueAtTime(700, this.ctx.currentTime + .18); this.chime(11, .05, .05); }
+  gate() { if (!this.ok()) return; const t = this.ctx.currentTime; this.burst(t, 'bandpass', 500, .8, .16, 1.1).frequency.exponentialRampToValueAtTime(5200, t + .9); for (let i = 0; i < 10; i++) this.chime(i + 2, .05, i * .055, 2); }
   begin() { this.reply = 0; [0, 2, 4, 7].forEach((s, i) => this.chime(s, 0.07, i * 0.07)); }
 }
 

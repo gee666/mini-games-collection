@@ -6,7 +6,8 @@
 // Shapes are given as functions that trace a path. Sprites are painted once
 // into small canvases, in paces, with the origin at the foot of the thing.
 
-import { makeRng } from './rules.js?v=cc392606';
+import { makeRng } from './rules.js?v=29c6ad41';
+import * as F from './flora.js?v=29c6ad41';
 
 export const TAU = Math.PI * 2;
 export const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
@@ -215,32 +216,6 @@ function treeRound(P, r, blossom) {
   P.stroke(spiral(-R*.44,cy-R*.43,R*.24,1.4,-1),CREAM,.46,.022);
 }
 
-function treeCloud(P, r) {
-  const th = 1.6 + r() * 1, col = pick(r, GREENS), R = 0.95 + r() * 0.3, cy = -(th + R);
-  trunk(P, th + R * 0.5);
-  for (const [dx, dy, k] of [[-R * 0.78, R * 0.25, 0.82], [R * 0.8, R * 0.3, 0.78], [0, -R * 0.35, 1]]) {
-    P.wash(circ(dx, cy + dy, R * k), tone(col, dy < 0 ? 0.1 : -0.06), { alpha: 0.95, box: [cy + dy - R * k, cy + dy + R * k], ew: 0.13 });
-    P.stroke(spiral(dx, cy + dy, R * k * 0.55, 1.8, dx < 0 ? -1 : 1, r() * TAU), CREAM, 0.42, 0.028);
-  }
-}
-
-function treeTall(P, r) {
-  const h = 4.2 + r() * 1.6, rx = 0.62 + r() * 0.2, col = pick(r, GREENS.slice(1, 5));
-  trunk(P, 1.2);
-  P.wash(ell(0, -0.7 - h / 2, rx, h / 2), col, { box: [-0.7 - h, -0.7], ew: 0.13 });
-  P.stroke((g) => { g.beginPath(); for (let i = 0; i < 4; i++) { const y = -1.1 - (h - 0.9) * (i / 4); g.moveTo(-rx * 0.5, y - 0.5); g.quadraticCurveTo(0, y + 0.1, rx * 0.5, y - 0.5); } }, CREAM, 0.34, 0.028);
-}
-
-function pine(P, r) {
-  const h = 3.6 + r() * 1.8, col = mix([84, 122, 110], [100, 136, 100], r()), n = 3;
-  trunk(P, 1, 0.1);
-  for (let i = 0; i < n; i++) {
-    const y0 = -0.55 - (h - 1.3) * (i / n), hh = (h - 0.5) / n + 0.75, w = 1.12 - i * 0.26;
-    P.wash((g) => { g.beginPath(); g.moveTo(-w, y0); g.quadraticCurveTo(-w * 0.3, y0 - hh * 0.5, 0, y0 - hh); g.quadraticCurveTo(w * 0.3, y0 - hh * 0.5, w, y0); g.quadraticCurveTo(0, y0 + 0.3, -w, y0); g.closePath(); },
-      tone(col, i * 0.07), { box: [y0 - hh, y0], ew: 0.1 });
-  }
-}
-
 function birch(P, r) {
   const h = 3.4 + r() * 1.2, col = mix([170, 180, 104], [214, 186, 104], r());
   trunk(P, h, 0.09, [232, 226, 212]);
@@ -248,15 +223,6 @@ function birch(P, r) {
   for (let i = 0; i < 5; i++) {
     const a = r() * TAU, d = 0.25 + r() * 0.5, R = 0.42 + r() * 0.26;
     P.wash(circ(Math.cos(a) * d, -h + Math.sin(a) * d * 0.7, R), tone(col, (r() - 0.5) * 0.2), { alpha: 0.82, line: 0.35, ew: 0.07 });
-  }
-}
-
-function bush(P, r) {
-  const col = pick(r, GREENS), n = 2 + ((r() * 2) | 0);
-  for (let i = 0; i < n; i++) {
-    const x = (i - (n - 1) / 2) * 0.62 + (r() - 0.5) * 0.2, R = 0.5 + r() * 0.22;
-    P.wash(arch(x, R * 2, R * 1.5, 0.6), tone(col, (r() - 0.5) * 0.18), { box: [-R * 1.5, 0], ew: 0.08 });
-    P.stroke(spiral(x, -R * 0.62, R * 0.4, 1.6, i % 2 ? 1 : -1, r() * TAU), CREAM, 0.36, 0.024);
   }
 }
 
@@ -590,11 +556,32 @@ export function makeSprites(tex, seed = 1) {
   const many = (k, fn) => Array.from({ length: k }, (_, i) => fn(i));
   const sp = {
     treeRound: many(7, (i) => S(4.4, 6.6, 64, (P, r) => treeRound(P, r, i === 6))),
-    treeCloud: many(2, () => S(4.4, 5.4, 64, treeCloud)),
-    treeTall: many(2, () => S(2.2, 7.2, 64, treeTall)),
-    pine: many(3, () => S(2.8, 6.4, 64, pine)),
+    treeCloud: many(4, (i) => S(4.8, 5.6, 72, (P, r) => F.oak(P, r, GREENS[[0, 3, 4, 1][i]]))),
+    hawthorn: many(2, (i) => S(4.8, 5.6, 72, (P, r) => F.oak(P, r, [[226, 178, 168], [228, 206, 172]][i], [[255, 236, 224], [255, 250, 236]][i]))),
+    willow: many(2, () => S(3.8, 4.8, 72, F.willow)),
+    treeTall: many(3, (i) => S(2.2, 6.9, 72, (P, r) => F.cypress(P, r, GREENS[[1, 4, 2][i]]))),
+    pine: many(3, (i) => S(2.8, 6.8, 72, (P, r) => F.fir(P, r, [[70, 124, 112], [92, 138, 104], [58, 106, 112]][i]))),
     birch: many(3, () => S(2.6, 5.8, 64, birch)),
-    bush: many(3, () => S(2.6, 1.4, 80, bush)),
+    bush: many(5, (i) => S(2.6, 1.5, 90, (P, r) => F.shrub(P, r, GREENS[i], [null, [224, 92, 78], [250, 226, 214], null, [238, 160, 176]][i]))),
+    reeds: many(2, () => S(1.6, 1.7, 100, F.reeds)),
+    foxglove: many(3, () => S(1.2, 1.6, 110, F.foxglove)),
+    poppy: many(3, () => S(1.2, 1, 120, F.poppies)),
+    fence: many(2, () => S(2.5, 1, 100, F.fence)),
+    cross: [Object.assign(S(2, 3.3, 90, (P, r) => F.highCross(P, r, false)), { lit: S(2, 3.3, 72, (P, r) => F.highCross(P, r, true)) })],
+    windmill: [S(2.4, 5.5, 72, F.windmill)],
+    sails: S(5, 5, 72, F.sails),
+    stag: many(2, () => S(2.8, 3, 96, F.stag)),
+    lily: S(0.7, 0.5, 130, F.lily),
+    arches: {
+      wood: S(7.6, 5.8, 84, F.archWood),
+      moor: Object.assign(S(7.2, 5.3, 84, (P, r) => F.archMoor(P, r, false)), { lit: S(7.2, 5.3, 60, (P, r) => F.archMoor(P, r, true)) }),
+      meadow: S(6.6, 5.1, 84, F.archMeadow),
+    },
+    gate: Object.assign(S(6.6, 6, 96, (P, r) => F.moonGate(P, r, false)), { lit: S(6.6, 6, 72, (P, r) => F.moonGate(P, r, true)) }),
+    moon: [S(1.1, 1.1, 150, F.moon)],
+    leveret: many(3, (i) => S(0.8, 1.15, 170, (P, r) => F.leveret(P, r, i))),
+    roller: many(2, () => S(1.1, 1.1, 130, F.bale)),
+    cairn: S(1.8, 2.3, 110, F.cairn),
     boulder: many(3, () => S(2.4, 1.1, 80, boulder)),
     menhir: many(4, (i) => { const w = 0.9 + (i % 3) * 0.3, h = 1.7 + ((i * 7) % 4) * 0.5, col = STONES[i % 4], seed2 = ++n; return Object.assign(makeSprite(tex, seed2, 2.2, 4, 72, (P, r) => standing(P, r, w, h, col, false)), { lit: makeSprite(tex, seed2, 2.2, 4, 72, (P, r) => standing(P, r, w, h, col, true)) }); }),
     cottage: many(3, () => { const s2 = ++n; return Object.assign(makeSprite(tex, s2, 5, 4, 72, (P, r) => cottage(P, r, false)), { lit: makeSprite(tex, s2, 5, 4, 48, (P, r) => cottage(P, r, true)), smoke: true }); }),
@@ -630,38 +617,77 @@ export function makeSprites(tex, seed = 1) {
 
 // --------------------------------------------------------------- far country
 // One band of distant hills, as wide as it is asked to be, that repeats. Hills
-// are arcs of big circles; near bands carry trees, a cottage, a tower.
+// are arcs of big circles, quilted with fields on the near bands. A hare is cut
+// into the chalk of one far hill, and castles, mills and rings of stones stand
+// along the ridges.
 export function makeHills(tex, seed, W, H, layer, cv = document.createElement('canvas')) {
   cv.width = W; cv.height = H;
   const g = cv.getContext('2d'), rnd = makeRng(seed), P = new Painter(g, tex, rnd, W, H);
-  const base = [[93, 137, 167], [70, 137, 137], [86, 145, 112]][layer];
+  const base = [[112, 150, 218], [70, 158, 178], [94, 172, 122]][layer];
+  const FIELD = [[214, 200, 122], [150, 190, 116], [92, 158, 118], [226, 178, 128], [122, 176, 142]];
   const hills = [], n = 5 + layer * 2;
   for (let i = 0; i < n; i++) {
-    const R = H * (1.1 + rnd() * 1.6) * (1 - layer * 0.12), x = ((i + rnd() * 0.7) / n) * W, top = H * (0.28 + rnd() * 0.32);
-    hills.push({ x, R, top, col: tone(base, (rnd() - 0.5) * 0.24) });
+    const R = H * (0.95 + rnd() * 1.5) * (1 - layer * 0.12), x = ((i + rnd() * 0.7) / n) * W, top = H * (0.2 + rnd() * 0.36);
+    hills.push({ x, R, top, i, col: tone(base, (rnd() - 0.5) * 0.3) });
   }
   hills.sort((a, b) => a.top - b.top);
   for (const h of hills) for (const dx of [-W, 0, W]) {
     const x = h.x + dx, cy = h.top + h.R;
     if (x + h.R < 0 || x - h.R > W) continue;
-    P.wash(circ(x, cy, h.R), h.col, { box: [h.top, H], ew: 5, lw: 1, line: 0.3, light: 0.1, bs: 2 });
-    // rings inside the hill, like the grain of its slope
-    for (let k = 1; k < 3; k++) P.stroke((g2) => { g2.beginPath(); g2.arc(x, cy + k * H * 0.11, h.R, Math.PI * 1.25, Math.PI * 1.75); }, CREAM, 0.14, 1.2);
-    if (layer > 0) {
-      const r2 = makeRng((h.x * 13 + layer) | 0);
-      for (let k = 0; k < 1 + layer * 2; k++) {
-        const a = -Math.PI / 2 + (r2() - 0.5) * 0.5, px = x + Math.cos(a) * h.R, py = cy + Math.sin(a) * h.R, s = H * (0.025 + layer * 0.014) * (0.7 + r2() * 0.6);
-        const what = r2();
-        if (what < 0.72) {
-          g.strokeStyle = rgb(tone(h.col, -0.4), 0.7); g.lineWidth = Math.max(1, s * 0.12); g.beginPath(); g.moveTo(px, py + 2); g.lineTo(px, py - s * 1.4); g.stroke();
-          P.wash(circ(px, py - s * 1.9, s), tone(h.col, -0.16 + r2() * 0.1), { ew: 2, lw: 0.8, line: 0.3, bloom: 0.6 });
-        } else if (what < 0.9) {
-          P.wash(poly([[px - s, py + 2], [px - s, py - s], [px + s, py - s], [px + s, py + 2]]), tone(CREAM, -0.12), { ew: 1.5, lw: 0.8, line: 0.3, bloom: 0.4 });
-          P.wash(poly([[px - s * 1.2, py - s], [px - s * 0.7, py - s * 1.8], [px + s * 0.7, py - s * 1.8], [px + s * 1.2, py - s]]), tone(h.col, -0.35), { ew: 1.5, lw: 0.8, line: 0.3, bloom: 0.4 });
-        } else {
-          P.wash(poly([[px - s * 0.3, py + 2], [px - s * 0.24, py - s * 3], [px, py - s * 3.7], [px + s * 0.24, py - s * 3], [px + s * 0.3, py + 2]]), tone(h.col, -0.22), { ew: 1.5, lw: 0.8, line: 0.3, bloom: 0.4 });
+    P.wash(circ(x, cy, h.R), h.col, { box: [h.top, H], ew: 5, lw: 1, line: 0.3, light: 0.16, bs: 2 });
+    const r2 = makeRng((h.x * 13 + layer) | 0);
+    g.save(); circ(x, cy, h.R - 1)(g); g.clip();
+    // light along the shoulder, and rings inside the hill like the grain of its slope
+    g.lineCap = 'round'; g.strokeStyle = 'rgba(255,248,214,.09)';
+    for (let k = 1; k < 5; k++) { g.lineWidth = H * 0.025 * k; g.beginPath(); g.arc(x, cy, h.R - H * 0.01, Math.PI * (1.1 + k * .02), Math.PI * (1.56 - k * .03)); g.stroke(); }
+    for (let k = 1; k < 5; k++) P.stroke((g2) => { g2.beginPath(); g2.arc(x, cy + k * H * 0.09, h.R, Math.PI * 1.2, Math.PI * 1.8); }, CREAM, 0.16, 1.1);
+    if (layer) for (let row = 0; row < 2 + layer; row++) {
+      // fields lie side by side along the slope, each with its furrows, and hedges between
+      const r0 = h.R - H * (0.045 + row * 0.115), r1 = r0 - H * 0.1;
+      for (let a0 = -Math.PI / 2 - 0.62 + r2() * 0.1; a0 < -Math.PI / 2 + 0.55;) {
+        const aw = (0.13 + r2() * 0.15) * (H * 1.5 / h.R), sk = 0.02 * (row % 2 ? 1 : -1);
+        if (r2() < 0.62) {
+          const path = (g2) => { g2.beginPath(); g2.arc(x, cy, r0, a0, a0 + aw - 0.008); g2.arc(x, cy, r1, a0 + aw + sk - 0.008, a0 + sk, true); g2.closePath(); };
+          P.wash(path, mix(h.col, FIELD[(r2() * 5) | 0], 0.5), { alpha: 0.6, ew: 2, line: 0, bloom: 0.6 });
+          const n = 4 + ((r2() * 3) | 0), across = r2() < 0.5;
+          P.stroke((g2) => { g2.beginPath(); for (let j = 1; j < n; j++) { const u = j / n; if (across) { const rr = r1 + (r0 - r1) * u; g2.moveTo(x + Math.cos(a0 + 0.01) * rr, cy + Math.sin(a0 + 0.01) * rr); g2.arc(x, cy, rr, a0 + 0.01, a0 + aw - 0.02); } else { const a = a0 + aw * u; g2.moveTo(x + Math.cos(a) * r0, cy + Math.sin(a) * r0); g2.lineTo(x + Math.cos(a + sk) * r1, cy + Math.sin(a + sk) * r1); } } }, CREAM, 0.24, 0.8);
         }
+        for (let j = 0; j < 5; j++) { const rr = r1 + (r0 - r1) * (j + 0.5) / 5, a = a0 + sk * (1 - j / 5); P.dot(x + Math.cos(a) * rr, cy + Math.sin(a) * rr, H * (0.007 + r2() * 0.006), tone(h.col, -0.26), 0.75); }
+        a0 += aw;
       }
+    }
+    else if (h.i % 3 === 1) {
+      // the chalk hare
+      const s = H * 0.0021, X = (u) => x + (u - 30) * s, Y = (w) => h.top + H * 0.1 + w * s;
+      const L = (pts) => P.stroke((g2) => { g2.beginPath(); g2.moveTo(X(pts[0]), Y(pts[1])); for (let j = 2; j < pts.length; j += 4) g2.quadraticCurveTo(X(pts[j]), Y(pts[j + 1]), X(pts[j + 2]), Y(pts[j + 3])); }, CREAM, 0.8, Math.max(1.4, H * 0.011));
+      L([-12, 44, 2, 26, 18, 22, 44, 14, 62, 26]); L([62, 26, 74, 28, 78, 38]); L([62, 26, 50, 8, 34, 6]); L([64, 25, 58, 6, 46, -2]); L([52, 34, 66, 46, 84, 48]); L([8, 34, -6, 48, -26, 50]);
+      P.stroke(spiral(X(12), Y(33), 9 * s, 1.7, 1, 0), CREAM, 0.8, Math.max(1.2, H * 0.009));
+    }
+    g.restore();
+    if (!layer && r2() < 0.75) continue;
+    const at = (a) => [x + Math.cos(a) * h.R, cy + Math.sin(a) * h.R];
+    for (let k = 0; k < 1 + layer * 2; k++) {
+      const a = -Math.PI / 2 + (r2() - 0.5) * 0.62, [px, py] = at(a), s = H * (0.022 + layer * 0.012) * (0.7 + r2() * 0.6), what = r2(), dk = tone(h.col, -0.3);
+      if (what < 0.66) {
+        for (let j = 0; j < 1 + ((r2() * 2.4) | 0); j++) {
+          const tx = px + (j - 1) * s * 1.7, k2 = s * (0.8 + r2() * 0.5), tall = r2() < 0.35;
+          g.strokeStyle = rgb(tone(h.col, -0.5), 0.75); g.lineWidth = Math.max(1, s * 0.14); g.beginPath(); g.moveTo(tx, py + 4); g.lineTo(tx, py - k2 * 1.5); g.stroke();
+          P.wash(tall ? ell(tx, py - k2 * 2.1, k2 * 0.55, k2 * 1.7) : circ(tx, py - k2 * 1.9, k2), mix(dk, FIELD[(r2() * 5) | 0], r2() * 0.35), { ew: 2, lw: 0.8, line: 0.35, bloom: 0.6, box: [py - k2 * 3, py] });
+          if (!tall && s > 4) P.stroke(spiral(tx, py - k2 * 1.9, k2 * 0.6, 1.6, 1, r2() * TAU), CREAM, 0.4, 0.9);
+        }
+      } else if (what < 0.84) {
+        P.wash(poly([[px - s, py + 3], [px - s, py - s], [px + s, py - s], [px + s, py + 3]]), tone(CREAM, -0.05), { ew: 1.5, lw: 0.8, line: 0.35, bloom: 0.4 });
+        P.wash(poly([[px - s * 1.25, py - s * 0.95], [px - s * 0.7, py - s * 1.9], [px + s * 0.7, py - s * 1.9], [px + s * 1.25, py - s * 0.95]]), [178, 104, 84], { ew: 1.5, lw: 0.8, line: 0.35, bloom: 0.4 });
+        P.dot(px, py - s * 0.45, s * 0.2, GOLD, 0.9);
+      } else if (what < 0.93) {
+        // a round tower and its hall
+        const st = mix(h.col, [232, 218, 192], 0.72), o = { ew: 1.5, lw: 0.8, line: 0.4, bloom: 0.4 }, roof = [164, 98, 92];
+        P.wash(poly([[px + s * 0.3, py + 3], [px + s * 0.3, py - s * 1.3], [px + s * 1.9, py - s * 1.3], [px + s * 1.9, py + 3]]), st, o);
+        P.wash(poly([[px + s * 0.2, py - s * 1.25], [px + s * 0.6, py - s * 2.1], [px + s * 1.7, py - s * 2.1], [px + s * 2.05, py - s * 1.25]]), roof, o);
+        P.wash(poly([[px - s * 0.5, py + 3], [px - s * 0.42, py - s * 2.7], [px + s * 0.42, py - s * 2.7], [px + s * 0.5, py + 3]]), tone(st, 0.15), o);
+        P.wash(poly([[px - s * 0.6, py - s * 2.65], [px, py - s * 4], [px + s * 0.6, py - s * 2.65]]), roof, o);
+        P.dot(px, py - s * 1.9, s * 0.13, GOLD, 0.9); P.dot(px + s * 1.15, py - s * 0.6, s * 0.15, GOLD, 0.9);
+      } else for (let j = -2; j <= 2; j++) P.wash((g2) => { g2.save(); g2.translate(px + j * s * 1.1, py + 2); arch(0, s * 0.62, s * (1.9 - Math.abs(j) * 0.22), 0.6)(g2); g2.restore(); }, tone(h.col, 0.34), { ew: 1.2, lw: 0.8, line: 0.35, bloom: 0.4 });
     }
   }
   return cv;

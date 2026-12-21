@@ -1,5 +1,5 @@
 // node games/harebell/test/course.mjs
-import { Game, LW, speedAt } from '../src/rules.js';
+import { Game, LW, speedAt, autopilot } from '../src/rules.js';
 
 // Approach each non-fair gift in its own lane, without a clover or boosts.
 // Use real collision and pickup rules, including the other half of a fork.
@@ -40,6 +40,28 @@ for (let seed = 1; seed <= 500; seed++) {
     if (gift.choice) seen.add('choice');
   }
 }
+// Let the careful runner play whole runs. It has to get through nearly all of
+// them, and meet everything there is on the way.
+const met = {};
+let fell = 0;
+for (let seed = 1; seed <= 60; seed++) {
+  const g = new Game();
+  g.reset(seed);
+  for (let i = 0; i < 120 * 90 && g.state === 'run'; i++) {
+    autopilot(g);
+    g.update(1 / 120);
+    for (const e of g.events) met[e.kind ?? e.type] = true;
+    if (g.dream && g.items.length) throw Error(`Something in the way over the sky: seed ${seed}`);
+    for (const o of g.items) met[o.type] = true;
+    g.events.length = 0;
+  }
+  if (g.state !== 'run') fell++;
+}
+if (fell > 3) throw Error(`The careful runner fell in ${fell} of 60 runs`);
+for (const kind of ['leveret', 'moon', 'dream', 'wake', 'hole', 'roller', 'close']) {
+  if (!met[kind]) throw Error(`Never met: ${kind}`);
+}
+
 for (const kind of ['ridge', 'grass', 'wall', 'dolmen', 'brook', 'choice']) {
   if (!seen.has(kind)) throw Error(`Missing gift route: ${kind}`);
 }

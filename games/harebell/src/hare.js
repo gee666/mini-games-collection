@@ -1,11 +1,36 @@
-import { TAU } from './paint.js?v=cc392606';
-import { brushes, ear, scarf, fur, shade, honey, ink } from './characters.js?v=cc392606';
+import { TAU } from './paint.js?v=29c6ad41';
+import { brushes, ear, scarf, fur, shade, honey, ink } from './characters.js?v=29c6ad41';
 
 const mix = (a,b,t) => a+(b-a)*t;
 const smooth = (a,b,x) => {
   const t = Math.min(1,Math.max(0,(x-a)/(b-a)));
   return t*t*(3-2*t);
 };
+
+// A leveret from behind: all ears and tail. c is its coat, light and dark.
+export function drawLeveret(g,p,c){
+  const {st,hop}=p.air?{st:.9,hop:0}:stride(p.u), b=brushes(g), {path,oval,curl}=b;
+  const [light,dark]=c, line='#7d5a50', y=-20-70*hop*(1-p.duck)+7*p.duck, head=y-19-5*st+9*p.duck;
+  g.save();g.scale(.01,.01);g.rotate(p.lean||0);
+  for(const s of [-1,1]){
+    const a=s*(.2+.16*Math.sin(p.time*5+s)+.5*(1-st)*.4+p.duck*2.1);
+    g.save();g.translate(s*7,head-7);g.rotate(a);
+    oval(0,-17,5.6,18,light,0,line);oval(0,-15,3,12.5,dark);oval(0,-31,3.6,3.6,'#60404a');
+    g.restore();
+  }
+  for(const s of [-1,1])oval(s*(9+3*st),mix(y+12,head+1,st),3.2,5.5,light,s*.2,line);
+  oval(0,head,14,13,light,0,line);
+  path(dark,[[-12,head-4],[-8,head-14,2,head-12],[0,head-3,-9,head]]);
+  oval(0,y,16,17+4*st,light,0,line);
+  oval(-1,y-3,9,10,dark,.2);
+  for(const s of [-1,1]){
+    const x=s*(16-6*st), foot=mix(y+15,y+21,st);
+    oval(s*11,y+7,8.5,10,s===1?dark:light,s*-.25,line);
+    oval(x,foot,4,4+4*st,light,s*.2,line);oval(x,foot+.5,2.2,3.4*st+.1,'#eaac99');
+  }
+  oval(0,y+9,8,7.6,'#fff8e6',0,'#d8b79a');curl(0,y+9,4.6,'#e7c499',0,1);
+  g.restore();
+}
 
 // A long push, a float, forepaw contact, then the hind legs overtake.
 // The second hind paw lands a little after the first one.
@@ -56,8 +81,8 @@ export function drawHare(g,p){
   }
   g.restore();
   // Back tapers into the nape, with a saddle of cinnamon fur.
-  oval(0,y,28,29+6*st,shade,0,'#956b57');
-  path(fur,[[-29,y+5],[-29,y-22,hx-19,head+8],[hx+18,head+6],[32,y-13,27,y+6],[22,y+29,-27,y+29,-29,y+5]]);
+  oval(0,y+6,28,23+4*st,shade,0,'#956b57');
+  path(fur,[[-29,y+5],[-29,y-22,hx-19,head+17],[hx+18,head+17],[32,y-13,27,y+6],[22,y+29,-27,y+29,-29,y+5]]);
   oval(-3,y-6,18,18+4*st,'#dfab76',-.3);
   for(const s of [-1,1]){
     const push=air?st:stride((u+.018*s+1)%1).st;

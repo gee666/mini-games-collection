@@ -9,10 +9,19 @@
 //   stone    a standing stone          go round it
 //   barrow   a long green mound        go round it, or run up its ramp and along the top
 //   brook    crosses all three paths   jump it
+//   hole     planks gone from a pier   jump it, or go round
+//   roller   a bale rolling this way   jump it, or go round
 //
 // Gifts lie on the paths now and then: a clover takes one knock, a wisp calls
 // the bells in, a dandelion seed carries the runner over everything for a few
 // seconds, and a toadstool makes every jump high enough to land on a barrow.
+//
+// Leverets sit waiting on the paths. One that is found runs along behind, and
+// every one of them raises what a bell is worth: with three, four times as much.
+// A knock that the clover takes frightens one of them off.
+//
+// Moons lie on the paths as well. The third opens a gate over all three paths,
+// and behind it the way goes over the sky for a while, where nothing hurts.
 //
 // The game fills `events` as things happen; main.js turns them into sound and
 // sparks and then empties the list.
@@ -27,6 +36,9 @@ const CLOVER_COST = 24;
 const SPEED0 = 8.6, SPEED1 = 19;
 const BUFFER = .19, EDGE_GRACE = .12;
 export const FLY_T = 5, FLY_H = 3.1;   // a flight: seconds, and how high
+export const DREAM_T = 13;             // seconds on the road over the sky
+export const MOONS = 3, YOUNG = 3;     // moons to a gate, and how many leverets can follow
+export const ROLL = 4.2;               // how fast a bale comes this way
 export const HIGH_T = 10, HIGH = 1.42;  // high jumps: seconds, and how much harder the push
 
 export const speedAt = (dist) => Math.min(SPEED1, SPEED0 + dist * 0.0042);
@@ -75,6 +87,12 @@ export class Game {
     this.charge = 0; this.cost = 6;
     this.bells = 0; this.run = 0; this.runAt = -9; this.time = 0;
     this.items = []; this.coins = []; this.gifts = [];
+    this.points = 0; this.young = 0; this.moons = 0;
+    this.waters = [];               // lochs, where the paths go over on planks
+    this.gate = null; this.dream = null;
+    this.fromLane = 0; this.leftAt = -9;
+    this.youngAt = teach ? 150 : 60 + this.rnd() * 50;
+    this.moonAt = teach ? 170 : 70 + this.rnd() * 40;
     this.genZ = calm ? 14 : teach ? 34 : 30 + this.rnd() * 14; this.sinceGift = this.rnd() * 250; this.lastKind = '';
     this.nextFair = teach ? 110 : 100 + this.rnd() * 60;
     this.early = teach ? 1 : 0.15;   // how long barrows and brooks wait
@@ -85,13 +103,14 @@ export class Game {
     this.fill();
   }
 
-  get score() { return Math.floor(this.z) + this.bells * 10; }
+  get mult() { return 1 + this.young; }
+  get score() { return Math.floor(this.z) + this.points; }
   get ducking() { return this.slide > 0; }
 
   // ------------------------------------------------------------ the course
   fill() {
     const n = this.coins.length;
-    while (this.genZ < this.z + 190) this.segment();
+    while (this.genZ < this.z + 190 && !this.gate && !this.dream) this.segment();
     if (this.coins.length !== n) this.coins.sort((a, b) => a.z - b.z);
   }
   barrowAt(lane, z) { return this.items.some((o) => o.type === 'barrow' && o.lane === lane && z > o.z - 2 && z < o.z + o.len + 2); }
@@ -143,6 +162,8 @@ export class Game {
     let pool = [['rows', 2.3], ['slalom', 1], ['fork', 1], ['echo', 1], ['bells', 1]];
     if (z0 > 140 * this.early) pool.push(['barrows', 2.2 + hard], ['chain', 2.4]);
     if (z0 > 320 * this.early) pool.push(['brook', 1]);
+    if (z0 > 260 * this.early) pool.push(['rollers', 1.1]);
+    if (z0 > 420 * this.early) pool.push(['loch', 1.5]);
     pool = pool.filter(([k]) => k !== this.lastKind || k === 'rows');
     let pick = r() * pool.reduce((s, p) => s + p[1], 0), kind = pool[0][0];
     for (const [k, w] of pool) { if ((pick -= w) < 0) { kind = k; break; } }
@@ -154,6 +175,8 @@ export class Game {
       for (let i = 0; i < n; i++) { this.row(this.genZ, hard, [-1, 0, 1], false); this.genZ += this.gap(this.genZ) * (1 - 0.12 * hard * r()); }
     } else if (kind === 'barrows') this.barrows(hard);
     else if (kind === 'chain') this.chain(hard);
+    else if (kind === 'loch') this.loch(hard);
+    else if (kind === 'rollers') this.rollers(hard);
     else if (kind === 'brook') {
       if (r() < .45) this.crossing();
       else {
@@ -168,7 +191,114 @@ export class Game {
     if (this.sinceGift > 205 && this.nextFair - this.genZ > 95 && r() < .65) {
       this.reward(z0);
       this.sinceGift = 0;
+    } else if (z0 > this.youngAt && this.find('leveret')) this.youngAt = this.genZ + 150 + r() * 110;
+    else if (z0 > this.moonAt && this.find('moon')) this.moonAt = this.genZ + 60 + r() * 60;
+  }
+
+  // Sets a leveret or a moon down somewhere along the marked ways of this segment.
+  find(kind) {
+    const latest = this.genZ - speedAt(this.genZ) * .5;
+    const spots = this.offers.map((group) => group[0]).filter((s) => s.z <= latest && (kind === 'moon' || s.y < 1 || s.y > BH + .5));
+    if (!spots.length) return false;
+    const spot = spots[Math.floor(this.rnd() * spots.length)];
+    this.gifts.push({ ...spot, kind, got: false });
+    for (let j = this.coins.length - 1; j >= 0 && this.coins[j].z > spot.z - 40; j--) {
+      const c = this.coins[j];
+      if (c.lane === spot.lane && Math.abs(c.z - spot.z) < 1.35) this.coins.splice(j, 1);
     }
+    return true;
+  }
+
+  // Three piers over open water, with planks gone here and there. Sometimes
+  // they are gone from every pier at once and there is only the jump.
+  loch(hard) {
+    const r = this.rnd, z0 = this.genZ, n = 3 + Math.floor(r() * 3);
+    let lane = Math.floor(r() * 3) - 1, z = z0 + 9;
+    this.line(lane, z0 + 1, 4);
+    for (let i = 0; i < n; i++) {
+      const len = 2.1 + r() * .7, all = i > 0 && r() < .32;
+      if (all) {
+        for (const l of [-1, 0, 1]) this.put('hole', l, z, { len });
+        this.arc(lane, z + len / 2);
+        this.offers.push([{ lane, z: z + len / 2, y: 1.95 }]);
+      } else {
+        const next = lane === 0 ? (r() < .5 ? -1 : 1) : 0;
+        this.put('hole', lane, z, { len });
+        if (r() < .55 + .3 * hard) this.put('hole', -lane - next, z + (r() < .5 ? 0 : 1.5), { len });
+        lane = next;
+        this.line(lane, z - 1.5, 4);
+        this.offers.push([{ lane, z: z + 1.5, y: .75 }]);
+      }
+      z += len + this.gap(z);
+    }
+    const end = z - this.gap(z) * .45;
+    this.waters.push({ z: z0, len: end - z0 });
+    this.genZ = end + this.gap(end) * .8;
+  }
+
+  // Bales come rolling down the paths. They only start once they are near, so
+  // the stretch in front of the first one is left clear for them.
+  rollers(hard) {
+    const r = this.rnd, n = 2 + Math.floor(r() * 3);
+    let z = this.genZ + 17, lane = Math.floor(r() * 3) - 1;
+    this.line(lane, this.genZ + 2, 5);
+    for (let i = 0; i < n; i++) {
+      const two = r() < .4 + .35 * hard, others = shuffled([-1, 0, 1].filter((l) => l !== lane), r);
+      this.put('roller', lane, z, { spin: r() * 6 });
+      if (two) this.put('roller', others[0], z + r() * 2, { spin: r() * 6 });
+      this.line(others[1], z - 3, 4);
+      lane = others[r() < .5 ? 0 : 1];
+      z += this.gap(z) * 1.35;
+    }
+    this.genZ = z;
+  }
+
+  // The third moon. What lies beyond the crest is taken up again and the gate
+  // put there instead.
+  openGate() {
+    const cut = this.z + 76;
+    this.items = this.items.filter((o) => o.z < cut);
+    this.waters = this.waters.filter((o) => o.z < cut);
+    this.gifts = this.gifts.filter((o) => o.z < cut);
+    let z = cut;
+    for (const o of [...this.items, ...this.waters]) z = Math.max(z, o.z + o.len);
+    this.coins = this.coins.filter((c) => c.z < z);
+    z += 22;
+    for (const l of [-1, 0, 1]) this.line(l, z - 14, 7);
+    this.coins.sort((a, b) => a.z - b.z);
+    this.gate = { z };
+    this.genZ = z;
+  }
+
+  // Through the gate: ribbons of bells over the sky, in shapes to follow.
+  enterDream() {
+    const r = this.rnd, z0 = this.gate.z, end = z0 + this.speed * DREAM_T;
+    this.gate = null; this.moons = 0;
+    this.items = []; this.gifts = []; this.waters = [];
+    this.coins = this.coins.filter((c) => c.z < z0);
+    this.dream = { z0, end, at: this.time };
+    this.fly = 0; this.slide = 0;
+    let lane = this.lane, z = z0 + this.speed * 1.1;
+    while (z < end - this.speed * 1.5) {
+      const p = r();
+      if (p < .3) {                       // a leap
+        for (let i = -4; i <= 4; i++) this.coin(lane, z + 5 + i * 1.3, .55 + 2.1 * (1 - (i / 4.6) ** 2));
+        z += 13;
+      } else if (p < .55) {               // all three abreast
+        for (const l of [-1, 0, 1]) this.line(l, z + (l + 1) * .8, 4, 1.7);
+        z += 11;
+      } else {                            // a wave from side to side
+        const dir = lane || (r() < .5 ? -1 : 1);
+        for (const l of lane ? [lane, 0, -lane, 0] : [0, dir, 0, -dir]) { this.line(l, z, 3, 1.5); z += 6.2; lane = l; }
+      }
+    }
+    this.coins.sort((a, b) => a.z - b.z);
+    this.genZ = end + 34;
+    this.line(0, end + 6, 8);
+    this.coins.sort((a, b) => a.z - b.z);
+    this.nextFair = Math.max(this.nextFair, end + 170);
+    this.moonAt = end + 210; this.youngAt = Math.max(this.youngAt, end + 40);
+    this.events.push({ type: 'dream' });
   }
 
   // Replace bells rather than hiding a gift behind them. A fork can offer
@@ -391,6 +521,7 @@ export class Game {
       this.events.push({ type: 'bump', dir, edge: to < -1 || to > 1 });
       return false;
     }
+    this.fromLane = this.lane; this.leftAt = this.time;
     this.lane = to;
     this.events.push({ type: 'move', dir });
     return true;
@@ -425,9 +556,10 @@ export class Game {
     if (this.clover) {
       this.clover = false; this.safe = 1.65; this.rescuedAt = this.time;
       this.charge = 0; this.cost = CLOVER_COST;
-      if (it && it.type !== 'barrow' && it.type !== 'brook') it.gone = true;
+      if (it && it.type !== 'barrow' && it.type !== 'brook' && it.type !== 'hole') it.gone = true;
       // a barrow or a brook cannot be broken, so the clover throws the hare over
       else { this.vy = JUMP * 1.12; this.air = true; this.slide = 0; this.dive = false; this.y = Math.max(this.y, 0.05); }
+      if (this.young) { this.young--; this.events.push({ type: 'fled' }); }
       this.events.push({ type: 'saved', kind, it });
       return;
     }
@@ -435,7 +567,7 @@ export class Game {
     this.state = 'over'; this.cause = kind; this.overT = 0;
     // the runner stops dead in front of what was hit, and is thrown back off it
     this.speed = 0;
-    if (it && it.type !== 'brook' && this.z < it.z + 1) this.z = Math.min(this.z, it.z - 0.6);
+    if (it && it.type !== 'brook' && it.type !== 'hole' && this.z < it.z + 1) this.z = Math.min(this.z, it.z - 0.6);
     const record = this.score > this.best;
     if (record) this.best = this.score;
     this.events.push({ type: 'over', kind, score: this.score, bells: this.bells, record });
@@ -459,6 +591,15 @@ export class Game {
     this.wisp = Math.max(0, this.wisp - dt);
 
     this.high = Math.max(0, this.high - dt);
+    for (const it of this.items) if (it.type === 'roller' && it.z - this.z < 46) it.z -= ROLL * dt;
+    if (this.gate && this.z >= this.gate.z) this.enterDream();
+    if (this.dream) {
+      this.safe = Math.max(this.safe, .1);
+      if (this.z >= this.dream.end) {
+        this.dream = null; this.safe = Math.max(this.safe, 1.5);
+        this.events.push({ type: 'wake' });
+      }
+    }
     if (this.fly > 0) {
       // carried by the seed: over everything, and set down gently when it lets go
       this.fly -= dt; this.air = true; this.slide = 0; this.dive = false; this.vy = 0;
@@ -485,7 +626,7 @@ export class Game {
       }
     }
     if (this.air) {
-      const gravity = G * (this.dive ? 3 : 1);
+      const gravity = G * (this.dive ? 3 : this.dream ? .62 : 1);
       this.y += (this.vy - gravity * dt * .5) * dt;
       this.vy -= gravity * dt;
       if (this.y <= floor && this.vy <= 0) {
@@ -509,8 +650,19 @@ export class Game {
         if (this.z > it.z + 0.15 && z0 < it.z + it.len - 0.15 && this.y < 0.04) this.hit('brook', it);
         continue;
       }
+      if (it.type === 'hole') {
+        if (it.lane === lane && this.z > it.z + 0.2 && z0 < it.z + it.len - 0.2 && this.y < 0.04) this.hit('brook', it);
+        if (this.state === 'over') return false;
+        continue;
+      }
+      // a thing left behind at the very last moment, a whisker away
+      if (it.lane !== lane && it.lane === this.fromLane && !it.close && it.z <= this.z && it.z > z0 - .1 && this.time - this.leftAt < .3) {
+        it.close = true; this.points += 20 * this.mult;
+        this.events.push({ type: 'close', n: 20 * this.mult, side: Math.sign(it.lane * LW - this.x) });
+      }
       if (it.lane !== lane || it.z - 0.25 > this.z || it.z + 0.25 < z0) continue;
       if (it.type === 'wall' && this.y < 0.34) this.hit('wall', it);
+      else if (it.type === 'roller' && this.y < 0.6) this.hit('roller', it);
       else if (it.type === 'dolmen' && top > 0.78 && this.y < 1.75) this.hit('dolmen', it);
       else if (it.type === 'stone' && this.y < 2.3) this.hit('stone', it);
       if (this.state === 'over') return false;
@@ -531,7 +683,7 @@ export class Game {
         c.x += (this.x - c.x) * k; c.y += (cy - c.y) * k; c.z += (this.z + 0.3 - c.z) * k;
       }
       if (Math.abs(c.z - this.z) < 0.75 + this.speed * dt * 0.5 && Math.abs(c.x - this.x) < 0.62 && Math.abs(c.y - cy) < 0.85) {
-        c.got = true; this.bells++;
+        c.got = true; this.bells++; this.points += 10 * this.mult;
         if (!this.clover && ++this.charge >= this.cost) {
           this.clover = true; this.cloverAt = this.time;
           this.events.push({ type: 'gift', kind: 'clover' });
@@ -548,7 +700,11 @@ export class Game {
       }
       // A spare clover calls in the surrounding bells.
       if (g.kind === 'clover' && this.clover) g.kind = 'wisp';
-      if (g.kind === 'clover') { this.clover = true; this.cloverAt = this.time; }
+      if (g.kind === 'moon') {
+        if (++this.moons >= MOONS && !this.gate) this.openGate();
+      } else if (g.kind === 'leveret') {
+        if (this.young < YOUNG) this.young++; else this.points += 250;
+      } else if (g.kind === 'clover') { this.clover = true; this.cloverAt = this.time; }
       else if (g.kind === 'wisp') this.wisp = 9;
       else if (g.kind === 'shroom') this.high = HIGH_T;
       else {
@@ -568,6 +724,7 @@ export class Game {
     // forget what is behind, lay out what is ahead
     while (this.items.length && this.items[0].z + this.items[0].len < this.z - 12) this.items.shift();
     while (this.coins.length && this.coins[0].z < this.z - 12) this.coins.shift();
+    while (this.waters.length && this.waters[0].z + this.waters[0].len < this.z - 12) this.waters.shift();
     while (this.gifts.length && this.gifts[0].z < this.z - 12) this.gifts.shift();
     this.fill();
   }
@@ -585,6 +742,7 @@ export function autopilot(g) {
     let c = 0;
     for (const o of ahead(l, -0.5, sp * 1.5)) {
       if (o.type === 'stone') c += 9;
+      else if (o.type === 'hole') c += 1.2;
       else if (o.type === 'barrow') c += (o.z > g.z ? (o.ramp && g.y < 0.5) || (l === lane && g.y > BH - 0.4 && o.z - g.z < 7) : !shut(l)) ? 0 : 9;
       else c += 1;
     }
@@ -606,7 +764,9 @@ export function autopilot(g) {
   let busy = false;
   for (const o of ahead(l, -0.2, sp * 0.75)) {
     const d = o.z - g.z;
-    if (o.type === 'wall' || o.type === 'brook' || o.type === 'dolmen') busy = true;
+    if (o.type === 'wall' || o.type === 'brook' || o.type === 'dolmen' || o.type === 'hole' || o.type === 'roller') busy = true;
+    if (o.type === 'hole' && !g.air && d < sp * .29 - o.len / 2) g.jump();
+    if (o.type === 'roller' && !g.air && d < (sp + ROLL) * .27) g.jump();
     if ((o.type === 'wall' || o.type === 'brook') && !g.air && d < sp * 0.29 - (o.type === 'brook' ? BROOK / 2 : 0)) g.jump();
     if (o.type === 'dolmen' && d < sp * 0.3 && d > -0.5 && g.slide < 0.3) g.duck();
   }
