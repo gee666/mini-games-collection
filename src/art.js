@@ -847,7 +847,7 @@ function keepsake() {
 
 // ------------------------------------------------------------- Harebell
 // A hare runs up three paths over a round hill towards the sun in its rings.
-// Flat stones and golden bells come down the paths to meet it.
+// Flat stones and fallen stars come down the paths to meet it.
 function harebell() {
   const spiral = (ctx, x, y, r, turns, a0) => {
     ctx.beginPath();
@@ -905,14 +905,14 @@ function harebell() {
       ctx.strokeStyle = 'rgba(78,62,66,.35)'; ctx.lineWidth = 1; ctx.stroke();
       ctx.strokeStyle = 'rgba(250,242,220,.6)'; ctx.lineWidth = 1.2; spiral(ctx, tx + sw, by - R * 2.3, R * 0.6, 2.2, ph);
     }
-    // bells come down the middle path and ring as the hare takes them
+    // stars come down the middle path, turning, until the hare takes them
     const cyc = (t * 0.45) % 1;
     for (let k = 0; k < 4; k++) {
       const u = 0.34 + 0.5 * ((k + cyc * 4) % 4) / 4, s = h * 0.075 * u * u + 1.5;
       if (u > 0.8) continue;
       const bx = X(0, u), by = Y(u) - s * 1.3;
       ctx.fillStyle = 'rgba(255,230,160,.35)'; ctx.beginPath(); ctx.arc(bx, by, s * 1.7, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#f0c260'; ctx.beginPath(); ctx.moveTo(bx - s * 0.75, by + s * 0.7); ctx.quadraticCurveTo(bx - s * 0.5, by - s, bx, by - s); ctx.quadraticCurveTo(bx + s * 0.5, by - s, bx + s * 0.75, by + s * 0.7); ctx.closePath(); ctx.fill();
+      const tw = 0.4 + 0.6 * Math.abs(Math.cos(t * 2.2 + k)); ctx.fillStyle = '#f4b93e'; ctx.strokeStyle = 'rgba(150,90,40,.8)'; ctx.lineWidth = Math.max(0.6, s * 0.12); ctx.lineJoin = 'round'; ctx.beginPath(); for (let j = 0; j < 10; j++) { const a = -Math.PI / 2 + (j * TAU) / 10, q = s * (j % 2 ? 0.52 : 1.05); ctx.lineTo(bx + Math.cos(a) * q * tw, by + Math.sin(a) * q); } ctx.closePath(); ctx.fill(); ctx.stroke();
     }
     // the hare, from behind: it gathers and stretches as it goes
     const ph = t * 9, st = (Math.sin(ph) + 1) / 2, s = h * 0.2, hx = cx + Math.sin(t * 0.5) * w * 0.012, hy = h * 0.86 - s * 0.1 * (1 - Math.cos(ph)) * 0.5;

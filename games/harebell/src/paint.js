@@ -6,9 +6,11 @@
 // Shapes are given as functions that trace a path. Sprites are painted once
 // into small canvases, in paces, with the origin at the foot of the thing.
 
-import { makeRng } from './rules.js?v=85b4c404';
-import * as F from './flora.js?v=85b4c404';
-import * as K from './kin.js?v=85b4c404';
+import { makeRng } from './rules.js?v=51980154';
+import * as F from './flora.js?v=51980154';
+import * as K from './kin.js?v=51980154';
+import * as A from './afar.js?v=51980154';
+import { wheel } from './skies.js?v=51980154';
 
 export const TAU = Math.PI * 2;
 export const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
@@ -447,17 +449,14 @@ function barrowFace(P, r, bh) {
   P.stroke((g) => { g.beginPath(); g.moveTo(-0.36, -0.16); g.quadraticCurveTo(0, -0.26, 0.36, -0.16); }, CREAM, 0.4, 0.024);
 }
 
-function bell(P) {
-  const g = P.g, col = [251,174,44];
-  P.stroke(circ(0,-.24,.274),[255,246,176],.82,.019);
-  P.stroke(circ(0, -0.47, 0.045), [176, 124, 60], 0.9, 0.022);
-  P.wash((g2) => { g2.beginPath(); g2.moveTo(-0.05, -0.43); g2.bezierCurveTo(-0.16, -0.4, -0.13, -0.2, -0.2, -0.08); g2.quadraticCurveTo(0, -0.02, 0.2, -0.08); g2.bezierCurveTo(0.13, -0.2, 0.16, -0.4, 0.05, -0.43); g2.closePath(); },
-    col, { box: [-0.45, -0.03], ew: 0.04, lw: 0.018, light: 0.26, lineCol: [150, 100, 50], line: 0.7, bloom: 0.6 });
-  P.dot(0,-.045,.053,[178,97,38]);
-  P.wash(ell(0,-.085,.208,.042),[255,222,112],{ew:.012,lw:.012});
-  P.stroke(poly([[-.14,-.14],[0,-.11],[.14,-.14]],false),[143,77,37],.93,.022);
-  g.strokeStyle = 'rgba(255,250,228,.8)'; g.lineWidth = 0.028; g.lineCap = 'round';
-  g.beginPath(); g.arc(-0.02, -0.2, 0.1, Math.PI * 1.05, Math.PI * 1.5); g.stroke();
+// a star that has fallen on the path: what the runner gathers
+function fallenStar(P) {
+  const y = -0.27;
+  P.stroke(circ(0, y, 0.285), [255, 246, 176], 0.7, 0.016);
+  A.star(P, 0, y, 0.25, [255, 186, 44], { lw: 0.022, ew: 0.045 });
+  A.star(P, 0, y + 0.004, 0.165, [255, 222, 112], { line: 0, ew: 0.02, bloom: 0.3 });
+  P.stroke(spiral(0, y + 0.01, 0.095, 1.9, 1, -0.6), [160, 88, 32], 0.95, 0.024);
+  P.dot(-0.085, y - 0.085, 0.022, [255, 254, 238], 0.95);
 }
 
 function clover(P) {
@@ -542,7 +541,7 @@ function cloud(P, r) {
   P.stroke(poly([[-1.9,-.29],[.5,-.23],[2.35,-.34]],false),col,.66,.024);
 }
 
-// soft round light// soft round light, for bells, lanterns and fireflies at night
+// soft round light, for stars, lanterns and fireflies at night
 function glowSprite(col) {
   const cv = canvas(128, 128), g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   gr.addColorStop(0, rgb(col, 0.9)); gr.addColorStop(0.2, rgb(col, 0.42)); gr.addColorStop(0.55, rgb(col, 0.1)); gr.addColorStop(1, rgb(col, 0));
@@ -603,7 +602,7 @@ export function makeSprites(tex, seed = 1) {
     wall: many(3, (i) => S(1.5, 1.2, 130, (P, r) => wall(P, r, i))),
     dolmen: many(2, () => S(1.8, 2.1, 120, dolmen)),
     face: [S(1.4, 2.1, 120, (P, r) => barrowFace(P, r, 1.8))],
-    bell: [S(0.6, 0.7, 150, bell)],
+    star: [S(0.7, 0.7, 170, fallenStar)],
     clover: [S(0.9, 0.9, 150, clover)],
     wisp: [S(0.9, 0.9, 150, wisp)],
     seed: [S(0.9, 1, 150, seedHead)],
@@ -619,12 +618,26 @@ export function makeSprites(tex, seed = 1) {
 
 // Gives `obj` a member that is painted when somebody first looks at it. Until
 // then it is not enumerable, so a walk over the sprites does not paint it.
+const makers = new WeakMap();
 function later(obj, key, make) {
+  if (!makers.has(obj)) makers.set(obj, {});
+  makers.get(obj)[key] = make;
   Object.defineProperty(obj, key, { configurable: true, enumerable: false, get() { const value = make(); Object.defineProperty(this, key, { value, configurable: true, enumerable: true, writable: true }); return value; } });
 }
+export const isWaiting = (obj, key) => !!Object.getOwnPropertyDescriptor(obj, key)?.get;
+// Puts such a member away again and gives its memory back.
+export function forget(obj, key) {
+  const make = makers.get(obj)?.[key];
+  if (!make || isWaiting(obj, key)) return;
+  for (const s of [obj[key]].flat()) for (const cv of [s.cv, s.lit?.cv]) if (cv && !cv.stays) cv.width = cv.height = 0;
+  later(obj, key, make);
+}
 
-// The worlds beyond. They are many, so each thing waits until its world is near.
+// The worlds beyond. They are many, so each thing waits until its world is near,
+// and is put away once the run has left that world behind.
 function beyond(tex, sp) {
+  // some worlds borrow from the green country, and that is never put away
+  for (const v of [...Object.values(sp).flat(), ...Object.values(sp.arches)]) if (v.cv) v.cv.stays = true;
   let n = 0;
   const one = (w, h, ppu, fn) => makeSprite(tex, ++n, w, h, ppu, fn);
   // a thing that shines in the dark, and its lights on a sheet of their own
@@ -653,6 +666,23 @@ function beyond(tex, sp) {
     shore: () => lamp(8.2, 5.6, 84, K.archShore), snow: () => lamp(9, 6.4, 80, K.archSnow), deep: () => one(8.4, 5.6, 84, K.archDeep), hollow: () => lamp(8.6, 6, 84, K.archHollow),
     amber: () => one(7.6, 5.8, 84, (P, r) => { F.archWood(P, r, K.REDS, [[150, 82, 58], [232, 150, 72]]); for (const s of [-1, 1]) { K.pumpkin(P, s * 3.1, .42); K.pumpkin(P, s * 2.5, .28, [240, 164, 80]); } }),
   });
+  // the five farthest: orchard, dunes, ember, aloft and the painted page
+  const kinds = (k, w, h, ppu, fn) => () => many(k, (i) => one(w, h, ppu, (P, r) => fn(P, r, i)));
+  const lamps = (k, w, h, ppu, fn) => () => many(k, (i) => lamp(w, h, ppu, (P, r, lit) => fn(P, r, i, lit)));
+  const lampOne = (w, h, ppu, fn) => () => [lamp(w, h, ppu, fn)];
+  add(sp, {
+    cherry: kinds(4, 5, 5, 72, A.cherry), weeping: kinds(2, 4, 5, 72, A.weeping), stonelamp: lampOne(2.6, 2.7, 90, A.stonelamp), moonbridge: kinds(1, 4, 1.9, 84, A.moonbridge), parasol: kinds(2, 1.8, 1.5, 110, A.parasol), crane: kinds(2, 2.2, 2.4, 100, A.crane), bamboo: kinds(3, 2.9, 5.6, 66, A.bamboo),
+    petals: kinds(3, 1.1, .5, 120, A.petals), iris: kinds(3, .9, 1.1, 120, A.iris), softgrass: kinds(4, 2, .8, 105, A.softgrass),
+    palm: kinds(3, 4.8, 5.8, 66, A.palm), cactus: kinds(3, 1.8, 3.1, 84, A.cactus), tent: lamps(3, 4.6, 3.4, 72, A.tent), camel: kinds(2, 3.6, 2.8, 88, A.camel), waterjars: kinds(2, 1.9, 1.3, 100, A.waterjars), sandrock: kinds(3, 3.4, 4.8, 66, A.sandrock), rugline: kinds(1, 3.1, 2.1, 90, A.rugline),
+    fennec: kinds(2, 1.6, 1.2, 120, A.fennec), aloe: kinds(3, 1, 1.1, 120, A.aloe), sandgrass: kinds(4, 1.3, .8, 110, A.sandgrass),
+    firetree: lamps(4, 4.4, 5.8, 66, A.firetree), basalt: lampOne(2.6, 3.9, 74, A.basalt), vent: lampOne(2.6, 3.1, 84, A.vent), dragon: lampOne(4.6, 2.1, 90, A.dragon), obsidian: lamps(2, 2.2, 2, 90, A.obsidian), emberflower: () => many(3, () => lamp(1.3, 1.2, 120, A.emberflower)), cinder: () => many(4, () => lamp(1.7, .7, 110, A.cinder)), salamander: lampOne(1.8, .6, 120, A.salamander),
+    puff: kinds(4, 4.4, 2, 72, A.puff), islet: kinds(3, 3.4, 4, 76, A.islet), balloon: lamps(3, 2.7, 3.9, 80, A.balloon), mast: kinds(2, 2.6, 5.4, 72, A.mast), swan: kinds(2, 2.3, 1.7, 100, A.swan), starflower: () => many(3, () => lamp(1.2, .9, 120, A.starflower)), wispgrass: kinds(4, 1.6, .7, 110, A.wispgrass),
+    knottree: kinds(4, 3.6, 5.4, 78, A.knottree), quill: kinds(2, 2.8, 4.1, 78, A.quill), bookstack: kinds(2, 1.8, 1.8, 100, A.bookstack), peacock: kinds(2, 3.9, 2.7, 92, A.peacock), initial: kinds(3, 2.5, 3.9, 84, A.initial), candle: lampOne(3, 3.8, 72, A.candle), snail: kinds(3, 1.3, .8, 120, A.snail), inkvine: kinds(4, 1.3, 1, 120, A.inkvine), inkgrass: kinds(4, 1.5, .7, 110, A.inkgrass),
+  });
+  later(sp, 'wheel', () => makeSprite(tex, 6999, 4.52, 4.52, 120, wheel));
+  add(sp.arches, {
+    blossom: () => lamp(8.4, 5.8, 84, A.archBlossom), dunes: () => lamp(8.2, 5.6, 84, A.archDunes), ember: () => lamp(8.4, 5.9, 84, A.archEmber), aloft: () => lamp(8.6, 5.5, 84, A.archAloft), vellum: () => lamp(8, 6.4, 84, A.archVellum),
+  });
   // what stands on the paths, dressed for each world
   sp.skins = {};
   const dress = (name, table) => { sp.skins[name] = {}; add(sp.skins[name], table); };
@@ -662,6 +692,11 @@ function beyond(tex, sp) {
   dress('amber', { stone: () => many(2, () => one(1.7, 2.9, 110, K.amberStone)), wall: () => [one(1.6, 1.2, 130, K.pumpkinRow), sp.wall[1]], dolmen: () => many(2, () => one(2, 2.1, 120, (P, r) => K.table(P, r, [104, 86, 104], K.ivyTop))), roller: () => sp.roller, face: face([196, 138, 72], [112, 88, 108]) });
   dress('deep', { stone: () => [lamp(1.7, 3, 110, K.deepStone)], wall: () => many(3, (i) => one(1.5, 1.2, 130, (P, r) => K.clam(P, r, i))), dolmen: () => [one(1.9, 2.1, 120, K.tableCoral)], roller: () => [one(1.1, 1.1, 130, K.nautilus)], face: face([86, 146, 138], [58, 96, 128]) });
   dress('hollow', { stone: () => [lamp(2.2, 2.9, 110, K.hollowStone)], wall: () => many(3, (i) => lamp(1.6, 1.2, 130, (P, r, lit) => K.hollowWall(P, r, i, lit))), dolmen: () => [lamp(1.8, 2.1, 120, (P, r, lit) => K.table(P, r, [134, 114, 186], () => {}, [226, 206, 250], lit))], roller: () => [lamp(1.1, 1.1, 130, (P, r, lit) => K.geode(P, lit))], face: face([128, 114, 184], [84, 72, 132]) });
+  dress('blossom', { stone: () => [lamp(2.6, 2.9, 110, A.blossomStone)], wall: kinds(2, 1.6, 1.2, 130, A.blossomWall), dolmen: kinds(1, 2, 2.1, 120, A.pavilion), roller: kinds(1, 1.1, 1.1, 130, A.threadball), face: face([172, 188, 136], [136, 126, 150]) });
+  dress('dunes', { stone: kinds(1, 1.5, 2.9, 110, A.dunesStone), wall: kinds(3, 1.5, 1.2, 130, A.dunesWall), dolmen: kinds(1, 2, 2.1, 120, A.awning), roller: kinds(1, 1.1, 1.1, 130, A.tumbleweed), face: face([226, 158, 110], [150, 84, 92]) });
+  dress('ember', { stone: () => [lamp(2.1, 2.9, 110, A.emberStone)], wall: lamps(2, 1.6, 1.2, 130, A.emberWall), dolmen: () => [lamp(2, 2.1, 120, A.emberTable)], roller: () => [lamp(1.2, 1.2, 130, (P, r, lit) => A.fireball(P, lit))], face: face([112, 74, 96], [64, 50, 82]) });
+  dress('aloft', { stone: kinds(1, 1.7, 2.9, 110, A.aloftStone), wall: kinds(3, 1.6, 1.2, 130, A.aloftWall), dolmen: kinds(1, 2.1, 2.2, 120, A.aloftTable), roller: kinds(1, 1.2, 1.2, 130, A.cloudroll), face: face([206, 196, 234], [128, 126, 190]) });
+  dress('vellum', { stone: kinds(3, 1.5, 2.9, 120, A.vellumStone), wall: kinds(3, 1.5, 1.2, 130, A.vellumWall), dolmen: kinds(1, 2, 2.1, 120, A.openbook), roller: kinds(1, 1.1, 1.1, 140, A.disc), face: face([58, 134, 112], [54, 90, 164]) });
 }
 
 // --------------------------------------------------------------- far country

@@ -8,9 +8,10 @@
 //   sky      how strongly the hour gives way to the world's own light, and that light
 //   air      what drifts by; `thick` air has twice as much of it
 //   far      which set of far hills stands behind it (see vistas.js)
+//   sky2     sprites that only its sky uses
 //   birds    whether cranes and butterflies come here. open: whether there is a sky with a sun
 
-import { mix } from './paint.js?v=85b4c404';
+import { mix } from './paint.js?v=51980154';
 
 const GRASS = ['rgba(255,250,180,.32)', 'rgba(12,72,70,.3)', 'grass'];
 const GREEN = { rim: 'rgba(26,74,62,.3)', pool: [[255, 243, 183, .36], [42, 113, 97, .07], [16, 76, 92, .54]] };
@@ -57,13 +58,55 @@ export const LANDS = {
     ink: { rim: 'rgba(36,26,74,.42)', pool: [[196, 170, 230, .26], [66, 56, 130, .12], [26, 20, 74, .6]] },
     blades: ['rgba(170,240,232,.26)', 'rgba(30,22,74,.34)', 'grass'], patch: ['rgba(150,226,224,.13)', 'rgba(36,26,90,.24)'], water: [50, 110, 150], sky: 1, fixed: { tint: [44, 30, 104], a: .2, night: .82 },
     light: { top: [38, 32, 78], mid: [78, 66, 128], low: [150, 118, 170] }, dusk: { top: [24, 22, 62], mid: [52, 48, 106], low: [104, 88, 146] } },
+
+  // an old orchard in blossom, with red bridges and lanterns of stone
+  blossom: { far: 'blossom', birds: true, open: true, lilies: true, thick: true, grass: 'softgrass', verge: ['petals', 'iris', 'petals', 'petals'], air: 'sakura',
+    ground: [178, 196, 142], path: [252, 226, 214], bloom: [[250, 178, 192], [255, 222, 218], [236, 142, 170]], n: 10,
+    things: [['cherry', 6, 3.9, 15, 0.8], ['weeping', 2, 3.8, 13, 1], ['bamboo', 1.6, 4, 14, 1.2], ['moonbridge', 1.1, 3.9, 11, 0], ['stonelamp', 1.6, 2.6, 7, 0], ['parasol', 1, 2.7, 8, 0], ['crane', 1, 2.7, 9, 0], ['iris', 2.6, 2, 8, 2], ['petals', 5, 1.95, 9, 0], ['softgrass', 3, 2, 10, 2.6]],
+    ink: { rim: 'rgba(160,84,108,.3)', pool: [[255, 240, 226, .4], [226, 140, 166, .1], [96, 82, 140, .44]] },
+    blades: ['rgba(255,238,228,.42)', 'rgba(96,120,110,.26)', 'grass'], patch: ['rgba(255,206,212,.42)', 'rgba(120,150,120,.16)'], water: [92, 150, 178], sky: .64,
+    light: { top: [138, 160, 214], mid: [248, 202, 214], low: [255, 230, 206] } },
+
+  // rose-red sand, striped rock and the tents of people passing through
+  dunes: { far: 'dunes', open: true, sky2: ['balloon'], grass: 'sandgrass', verge: ['aloe', 'sandgrass', 'aloe', 'sandgrass'], air: 'sand',
+    ground: [228, 142, 108], path: [255, 226, 180], bloom: [[255, 214, 150], [214, 90, 78], [250, 236, 206]], n: 9,
+    things: [['palm', 3, 3.7, 14, 1], ['cactus', 2.6, 2.9, 12, 0], ['sandrock', 2.2, 4.2, 15, 0], ['tent', 1.5, 5, 12, 0], ['camel', 1.1, 3.6, 10, 0], ['waterjars', 1.1, 2.6, 7, 0], ['rugline', 0.8, 3.5, 8, 0.2], ['fennec', 1, 2.5, 6, 0], ['aloe', 3, 2, 9, 0.8], ['sandgrass', 4, 2, 11, 2.6]],
+    ink: { rim: 'rgba(150,66,58,.36)', pool: [[255, 238, 196, .42], [206, 84, 76, .1], [112, 50, 96, .46]] },
+    blades: ['rgba(255,226,176,.6)', 'rgba(150,58,66,.3)', 'ripple'], patch: ['rgba(255,222,160,.34)', 'rgba(166,58,76,.16)'], water: [38, 142, 152], sky: .68,
+    light: { top: [46, 134, 166], mid: [244, 210, 168], low: [255, 178, 126] } },
+
+  // where the hill is warm from inside: trees of flame, and somebody asleep on gold
+  ember: { far: 'ember', grass: 'cinder', verge: ['emberflower', 'cinder', 'emberflower', 'cinder'], air: 'spark', dark: true,
+    ground: [92, 66, 90], path: [206, 158, 152], bloom: [[255, 160, 80], [240, 96, 76], [255, 214, 130]], n: 9,
+    things: [['firetree', 5, 3.8, 15, 0.7], ['basalt', 2.6, 3.4, 14, 0], ['vent', 1.6, 3.6, 12, 0], ['obsidian', 2, 2.9, 11, 0], ['dragon', 0.7, 4.4, 9, 0], ['salamander', 1, 2.3, 5, 0], ['emberflower', 4, 2, 8, 2], ['cinder', 4, 2, 10, 2]],
+    ink: { rim: 'rgba(255,124,58,.42)', pool: [[255, 168, 108, .26], [140, 50, 66, .12], [30, 18, 50, .6]] },
+    blades: ['rgba(255,164,92,.34)', 'rgba(28,14,36,.38)', 'grass'], patch: ['rgba(255,136,66,.15)', 'rgba(28,14,38,.26)'], water: [44, 158, 170], sky: 1, fixed: { tint: [92, 22, 56], a: .1, night: .6 },
+    light: { top: [66, 36, 82], mid: [168, 64, 88], low: [255, 160, 92] }, dusk: { top: [36, 20, 58], mid: [110, 40, 74], low: [228, 110, 70] } },
+
+  // the country on top of the clouds
+  aloft: { far: 'aloft', birds: true, open: true, thick: true, grass: 'wispgrass', verge: ['starflower', 'wispgrass', 'starflower', 'wispgrass'], air: 'feather',
+    ground: [226, 214, 238], path: [255, 224, 176], bloom: [[255, 255, 252], [255, 206, 196], [190, 200, 244]], n: 9,
+    things: [['puff', 5, 3.1, 15, 0], ['islet', 2.4, 4, 13, 0, 0.6, 2.2], ['balloon', 1.8, 3.8, 13, 0, 0.3, 1.8], ['mast', 1.4, 2.8, 9, 0], ['swan', 1.4, 2.8, 9, 0], ['starflower', 4, 2, 8, 2], ['wispgrass', 4, 2, 10, 1.6]],
+    ink: { rim: 'rgba(168,118,176,.34)', pool: [[255, 246, 228, .5], [220, 176, 226, .12], [118, 116, 200, .46]] },
+    blades: ['rgba(255,255,255,.85)', 'rgba(152,130,200,.28)', 'ripple'], patch: ['rgba(255,255,255,.5)', 'rgba(170,150,220,.22)'], water: [112, 166, 224], sky: .7,
+    light: { top: [88, 136, 216], mid: [196, 198, 242], low: [255, 212, 200] } },
+
+  // a page of the old book, still wet
+  vellum: { far: 'vellum', open: true, sky2: ['wheel'], grass: 'inkgrass', verge: ['inkvine', 'inkvine', 'inkgrass', 'inkvine'], air: 'gild',
+    ground: [234, 208, 154], path: [138, 184, 176], bloom: [[208, 70, 54], [54, 90, 164], [240, 186, 76]], n: 8,
+    things: [['knottree', 5, 3.8, 14, 0], ['initial', 2, 3.2, 11, 0], ['quill', 1.4, 3.2, 10, 0.4], ['bookstack', 1.4, 2.8, 8, 0], ['peacock', 1.2, 3.5, 9, 0], ['candle', 1.3, 2.6, 6, 0], ['snail', 1.3, 2.2, 6, 0], ['inkvine', 4, 2, 9, 1.4], ['inkgrass', 3, 2, 9, 2]],
+    ink: { rim: 'rgba(54,60,120,.5)', pool: [[255, 246, 214, .42], [214, 150, 84, .08], [108, 60, 88, .42]] },
+    blades: ['rgba(190,70,54,.34)', 'rgba(54,90,164,.28)', 'ripple'], patch: ['rgba(255,240,196,.4)', 'rgba(196,120,72,.16)'], water: [54, 104, 172], sky: .95,
+    light: { top: [236, 170, 108], mid: [252, 216, 172], low: [255, 240, 208] } },
 };
 
 // little things, which stand close to the paths and are not seen from far off
 export const SMALL = new Set(['tuft', 'daisy', 'gold', 'harebell', 'heather', 'fern', 'mushroom', 'poppy', 'foxglove', 'reeds', 'grass',
-  'marram', 'thrift', 'shells', 'snowdrop', 'frostgrass', 'fallen', 'drygrass', 'hedgehog', 'anemone', 'eelgrass', 'littlecaps', 'glowfern']);
+  'marram', 'thrift', 'shells', 'snowdrop', 'frostgrass', 'fallen', 'drygrass', 'hedgehog', 'anemone', 'eelgrass', 'littlecaps', 'glowfern',
+  'petals', 'iris', 'softgrass', 'aloe', 'sandgrass', 'fennec', 'emberflower', 'cinder', 'salamander', 'starflower', 'wispgrass', 'inkvine', 'inkgrass', 'snail']);
 // how wide a shadow each lies on; things not listed get .82
-export const SHADE = { cottage: 2, snowcot: 2, windmill: 1.3, lantern: .3, seastack: 1.15, lighthouse: 1, currach: 1.3, wreck: 2, gull: .3, jelly: .4, shoal: .6, fairydoor: 1.5, icelantern: .45, snowman: .5, pumpkin: .6 };
+export const SHADE = { cottage: 2, snowcot: 2, windmill: 1.3, lantern: .3, seastack: 1.15, lighthouse: 1, currach: 1.3, wreck: 2, gull: .3, jelly: .4, shoal: .6, fairydoor: 1.5, icelantern: .45, snowman: .5, pumpkin: .6,
+  stonelamp: .5, moonbridge: 1.7, parasol: .6, crane: .4, bamboo: .9, tent: 1.9, camel: 1.1, sandrock: 1.2, rugline: 1.4, basalt: 1.1, vent: 1.1, dragon: 1.8, puff: 1.6, islet: 1, balloon: .5, mast: .4, candle: .4, quill: .55, bookstack: .8, initial: .6 };
 
 const lerp = (a, b, t) => a + (b - a) * t;
 // The hour as it looks in one world. It bends to the world's own light by day

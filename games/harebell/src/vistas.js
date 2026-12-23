@@ -2,12 +2,14 @@
 //
 // Every world has three painted bands behind the crest that slide at different
 // speeds. The green country and the amber wood use the hills in paint.js; the
-// sea, the mountains, the drowned town and the caves are here. A band is as
-// wide as it is asked to be and repeats.
+// sea, the mountains, the drowned town and the caves are here, and the five
+// farthest worlds are in skies.js. A band is as wide as it is asked to be and
+// repeats.
 
-import { makeRng } from './rules.js?v=85b4c404';
-import { Painter, makeHills, TAU, CREAM, GOLD, rgb, mix, tone, circ, ell, poly, blob, spiral } from './paint.js?v=85b4c404';
-import { brushes } from './characters.js?v=85b4c404';
+import { makeRng } from './rules.js?v=51980154';
+import { Painter, makeHills, TAU, CREAM, GOLD, rgb, mix, tone, circ, ell, poly, blob, spiral } from './paint.js?v=51980154';
+import { brushes } from './characters.js?v=51980154';
+import { FARTHER, farlife } from './skies.js?v=51980154';
 
 const { sin, cos, PI, max, min, abs } = Math;
 
@@ -29,12 +31,12 @@ export function makeFar(tex, name, seed, W, H, layer, cv = document.createElemen
   const stroke = (path, col, a, w) => P.stroke(path, col, a, max(.8, w * S));
   const each = (n, fn) => { const o = []; for (let i = 0; i < n; i++) o.push([(i + r() * .7) / n * W, i]); for (const [x, i] of o) fn(x, i); };
   const curlAt = (x, y, R, dir, c, a, w, turns = 2.1, a0 = 0) => stroke(spiral(x, y, R, turns, dir, a0), c, a, w);
-  FAR[name](P, { g, r, W, H, S, layer, twice, wash, stroke, each, curlAt });
+  (FAR[name] || FARTHER[name])(P, { g, r, W, H, S, layer, twice, wash, stroke, each, curlAt });
   return cv;
 }
 
 // a mound: part of a great circle
-const mound = ({ twice, wash, H, S }, x, R, top, col, inside) => twice(x, R, () => { wash(circ(0, top + R, R), col, { box: [top, H], ew: 4 * S, light: .18 }); if (inside) inside(); });
+export const mound = ({ twice, wash, H, S }, x, R, top, col, inside) => twice(x, R, () => { wash(circ(0, top + R, R), col, { box: [top, H], ew: 4 * S, light: .18 }); if (inside) inside(); });
 
 const FAR = {
   shore(P, k) {
@@ -128,7 +130,7 @@ const FAR = {
     }); });
   },
 };
-const pickOf = (r, l) => l[(r() * l.length) | 0];
+export const pickOf = (r, l) => l[(r() * l.length) | 0];
 
 // ------------------------------------------------------------- alive in the sky
 export function skylife(sp, whale) {
@@ -140,6 +142,7 @@ export function skylife(sp, whale) {
   }
 
   const LIFE = {
+    ...farlife(sp),
     // gulls lean on the wind over the sea
     shore(g, v, P, time) {
       const { path } = brushes(g), H = v.crestY + v.drop, S = min(v.W, v.H * 1.1);

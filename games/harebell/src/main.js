@@ -5,17 +5,18 @@
 // right to change path, up to jump, down to duck. Standing stones have to be
 // gone round, low walls jumped, dolmens ducked under, and a barrow with a ramp
 // can be run up and along its back, and from there the next one is a jump or a
-// step away. Golden bells are worth ten each. A clover takes one knock for you,
-// a wisp calls the bells in, a dandelion seed carries you over everything for a
+// step away. Golden stars are worth ten each. A clover takes one knock for you,
+// a wisp calls the stars in, a dandelion seed carries you over everything for a
 // few seconds, and a toadstool makes your jumps high enough to land on a barrow.
 //
-// Leverets wait on the paths. Found ones run along and raise what a bell is
+// Leverets wait on the paths. Found ones run along and raise what a star is
 // worth. The third moon opens a gate, and behind it the way goes over the sky.
-// All bells ever caught add up, and earn new colours for the scarf.
+// All stars ever caught add up, and earn new colours for the scarf.
 //
 // The country is made up as you go. Meadow, wood, moor and village take turns
-// with five stranger worlds: a shore, the snow, an amber wood, the bottom of the
-// sea and a hollow under the hill. Each opens out of an arch over the last one.
+// with ten stranger worlds: a shore, the snow, an amber wood, the bottom of the
+// sea, a hollow under the hill, an orchard in blossom, the dunes, an ember land,
+// the clouds and a painted page. Each opens out of an arch over the last one.
 // The day goes round from morning to night and back while you run. The hour is
 // kept, so the next run starts where the last one ended.
 //
@@ -28,20 +29,21 @@
 //   dream.js   the road over the sky, behind the gate
 //   lands.js   the order of the worlds
 //   worlds.js  what each world is: its ground, its light, what grows there
-//   kin.js     what stands in the five worlds beyond the green country
-//   vistas.js  their far hills and what lives in their skies
-//   bloom.js   the drop of paint that turns one picture into the next
+//   kin.js     what stands in the shore, the snow, the amber wood, the deep, the hollow
+//   afar.js    what stands in the orchard, the dunes, the ember, the clouds, the page
+//   vistas.js  their far hills and what lives in their skies, with skies.js
+//   wreath.js  the window in a wreath that turns one picture into the next
 //   audio.js   the harp, the wind and the game sounds
 //
 // Add ?debug to the URL for helpers on window.__dbg.
 
-import { onGraphicsRestore } from '../../../shared/recovery.js?v=85b4c404';
-import { gameStorage } from '../../../shared/storage.js?v=85b4c404';
-import { soundPanel } from '../../../shared/sound-panel.js?v=85b4c404';
-import { Game, autopilot, worldsOf, LW } from './rules.js?v=85b4c404';
-import { makeScene, hourAt } from './scene.js?v=85b4c404';
-import { Sound } from './audio.js?v=85b4c404';
-import { paintLocket, setDye, DYES } from './characters.js?v=85b4c404';
+import { onGraphicsRestore } from '../../../shared/recovery.js?v=51980154';
+import { gameStorage } from '../../../shared/storage.js?v=51980154';
+import { soundPanel } from '../../../shared/sound-panel.js?v=51980154';
+import { Game, autopilot, worldsOf, LW } from './rules.js?v=51980154';
+import { makeScene, hourAt } from './scene.js?v=51980154';
+import { Sound } from './audio.js?v=51980154';
+import { paintLocket, setDye, DYES } from './characters.js?v=51980154';
 
 const $ = (id) => document.getElementById(id);
 const DAY = 140;    // seconds of running from one morning to the next
@@ -81,7 +83,7 @@ function dressUp() {
     const open = purse >= DYE_COST[i];
     b.classList.toggle('sel', i === worn); b.classList.toggle('shut', !open);
     b.setAttribute('aria-pressed', i === worn);
-    b.setAttribute('aria-label', open ? 'Scarf ' + (i + 1) : 'Scarf ' + (i + 1) + ', ' + (DYE_COST[i] - purse) + ' more bells');
+    b.setAttribute('aria-label', open ? 'Scarf ' + (i + 1) : 'Scarf ' + (i + 1) + ', ' + (DYE_COST[i] - purse) + ' more stars');
     b.querySelector('b').textContent = open ? '' : DYE_COST[i] - purse;
     b.style.setProperty('--got', Math.min(1, purse / (DYE_COST[i] || 1)));
   });
@@ -103,7 +105,7 @@ function showLuck() {
   lastLuck = charge;
   $('thread').style.strokeDashoffset = 100 * (1 - charge);
   $('luck').classList.toggle('ready', game.clover);
-  $('luck').setAttribute('aria-label', game.clover ? 'Clover ready' : (game.cost-game.charge)+' bells to a clover');
+  $('luck').setAttribute('aria-label', game.clover ? 'Clover ready' : (game.cost-game.charge)+' stars to a clover');
   if (game.clover) $('luck').animate([{transform:'scale(1)'},{transform:'scale(1.3) rotate(90deg)'},{transform:'scale(1) rotate(180deg)'}],{duration:600});
 }
 
@@ -123,6 +125,10 @@ function showFinds() {
     $('moons').setAttribute('aria-label', m + ' of 3 moons');
   }
 }
+
+// where the stars fly to when they are caught
+scene.tally = () => { const r = $('stars').firstElementChild.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+scene.counted = () => $('stars').firstElementChild.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.5) rotate(36deg)' }, { transform: 'scale(1) rotate(72deg)' }], { duration: 260 });
 
 let redraw = true;
 function resize() {
@@ -154,10 +160,11 @@ const buzz = (ms) => { if (navigator.vibrate && panel.fx) navigator.vibrate(ms);
 function handle(e) {
   const quiet = mode === 'title';
   switch (e.type) {
-    case 'bell':
-      $('count').textContent = game.bells;
-      scene.spark('bell', e.x, e.y, e.z - game.z);
-      if (!quiet) sound.bell(e.run);
+    case 'star':
+      $('count').textContent = game.stars;
+      if (!quiet) scene.toTally(e.x, e.y, e.z - game.z);
+      scene.spark('star', e.x, e.y, e.z - game.z);
+      if (!quiet) sound.star(e.run);
       break;
     case 'jump': sound.jump(); scene.spark('dust', game.x, game.y); break;
     case 'land': sound.land(e.v); scene.spark('dust', game.x, game.y); break;
@@ -168,7 +175,7 @@ function handle(e) {
       if (e.kind === 'leveret') {
         sound.friend(game.young); buzz(8);
         scene.spark('friend', game.x, game.y + .5, 0, game.young < 3 || lastMult < 4 ? '×' + game.mult : '+250');
-        teach('leveret', 'A friend makes bells worth more');
+        teach('leveret', 'A friend makes stars worth more');
         break;
       }
       if (e.kind === 'moon') {
@@ -178,7 +185,7 @@ function handle(e) {
         break;
       }
       sound.gift(); scene.spark('gift', game.x, game.y + 0.6);
-      teach(e.kind, { clover: 'A clover saves you once', wisp: 'The wisp calls the bells', seed: 'The seed carries you over', shroom: 'Jump high for a while' }[e.kind]);
+      teach(e.kind, { clover: 'A clover saves you once', wisp: 'The wisp calls the stars', seed: 'The seed carries you over', shroom: 'Jump high for a while' }[e.kind]);
       break;
     case 'fled': scene.flee(); break;
     case 'close': sound.close(); scene.spark('close', game.x + e.side * .5, game.y + .9, 0, '+' + e.n); break;
@@ -187,7 +194,7 @@ function handle(e) {
     case 'saved':
       sound.saved(); buzz(12);
       if (store.get('told:refill', false)) note('Saved by a clover!', 1050);
-      else teach('refill', game.cost + ' bells grow a new clover');
+      else teach('refill', game.cost + ' stars grow a new clover');
       scene.spark(e.kind === 'brook' ? 'splash' : e.kind === 'barrow' ? 'leaves' : 'burst', game.x, game.y + 0.5, 0.4);
       scene.spark('leaves', game.x, game.y + 0.6);
       break;
@@ -198,7 +205,7 @@ function handle(e) {
       $('overHead').textContent = e.kind === 'brook' ? 'Splash' : 'Tumbled';
       $('overScore').textContent = e.score.toLocaleString('en-US');
       far = Math.max(far, Math.floor(game.z)); store.set('far', far);
-      const before = purse; purse += e.bells; store.set('purse', purse); dressUp();
+      const before = purse; purse += e.stars; store.set('purse', purse); dressUp();
       const scarf = DYE_COST.some((c) => c > before && c <= purse);
       $('overBest').textContent = scarf ? 'A new scarf!' : e.record && e.score > 0 ? 'New best' : 'Best ' + game.best.toLocaleString('en-US');
       mode = 'over'; note('');
@@ -278,7 +285,7 @@ let nextSeed = 0;
 function plan() {
   nextSeed = (Math.random() * 2 ** 31) | 0;
   const L = worldsOf(nextSeed); L.at(0);
-  scene.soon = L.list.slice(0, 2).map((w) => w.name);
+  scene.soon = L.list.slice(0, 3).map((w) => w.name);
 }
 plan();
 
@@ -290,8 +297,9 @@ function begin() {
   sound.start(); sound.begin();
   $('title').classList.remove('on'); $('over').classList.remove('on');
   setTimeout(() => {
-    scene.wipe();      // the new country spreads over the picture as it is now
-    const seed = nextSeed; plan();
+    const seed = nextSeed;
+    scene.wipe(scene.soon[0]);      // the new country opens over the picture as it is now
+    plan();
     game.reset(seed, { teach: !store.get('taught', false) });
     scene.reset(seed, game.lands);
     scene.farthest = far; passedFar = false; lastMult = 0; lastMoons = -1; sound.dreaming = false;
@@ -387,7 +395,7 @@ setRunner(store.get('who', 'hare'), false);
 function greet(pitch = scene.runner === 'girl' ? 5 : 2) {
   if (mode !== 'title') return;
   scene.hop(time);
-  if (panel.fx) { sound.start(); sound.bell(pitch); }
+  if (panel.fx) { sound.start(); sound.star(pitch); }
 }
 $('title').addEventListener('click', e => {
   if (e.target.closest('button') || starting) return;

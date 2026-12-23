@@ -6,31 +6,31 @@
 // its own way. They keep the height and the width they have at home, so what
 // has to be jumped, ducked under or gone round can still be told at a glance.
 
-import { TAU, rgb, tone, CREAM, GOLD, INK, circ, ell, poly, blob, arch, spiral, triskele } from './paint.js?v=85b4c404';
-import { bough, leaf, crown, shrub } from './flora.js?v=85b4c404';
+import { TAU, rgb, tone, CREAM, GOLD, INK, circ, ell, poly, blob, arch, spiral, triskele } from './paint.js?v=51980154';
+import { bough, leaf, crown, shrub } from './flora.js?v=51980154';
 
 const { sin, cos, PI, abs, sqrt, max, min } = Math;
-const pick = (r, list) => list[(r() * list.length) | 0];
-const line = (P, pts, col, a, w) => P.stroke(poly(pts, false), col, a, w);
+export const pick = (r, list) => list[(r() * list.length) | 0];
+export const line = (P, pts, col, a, w) => P.stroke(poly(pts, false), col, a, w);
 // a lit double of something: only its lights, with a halo
-const shine = (P, col = '255,226,150', blur = 10) => { P.g.shadowColor = `rgba(${col},.95)`; P.g.shadowBlur = blur; };
-const halo = (P, x, y, R, col, a = 0.7) => { const g = P.g, gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, `rgba(${col},${a})`); gr.addColorStop(0.35, `rgba(${col},${a * 0.38})`); gr.addColorStop(1, `rgba(${col},0)`); g.fillStyle = gr; g.fillRect(x - R, y - R, 2 * R, 2 * R); };
+export const shine = (P, col = '255,226,150', blur = 10) => { P.g.shadowColor = `rgba(${col},.95)`; P.g.shadowBlur = blur; };
+export const halo = (P, x, y, R, col, a = 0.7) => { const g = P.g, gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, `rgba(${col},${a})`); gr.addColorStop(0.35, `rgba(${col},${a * 0.38})`); gr.addColorStop(1, `rgba(${col},0)`); g.fillStyle = gr; g.fillRect(x - R, y - R, 2 * R, 2 * R); };
 // a line that waves as it goes up, as [x, y] points
-const waver = (x, h, amp, ph, n = 18, lean = 0) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return [x + sin(t * 5 + ph) * amp * t + lean * t * t, -h * t]; });
+export const waver = (x, h, amp, ph, n = 18, lean = 0) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return [x + sin(t * 5 + ph) * amp * t + lean * t * t, -h * t]; });
 // a band round such a line, thin at the tip
-function frond(P, pts, w0, w1, col, o = {}) {
+export function frond(P, pts, w0, w1, col, o = {}) {
   const L = [], R = [];
   pts.forEach(([x, y], i) => { const a = pts[max(0, i - 1)], b = pts[min(pts.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, w = w0 + (w1 - w0) * (i / (pts.length - 1)); L.push([x - dy / l * w, y + dx / l * w]); R.unshift([x + dy / l * w, y - dx / l * w]); });
   P.wash(poly([...L, ...R]), col, { ew: 0.04, line: 0.4, bloom: 0.6, ...o });
 }
 // a bough that rolls up at its end
-function curled(P, x0, y0, x1, y1, x2, y2, w, col, R, dir, o) {
+export function curled(P, x0, y0, x1, y1, x2, y2, w, col, R, dir, o) {
   bough(P, x0, y0, x1, y1, x2, y2, w, w * 0.42, col, o);
   const a = Math.atan2(y2 - y1, x2 - x1), cx = x2 - sin(a) * R * dir, cy = y2 + cos(a) * R * dir, t = 1.6;
   P.stroke(spiral(cx, cy, R, t, dir, a - dir * PI / 2 - dir * t * TAU), tone(col, -0.45), 0.5, w * 0.95);
   P.stroke(spiral(cx, cy, R, t, dir, a - dir * PI / 2 - dir * t * TAU), col, 1, w * 0.72);
 }
-const megalith = (r, w, h) => blob([[-w / 2, 0.04], [-w * 0.49, -h * 0.5], [-w * 0.41, -h * 0.93], [(r() - 0.5) * 0.2, -h * 1.02], [w * 0.4, -h * 0.9], [w * 0.5, -h * 0.5], [w / 2, 0.04], [0, 0.07]]);
+export const megalith = (r, w, h) => blob([[-w / 2, 0.04], [-w * 0.49, -h * 0.5], [-w * 0.41, -h * 0.93], [(r() - 0.5) * 0.2, -h * 1.02], [w * 0.4, -h * 0.9], [w * 0.5, -h * 0.5], [w / 2, 0.04], [0, 0.07]]);
 
 // the face of a mound, seen from the front
 export function face(P, h, skin, stone) {

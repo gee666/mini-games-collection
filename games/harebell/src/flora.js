@@ -3,7 +3,7 @@
 // moons, and the small things that lie or roll on the paths. Painted once,
 // like everything in paint.js, in paces, with the foot at the origin.
 
-import { TAU, rgb, mix, tone, INK, CREAM, GOLD, circ, ell, poly, blob, arch, spiral, triskele } from './paint.js?v=85b4c404';
+import { TAU, rgb, mix, tone, INK, CREAM, GOLD, circ, ell, poly, blob, arch, spiral, triskele } from './paint.js?v=51980154';
 
 const TRUNK = [94, 72, 66];
 const pick = (r, list) => list[(r() * list.length) | 0];

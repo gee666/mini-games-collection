@@ -1,15 +1,22 @@
 // node games/harebell/test/course.mjs
 import { Game, LW, speedAt, autopilot, worldsOf } from '../src/rules.js';
-import { HOME, BEYOND } from '../src/lands.js';
+import { HOME, BEYOND, LIKES, alike } from '../src/lands.js';
 
-// The green country and the worlds beyond it take turns, and all nine have been
-// seen before the tenth border.
+// A border never leads to the same world, or to one that looks like it, the
+// green country is never far, and all fourteen have been seen before long.
 for (let seed = 1; seed <= 200; seed++) {
   const L = worldsOf(seed); L.at(12000);
   const names = L.list.map((w) => w.name);
-  for (let i = 1; i < names.length; i++) if (BEYOND.includes(names[i]) === BEYOND.includes(names[i - 1])) throw Error(`Two of a kind in a row: seed ${seed}`);
-  if (new Set(names.slice(0, 10)).size !== HOME.length + BEYOND.length) throw Error(`A world is missing: seed ${seed}`);
+  for (let i = 1; i < names.length; i++) {
+    const [a, b] = [names[i - 1], names[i]];
+    if (a === b || alike(a, b)) throw Error(`${a} leads to ${b}: seed ${seed}`);
+    if (HOME.includes(a) && HOME.includes(b)) throw Error(`Home twice in a row: seed ${seed}`);
+    if (i > 1 && names.slice(i - 2, i + 1).every((n) => BEYOND.includes(n))) throw Error(`Too long away from home: seed ${seed}`);
+  }
+  if (new Set(names.slice(0, 20)).size !== HOME.length + BEYOND.length) throw Error(`A world is missing: seed ${seed}`);
 }
+
+for (const name of Object.keys(LIKES)) if (!BEYOND.includes(name)) throw Error(`Unknown world: ${name}`);
 
 // Approach each non-fair gift in its own lane, without a clover or boosts.
 // Use real collision and pickup rules, including the other half of a fork.

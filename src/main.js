@@ -1,9 +1,9 @@
-import { onGraphicsRestore } from '../shared/recovery.js?v=b9e5a2ed';
-import { GAMES, record } from './games.js?v=b9e5a2ed';
-import { artFor } from './art.js?v=b9e5a2ed';
-import { night } from './night.js?v=b9e5a2ed';
-import { tide } from './tide.js?v=b9e5a2ed';
-import { gameStorage } from '../shared/storage.js?v=b9e5a2ed';
+import { onGraphicsRestore } from '../shared/recovery.js?v=93db30d2';
+import { GAMES, record } from './games.js?v=93db30d2';
+import { artFor } from './art.js?v=93db30d2';
+import { night } from './night.js?v=93db30d2';
+import { tide } from './tide.js?v=93db30d2';
+import { gameStorage } from '../shared/storage.js?v=93db30d2';
 
 const $ = id => document.getElementById(id);
 const site = gameStorage('collection');

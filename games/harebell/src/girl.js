@@ -25,8 +25,8 @@
 //   hit     seconds since she ran into something; wet: it was the brook
 //   squash  1, or less just after landing
 
-import { brushes, scarf } from './characters.js?v=85b4c404';
-import { TAU } from './paint.js?v=85b4c404';
+import { brushes, scarf } from './characters.js?v=51980154';
+import { TAU } from './paint.js?v=51980154';
 
 const SKIN = '#f2c9a5', SKIN2 = '#dba888', DRESS = '#23707b', DRESS2 = '#234c58', HAIR = '#be4d29', HAIR2 = '#f0954a', LEG = '#3d5868', BOOT = '#5b4034', SOLE = '#ecd9b6', CREAM = '#f8eed6', BLUE = '#8f96d8', LINE = 'rgba(66,46,52,.62)';
 const RAD = Math.PI / 180, VIEW = 30 * RAD, VC = Math.cos(VIEW), VS = Math.sin(VIEW), SIZE = 1.16;

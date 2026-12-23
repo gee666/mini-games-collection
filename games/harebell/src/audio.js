@@ -7,7 +7,8 @@
 // at night, when the harp also plays less. Each world beyond the green country
 // adds a voice of its own and changes the air: waves and gulls at the shore,
 // glass in the snow, everything muffled under the sea, drips and echoes in the
-// hollow. Game sounds: the bells, which climb
+// hollow, a hand drum in the dunes, embers that crackle, voices of glass over the
+// painted page. Game sounds: the stars, which climb
 // a scale while they are picked up in a row, and the hare's jumps and landings.
 //
 // The two go through separate gains, `bg` and `fx`; see shared/sound-panel.js.
@@ -30,6 +31,11 @@ const AIRS = {
   amber: { ...HOME, wind: .036, pitch: 700 },
   deep: { air: 1500, wind: .034, pitch: 190, surf: 0, wild: false },
   hollow: { air: 7000, wind: .012, pitch: 260, surf: 0, wild: false },
+  blossom: { ...HOME, wind: .02, pitch: 640 },
+  dunes: { ...HOME, wind: .05, pitch: 380, wild: false },
+  ember: { air: 9000, wind: .045, pitch: 130, surf: .05, wild: false },
+  aloft: { ...HOME, wind: .06, pitch: 1100, wild: false },
+  vellum: { air: 12000, wind: .01, pitch: 420, surf: 0, wild: false },
 };
 const D2 = 73.42;
 const hz = (semi) => D2 * 2 ** (semi / 12);
@@ -53,7 +59,7 @@ export class Sound {
     this.fx = c.createGain(); this.fx.gain.value = this.level; this.fx.connect(this.master);
     this.bg = c.createGain(); this.bg.gain.value = this.music;
     this.air = c.createBiquadFilter(); this.air.type = 'lowpass'; this.air.frequency.value = 18000; this.air.Q.value = .3; this.bg.connect(this.air); this.air.connect(this.master);
-    // a wide room for the bells and the harp
+    // a wide room for the stars and the harp
     this.wet = c.createGain(); this.wet.gain.value = 0.32;
     this.wetBg = c.createGain(); this.wetBg.gain.value = 0.4;
     for (const [src, dst] of [[this.wet, this.fx], [this.wetBg, this.bg]]) for (const [t, fb] of [[0.19, 0.34], [0.31, 0.3], [0.47, 0.22]]) {
@@ -127,7 +133,7 @@ export class Sound {
     fast.connect(fg); fg.connect(chop.gain); slow.connect(sg); sg.connect(gate.gain);
     o.connect(chop); chop.connect(gate); gate.connect(this.crickets);
     o.start(); fast.start(); slow.start();
-    this.birdIn = setInterval(() => { if (!this.music || c.state !== 'running' || this.dreaming) return; if (this.world === 'shore') { if (Math.random() < .3) this.gull(); } else if (this.world === 'deep') { if (Math.random() < .55) this.bubbles(); } else if (this.world === 'hollow') { if (Math.random() < .6) this.drip(); } else if (this.night < 0.4 && this.world !== 'snow' && Math.random() < 0.3) this.bird(); }, 1700);
+    this.birdIn = setInterval(() => { if (!this.music || c.state !== 'running' || this.dreaming) return; if (this.world === 'shore') { if (Math.random() < .3) this.gull(); } else if (this.world === 'deep') { if (Math.random() < .55) this.bubbles(); } else if (this.world === 'hollow') { if (Math.random() < .6) this.drip(); } else if (this.world === 'ember') { if (Math.random() < .7) this.crackle(); } else if (this.night < 0.4 && this.world !== 'snow' && Math.random() < 0.3) this.bird(); }, 1700);
   }
 
   // a tone that slides, for whatever lives in a world
@@ -139,6 +145,7 @@ export class Sound {
   }
   gull() { const t = this.ctx.currentTime + .05, n = 2 + Math.floor(Math.random() * 3), f = 1150 + Math.random() * 300; for (let i = 0; i < n; i++) this.slideTone(t + i * .27, f * (1.25 - i * .03), f * .82, .22, .009, 'triangle'); }
   bubbles() { const t = this.ctx.currentTime + .05; for (let i = 0; i < 5; i++) this.slideTone(t + i * .09 + Math.random() * .04, 260 + i * 60, 620 + i * 110, .07, .03); }
+  crackle() { const c = this.ctx, t = c.currentTime + .05; for (let i = 0; i < 6; i++) { const n = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), at = t + Math.random() * .9; n.buffer = this.noiseBuffer(); f.type = 'bandpass'; f.frequency.value = 1400 + Math.random() * 2600; f.Q.value = 4; g.gain.setValueAtTime(.05 * Math.random() + .01, at); g.gain.exponentialRampToValueAtTime(.0001, at + .035); n.connect(f); f.connect(g); g.connect(this.bg); n.start(at, Math.random()); n.stop(at + .05); } }
   drip() { const t = this.ctx.currentTime + .05, f = 900 + Math.random() * 900; for (let i = 0; i < 3; i++) this.slideTone(t + i * .31, f * .7, f * 1.5, .06, .022 / (1 + i * 1.6)); }
 
   bird() {
@@ -182,7 +189,12 @@ export class Sound {
     else if (this.world === 'hollow' && (s === 1 || s === 4)) for (let i = 0; i < 3; i++) this.pluck(hz(notes[(bar + s) % 5] + 24), t + i * BEAT * 1.5, .022 / (1 + i), 1.1);
     else if (this.world === 'amber' && s === 3) this.pluck(hz(bass + 19), t, .045, 1.8);
     else if (this.world === 'shore' && s === 5) this.pluck(hz(notes[4 - bar % 2] + 12), t, .026, 1.8);
-    // A trail of bells draws a second harp above the running figure.
+    else if (this.world === 'blossom' && (s === 2 || s === 5)) { const f = hz(notes[(bar + s) % 5] + 24); this.pluck(f, t, .024, .7); if (s === 5) this.pluck(f * 1.122, t + .07, .016, .5); }
+    else if (this.world === 'dunes') { if (s === 1 || s === 4) this.drum(t, .4, 150); if (s === 3) [0, 1, 0].forEach((n, i) => this.pluck(hz(notes[2] + n), t + i * .085, .03, .8)); }
+    else if (this.world === 'ember' && s % 3 === 0) { this.drum(t, .5, 52); if (s) this.pluck(hz(notes[bar % 3]), t, .05, .9); }
+    else if (this.world === 'aloft' && s % 2 === 0) { this.pluck(hz(notes[s / 2 + bar % 3] + 24), t, .02, 2.2); if (!s) this.glass(hz(notes[bar % 5] + 24), t, 3); }
+    else if (this.world === 'vellum' && s === 0) for (const n of [0, 2, 3]) this.glass(hz(notes[n]), t, BEAT * 6.5);
+    // A trail of stars draws a second harp above the running figure.
     if (this.running && this.reply > 0) {
       if (s % 2) this.pluck(hz(notes[4 - shape] + 12), t + lilt, .031, 1.25);
       this.reply--;
@@ -251,11 +263,11 @@ export class Sound {
     return f;
   }
 
-  // a small bell: a few partials that are not quite in tune, as in a real one
+  // a harp string with a little glass in it
   chime(step, vol = 0.1, delay = 0, long = 1) {
     if (!this.ok()) return;
     const c = this.ctx, t = c.currentTime + delay, f = hz(36 + pent(step));
-    for (const [m, a, len] of [[1, 1, 0.9], [2.76, 0.32, 0.4], [5.4, 0.12, 0.18]]) {
+    for (const [m, a, len] of [[1, 1, 0.95], [2, 0.42, 0.55], [3, 0.16, 0.32], [4, 0.1, 0.2]]) {
       const o = c.createOscillator(), g = c.createGain();
       o.type = 'sine'; o.frequency.value = f * m;
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * a, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + len * long);
@@ -263,8 +275,9 @@ export class Sound {
     }
   }
 
-  // the bells climb a run of thirteen steps and then start again from the bottom
-  bell(run) { this.reply = Math.min(12, 2 + run); this.chime(run % 13, 0.085); }
+  // the stars climb a run of thirteen steps and then start again from the bottom
+  // each of them with a glint an octave up
+  star(run) { this.reply = Math.min(12, 2 + run); this.chime(run % 13, 0.085); this.chime(run % 13 + 5, 0.022, 0.06, 0.6); }
 
   jump() {
     if (!this.ok()) return;
@@ -311,7 +324,7 @@ export class Sound {
 
   saved() { if (!this.ok()) return; this.burst(this.ctx.currentTime, 'highpass', 3000, 0.5, 0.08, 0.3); [2, 4, 7].forEach((s, i) => this.chime(s + 5, 0.08, i * 0.06)); }
   gift() { [0, 2, 4, 7, 9, 12].forEach((s, i) => this.chime(s + 5, 0.075, i * 0.05, 1.3)); }
-  // a leveret squeaks, twice, and the bells answer
+  // a leveret squeaks, twice, and the stars answer
   friend(n) {
     if (!this.ok()) return;
     const c = this.ctx, t0 = c.currentTime;

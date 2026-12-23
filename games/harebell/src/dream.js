@@ -2,9 +2,9 @@
 // a sea of cloud. A whale swims beside them, salmon of light leap the road, and
 // the hare in the moon runs too. Uses the same view of the hill as the scene.
 
-import { TAU, rgb } from './paint.js?v=85b4c404';
-import { brushes } from './characters.js?v=85b4c404';
-import { LW, makeRng } from './rules.js?v=85b4c404';
+import { TAU, rgb } from './paint.js?v=51980154';
+import { brushes } from './characters.js?v=51980154';
+import { LW, makeRng } from './rules.js?v=51980154';
 
 const { sin, cos, PI, max, min } = Math;
 

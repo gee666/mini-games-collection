@@ -13,11 +13,11 @@
 //   roller   a bale rolling this way   jump it, or go round
 //
 // Gifts lie on the paths now and then: a clover takes one knock, a wisp calls
-// the bells in, a dandelion seed carries the runner over everything for a few
+// the stars in, a dandelion seed carries the runner over everything for a few
 // seconds, and a toadstool makes every jump high enough to land on a barrow.
 //
 // Leverets sit waiting on the paths. One that is found runs along behind, and
-// every one of them raises what a bell is worth: with three, four times as much.
+// every one of them raises what a star is worth: with three, four times as much.
 // A knock that the clover takes frightens one of them off.
 //
 // Moons lie on the paths as well. The third opens a gate over all three paths,
@@ -26,7 +26,7 @@
 // The game fills `events` as things happen; main.js turns them into sound and
 // sparks and then empties the list.
 
-import { Lands, LIKES } from './lands.js?v=85b4c404';
+import { Lands, LIKES } from './lands.js?v=51980154';
 
 export const LW = 1.2;      // from one path to the next
 export const BH = 1.8;      // height of a barrow
@@ -72,7 +72,7 @@ function shuffled(values, rnd) {
 export class Game {
   constructor() { this.best = 0; this.events = []; this.reset(1, { calm: true }); }
 
-  // calm: nothing in the way, only bells. The title screen runs like that.
+  // calm: nothing in the way, only stars. The title screen runs like that.
   // teach: the first three things are one of each kind, with room to learn.
   // Without teach the player has been here before: every kind of thing may
   // come from the first paces on, in an order the seed decides, so no two runs
@@ -92,7 +92,7 @@ export class Game {
     this.clover = false; this.wisp = 0; this.fly = 0; this.high = 0;
     // The first ribbon teaches the clover. Later saves need a full wreath.
     this.charge = 0; this.cost = 6;
-    this.bells = 0; this.run = 0; this.runAt = -9; this.time = 0;
+    this.stars = 0; this.run = 0; this.runAt = -9; this.time = 0;
     this.items = []; this.coins = []; this.gifts = [];
     this.points = 0; this.young = 0; this.moons = 0;
     this.waters = [];               // lochs, where the paths go over on planks
@@ -127,7 +127,7 @@ export class Game {
   put(type, lane, z, more) { const it = Object.assign({ type, lane, z, len: 0, gone: false }, more); this.items.push(it); return it; }
   coin(lane, z, y = 0.5) { this.coins.push({ lane, x: lane * LW, z, y, got: false, pull: 0 }); }
   line(lane, z0, n, step = 1.5, y = 0.5) { for (let i = 0; i < n; i++) this.coin(lane, z0 + i * step, y); }
-  // bells along the path of a jump that clears z
+  // stars along the path of a jump that clears z
   arc(lane, z, y0 = 0) {
     const half = speedAt(z) * (JUMP / G);
     for (let i = -2; i <= 2; i++) { const u = i / 2.35; this.coin(lane, z + u * half, y0 + 0.55 + 1.05 * (1 - u * u)); }
@@ -166,7 +166,7 @@ export class Game {
       return;
     }
     this.offers = [];
-    let pool = [['rows', 2.3], ['slalom', 1], ['fork', 1], ['echo', 1], ['bells', 1]];
+    let pool = [['rows', 2.3], ['slalom', 1], ['fork', 1], ['echo', 1], ['stars', 1]];
     if (z0 > 140 * this.early) pool.push(['barrows', 2.2 + hard], ['chain', 2.4]);
     if (z0 > 320 * this.early) pool.push(['brook', 1]);
     if (z0 > 260 * this.early) pool.push(['rollers', 1.1]);
@@ -278,7 +278,7 @@ export class Game {
     this.genZ = z;
   }
 
-  // Through the gate: ribbons of bells over the sky, in shapes to follow.
+  // Through the gate: ribbons of stars over the sky, in shapes to follow.
   enterDream() {
     const r = this.rnd, z0 = this.gate.z, end = z0 + this.speed * DREAM_T;
     this.gate = null; this.moons = 0;
@@ -309,7 +309,7 @@ export class Game {
     this.events.push({ type: 'dream' });
   }
 
-  // Replace bells rather than hiding a gift behind them. A fork can offer
+  // Replace stars rather than hiding a gift behind them. A fork can offer
   // two different gifts, but taking one closes the other path's offer.
   reward(start) {
     const r = this.rnd, kinds = shuffled(['clover', 'wisp', 'seed', 'shroom'], r);
@@ -497,7 +497,7 @@ export class Game {
     this.genZ = z + this.gap(z) * 0.9;
   }
 
-  // a ribbon of bells that wanders from path to path
+  // a ribbon of stars that wanders from path to path
   weave(z0, n) {
     const r = this.rnd;
     let lane = ((r() * 3) | 0) - 1;
@@ -578,7 +578,7 @@ export class Game {
     if (it && it.type !== 'brook' && it.type !== 'hole' && this.z < it.z + 1) this.z = Math.min(this.z, it.z - 0.6);
     const record = this.score > this.best;
     if (record) this.best = this.score;
-    this.events.push({ type: 'over', kind, score: this.score, bells: this.bells, record });
+    this.events.push({ type: 'over', kind, score: this.score, stars: this.stars, record });
   }
 
   update(dt) {
@@ -679,7 +679,7 @@ export class Game {
   }
 
   collect(dt) {
-    // bells
+    // stars
     const cy = this.y + 0.5;
     for (const c of this.coins) {
       if (c.got) continue;
@@ -691,13 +691,13 @@ export class Game {
         c.x += (this.x - c.x) * k; c.y += (cy - c.y) * k; c.z += (this.z + 0.3 - c.z) * k;
       }
       if (Math.abs(c.z - this.z) < 0.75 + this.speed * dt * 0.5 && Math.abs(c.x - this.x) < 0.62 && Math.abs(c.y - cy) < 0.85) {
-        c.got = true; this.bells++; this.points += 10 * this.mult;
+        c.got = true; this.stars++; this.points += 10 * this.mult;
         if (!this.clover && ++this.charge >= this.cost) {
           this.clover = true; this.cloverAt = this.time;
           this.events.push({ type: 'gift', kind: 'clover' });
         }
         this.run = this.time - this.runAt < 0.7 ? this.run + 1 : 0; this.runAt = this.time;
-        this.events.push({ type: 'bell', x: c.x, y: c.y, z: c.z, run: this.run });
+        this.events.push({ type: 'star', x: c.x, y: c.y, z: c.z, run: this.run });
       }
     }
     for (const g of this.gifts) {
@@ -706,7 +706,7 @@ export class Game {
       if (g.fair || g.choice) for (const other of this.gifts) {
         if (other.z === g.z) other.got = true;
       }
-      // A spare clover calls in the surrounding bells.
+      // A spare clover calls in the surrounding stars.
       if (g.kind === 'clover' && this.clover) g.kind = 'wisp';
       if (g.kind === 'moon') {
         if (++this.moons >= MOONS && !this.gate) this.openGate();
@@ -716,7 +716,7 @@ export class Game {
       else if (g.kind === 'wisp') this.wisp = 9;
       else if (g.kind === 'shroom') this.high = HIGH_T;
       else {
-        // a ribbon of bells up where the seed flies
+        // a ribbon of stars up where the seed flies
         this.jumpBuffer = this.edgeGrace = 0;
         this.fly = FLY_T;
         let lane = this.lane;
@@ -743,7 +743,7 @@ export function autopilot(g) {
   if (g.state !== 'run') return;
   const sp = g.speed, lane = g.lane;
   const ahead = (l, from, to) => g.items.filter((o) => !o.gone && (o.type === 'brook' || o.lane === l) && o.z + o.len > g.z + from && o.z < g.z + to);
-  const bells = (l) => g.coins.filter((b) => !b.got && b.lane === l && b.z > g.z + 1 && b.z < g.z + sp * 0.9).length;
+  const stars = (l) => g.coins.filter((b) => !b.got && b.lane === l && b.z > g.z + 1 && b.z < g.z + sp * 0.9).length;
   const shut = (l) => g.floorAt(l, g.z + 0.4) - g.y > 0.5 || g.floorAt(l, g.z - 0.4) - g.y > 0.5;
   // how bad a path is over the next stretch: 0 clear, 1 needs a jump or a duck, 9 a wall of stone
   const cost = (l) => {
@@ -754,7 +754,7 @@ export function autopilot(g) {
       else if (o.type === 'barrow') c += (o.z > g.z ? (o.ramp && g.y < 0.5) || (l === lane && g.y > BH - 0.4 && o.z - g.z < 7) : !shut(l)) ? 0 : 9;
       else c += 1;
     }
-    return c - 0.15 * bells(l);
+    return c - 0.15 * stars(l);
   };
   if (Math.abs(g.x - lane * LW) < 0.3) {
     let to = lane, best = cost(lane) - 0.25;
@@ -780,6 +780,6 @@ export function autopilot(g) {
   }
   // from the back of one barrow over the gap to the next
   if (!g.air && g.y > BH - 0.4 && g.floorAt(l, g.z + sp * 0.07) < 1 && g.items.some((o) => o.type === 'barrow' && o.lane === l && o.z > g.z && o.z - g.z < 6)) g.jump();
-  // bells hung in an arc ask for a jump
+  // stars hung in an arc ask for a jump
   if (!busy && !g.air && g.slide <= 0 && g.coins.some((b) => !b.got && b.lane === l && b.y - g.y > 1.1 && b.z - g.z > 0 && b.z - g.z < sp * 0.3)) g.jump();
 }

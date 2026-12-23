@@ -1,7 +1,7 @@
-import { shore, water } from './coast.js?v=b9e5a2ed';
-import { lanternFish } from './lantern.js?v=b9e5a2ed';
-import { soundPanel } from '../shared/sound-panel.js?v=b9e5a2ed';
-import { counterpoint, quietWhenHidden } from '../shared/music.js?v=b9e5a2ed';
+import { shore, water } from './coast.js?v=93db30d2';
+import { lanternFish } from './lantern.js?v=93db30d2';
+import { soundPanel } from '../shared/sound-panel.js?v=93db30d2';
+import { counterpoint, quietWhenHidden } from '../shared/music.js?v=93db30d2';
 
 // A pentatonic glass harp. It belongs to the hidden scene only: arriving on
 // the shelf, scrolling, and launching games never start this context.

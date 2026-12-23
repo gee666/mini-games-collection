@@ -32,30 +32,32 @@
 //
 // Two worlds can be in sight at once. The next one starts behind an arch, and
 // its ground lies ahead with its own colour, its paths and its plants. As the
-// arch comes nearer the next world's sky and far hills open out of it like a
-// drop of paint, over the old ones, and have taken the whole sky by the time
-// the runner is through. See worlds.js, vistas.js and bloom.js.
+// arch comes nearer a round window opens out of it with the next world's sky and
+// far hills inside and a wreath of that world's own things round the edge, and
+// it has taken the whole sky by the time the runner is through. See worlds.js,
+// vistas.js and wreath.js.
 
-import { butterfly, brushes } from './characters.js?v=85b4c404';
-import { migration } from './migration.js?v=85b4c404';
-import { clearing } from './meadow.js?v=85b4c404';
-import { LW, BH, RAMP, FLY_T, makeRng } from './rules.js?v=85b4c404';
-import { Lands } from './lands.js?v=85b4c404';
-import { LANDS, SMALL, SHADE, lightIn, between } from './worlds.js?v=85b4c404';
-import { makeFar, skylife } from './vistas.js?v=85b4c404';
-import { makeBloom } from './bloom.js?v=85b4c404';
-import { makeTextures, makeSprites, paperOver, rgb, mix, tone, vivid, TAU, CREAM } from './paint.js?v=85b4c404';
-import { drawGirl, step } from './girl.js?v=85b4c404';
-import { drawHare, drawLeveret, stride } from './hare.js?v=85b4c404';
-import { dreamland } from './dream.js?v=85b4c404';
-import { COATS } from './flora.js?v=85b4c404';
+import { butterfly, brushes } from './characters.js?v=51980154';
+import { migration } from './migration.js?v=51980154';
+import { clearing } from './meadow.js?v=51980154';
+import { LW, BH, RAMP, FLY_T, makeRng } from './rules.js?v=51980154';
+import { Lands } from './lands.js?v=51980154';
+import { LANDS, SMALL, SHADE, lightIn, between } from './worlds.js?v=51980154';
+import { makeFar, skylife } from './vistas.js?v=51980154';
+import { makeWreaths } from './wreath.js?v=51980154';
+import { makeTextures, makeSprites, isWaiting, forget, paperOver, rgb, mix, tone, vivid, TAU, CREAM } from './paint.js?v=51980154';
+import { drawGirl, step } from './girl.js?v=51980154';
+import { drawHare, drawLeveret, stride } from './hare.js?v=51980154';
+import { dreamland } from './dream.js?v=51980154';
+import { COATS } from './flora.js?v=51980154';
 
+const STILL = new Set(['snow', 'bubble', 'sakura', 'feather', 'gild']);   // these stay in the air at night; the rest give way to fireflies
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const D = 5;            // the eye is this far behind the hare
 const FAR = 54;         // the crest is this far ahead of the eye
 const CHUNK = 16;
-const OPEN = 46;        // so far before an arch the world behind it begins to spread
-const WIPE = 1.25;      // seconds for a whole new picture to spread over the last one
+const OPEN = 52;        // so far before an arch the world behind it begins to spread
+const WIPE = 1.45;      // seconds for a whole new picture to spread over the last one
 const smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 
 // ------------------------------------------------------------- hours of the day
@@ -166,7 +168,7 @@ export function makeScene(cv, skyCv, seed = 1) {
   paintAurora();
   const v = { dTurn: 0, W: 0, H: 0, dpr: 1, cx: 0, cyv: 0, f: 1, camH: 1, c: 0, e: 0, crestY: 0, hareY: 0, camX: 0, xMax: 10, drop: 0, camH0: 1, c0: 0, lift: 0, B: 0, tilt: 0, far: FAR, turn: 0 };
   const dome = document.createElement('canvas'), bands = {};    // bands: the far country, three painted strips for each kind
-  const bloom = makeBloom(), life = skylife(sp, dream.whale);
+  const wreath = makeWreaths(tex), life = skylife(sp, dream.whale);
   const [skyB, farB, past, wet] = [0, 1, 2, 3].map(() => document.createElement('canvas'));   // the next world's sky and hills, the last picture, and a sheet to cut holes in
   const skyBg = skyB.getContext('2d'), farBg = farB.getContext('2d'), wetg = wet.getContext('2d');
   const hareCv = document.createElement('canvas'), hg = hareCv.getContext('2d');
@@ -259,21 +261,39 @@ export function makeScene(cv, skyCv, seed = 1) {
 
   // Paints one thing that a world will need and that is not painted yet, so
   // that its border can be reached without a stumble. False when all is ready.
-  const waits = (o, k) => !!Object.getOwnPropertyDescriptor(o, k)?.get;
+  const KEEP = 6;            // so many worlds may stay painted at once
+  const used = new Map();    // the painted ones, the one used longest ago first
+  const keysOf = (name) => { const L = LANDS[name]; return [L.grass, ...L.verge, ...L.things.map((t) => t[0]), ...(L.sky2 || [])]; };
+  function putAway(near) {
+    for (const name of [...used.keys()]) {
+      if (used.size <= KEEP) return;
+      if (near.includes(name)) continue;
+      used.delete(name);
+      const left = [...used.keys()], still = new Set(left.flatMap(keysOf));
+      for (const k of keysOf(name)) if (!still.has(k)) forget(sp, k);
+      forget(sp.arches, name); wreath.forget(name);
+      if (sp.skins[name]) for (const k of ['stone', 'wall', 'dolmen', 'roller', 'face']) forget(sp.skins[name], k);
+      if (!left.some((n) => LANDS[n].far === LANDS[name].far)) for (const b of bands[LANDS[name].far] || []) { b.cv.width = b.cv.height = 0; b.stale = true; }
+    }
+  }
   function ready(name) {
     const L = LANDS[name], set = bands[L.far];
+    used.delete(name); used.set(name, true);
+    if (!wreath.has(name)) { wreath.ornaments(name); return true; }
     for (let i = 0; i < 3; i++) if (!set || set[i].stale) { band3(name, i); return true; }
-    for (const [o, keys] of [[sp.arches, [name]], [sp, [L.grass, ...L.verge, ...L.things.map((t) => t[0])]], [sp.skins[name] || {}, Object.keys(sp.skins[name] ? { stone: 1, wall: 1, dolmen: 1, roller: 1, face: 1 } : {})]])
-      for (const k of keys) if (waits(o, k)) { void o[k]; return true; }
+    for (const [o, keys] of [[sp.arches, [name]], [sp, keysOf(name)], [sp.skins[name] || {}, Object.keys(sp.skins[name] ? { stone: 1, wall: 1, dolmen: 1, roller: 1, face: 1 } : {})]])
+      for (const k of keys) if (isWaiting(o, k)) { void o[k]; return true; }
     return false;
   }
   let turnNo = 0;
   function getReady(game) {
-    if (game.calm) { if (++turnNo % 3 === 0) [...api.soon, ...Object.keys(LANDS)].some(ready); return; }
+    if (game.calm) { if (++turnNo % 3 === 0 && !api.soon.some(ready)) putAway(api.soon); return; }
     if (++turnNo % 6) return;
     if (game.state === 'over') { api.soon.some(ready); return; }
     const i = land.landAt(game.z);
-    for (const L of land.lands.slice(i, i + 2)) if (ready(L.name)) return;
+    const near = land.lands.slice(i, i + 3).map((L) => L.name);
+    for (const name of near) if (ready(name)) return;
+    if (!wreath.has('dream')) wreath.ornaments('dream'); else putAway(near);
   }
 
   // ------------------------------------------------------------- drawing things
@@ -298,6 +318,7 @@ export function makeScene(cv, skyCv, seed = 1) {
     T.drawImage(s.cv, -s.ax * s.ppu, -s.ay * s.ppu);
     return true;
   }
+  const starTurn = (time, z) => { const c = Math.cos(time * 2.6 - z * .32); return Math.sign(c || 1) * (.36 + .64 * Math.abs(c)); };
   // what the hare has passed fades before it can stand between us and the hare
   const passed = (d) => clamp((d - (D - .66)) / .65, 0, 1)*clamp((48-d)/18,0,1);
   const base = () => { ctx.setTransform(v.dpr, 0, 0, v.dpr, 0, 0); ctx.globalAlpha = 1; };
@@ -496,6 +517,8 @@ export function makeScene(cv, skyCv, seed = 1) {
     return { A: A.name, B: B.name, u, x, y, r, turn: A.z1 + u * .7 };
   }
 
+  const rimOf = (w) => Math.min(1, w.u * 7) * (1 - smooth((w.u - .86) / .13));
+
   // The sky and the far country, of one world or of two.
   function drawBeyond(w, PA, PB, time, dt, game) {
     for (const c of clouds) { c.x += c.sp * dt - v.dTurn * 0.35; if (c.x > 1.45) c.x -= 1.9; else if (c.x < -0.45) c.x += 1.9; }
@@ -504,14 +527,14 @@ export function makeScene(cv, skyCv, seed = 1) {
     if (!w.B) { base(); return; }
     const q = skyCv.width / v.W, k = farB.width / v.W;
     drawSky(skyBg, PB, w.B, time);
-    skyBg.setTransform(1, 0, 0, 1, 0, 0); bloom.cut(skyBg, w.x * q, w.y * q, w.r * q, w.turn);
+    skyBg.setTransform(1, 0, 0, 1, 0, 0); wreath.cut(skyBg, w.x * q, w.y * q, w.r * q, w.turn);
     sky.setTransform(1, 0, 0, 1, 0, 0); sky.globalAlpha = 1; sky.drawImage(skyB, 0, 0);
     farBg.setTransform(1, 0, 0, 1, 0, 0); farBg.globalCompositeOperation = 'source-over'; farBg.clearRect(0, 0, farB.width, farB.height);
     drawFar(farBg, k, flockB, PB, w.B, time, game);
-    farBg.setTransform(1, 0, 0, 1, 0, 0); bloom.cut(farBg, w.x * k, w.y * k, w.r * k, w.turn);
-    base(); bloom.hole(ctx, w.x, w.y, w.r, w.turn);
+    farBg.setTransform(1, 0, 0, 1, 0, 0); wreath.cut(farBg, w.x * k, w.y * k, w.r * k, w.turn);
+    base(); wreath.hole(ctx, w.x, w.y, w.r, w.turn);
     ctx.drawImage(farB, 0, 0, v.W, farB.height / k);
-    bloom.rim(ctx, w.x, w.y, w.r, w.turn, Math.min(1, w.u * 5) * (1 - smooth((w.u - .72) / .26)) * .85, time * .6);
+    wreath.rim(ctx, w.x, w.y, w.r, w.turn, rimOf(w), time, w.B);
     base();
   }
 
@@ -831,8 +854,9 @@ export function makeScene(cv, skyCv, seed = 1) {
 
   // ------------------------------------------------------------------ frame
   // Spreads the picture that is about to be drawn over the one now on the screen.
-  let wipeAt = WIPE, dreaming = false;
-  function wipe() {
+  let wipeAt = WIPE, dreaming = false, wipeTo = 'meadow';
+  function wipe(name) {
+    wipeTo = name || api.soon[0] || 'meadow';
     const q = Math.min(1, 1300 / Math.max(cv.width, cv.height));
     past.width = wet.width = Math.round(cv.width * q); past.height = wet.height = Math.round(cv.height * q);
     const g = past.getContext('2d'); g.drawImage(skyCv, 0, 0, past.width, past.height); g.drawImage(cv, 0, 0, past.width, past.height);
@@ -840,17 +864,17 @@ export function makeScene(cv, skyCv, seed = 1) {
   }
   function drawWipe(dt, time) {
     if (wipeAt >= WIPE) return;
-    const u = wipeAt / WIPE, k = past.width / v.W, x = v.cx, y = v.hareY - v.H * .14, r = Math.hypot(v.W / 2, Math.max(y, v.H - y)) * (.03 + 1.02 * u ** 1.9), turn = 1 + u * .8;
+    const u = wipeAt / WIPE, k = past.width / v.W, x = v.cx, y = v.hareY - v.H * .14, r = Math.hypot(v.W / 2, Math.max(y, v.H - y)) * (.03 + 1.02 * u ** 1.9), turn = 1 + u * 1.6;
     wetg.setTransform(1, 0, 0, 1, 0, 0); wetg.globalCompositeOperation = 'copy'; wetg.globalAlpha = 1; wetg.drawImage(past, 0, 0); wetg.globalCompositeOperation = 'source-over';
-    bloom.hole(wetg, x * k, y * k, r * k, turn);
+    wreath.hole(wetg, x * k, y * k, r * k, turn);
     base(); ctx.drawImage(wet, 0, 0, v.W, v.H);
-    bloom.rim(ctx, x, y, r, turn, Math.min(1, u * 8) * (1 - smooth((u - .7) / .3)) * .8, time);
+    wreath.rim(ctx, x, y, r, turn, Math.min(1, u * 8) * (1 - smooth((u - .8) / .2)), time, wipeTo);
     base(); wipeAt += dt;
   }
 
   function draw(game, tod, time, dt) {
     const over = !!game.dream && game.state === 'run';
-    if (over !== dreaming) { dreaming = over; if (wipeAt >= WIPE) wipe(); }
+    if (over !== dreaming) { dreaming = over; if (wipeAt >= WIPE) wipe(over ? 'dream' : land.nameAt(game.z)); }
     getReady(game);
     paint(game, tod, time, dt);
     drawWipe(dt, time);
@@ -921,6 +945,18 @@ export function makeScene(cv, skyCv, seed = 1) {
       const L = LANDS[land.nameAt(z)], small = e === 1 || e === 2, bl = f < .09 ? L.verge[Math.abs(j) % 4] : L.grass, arr = sp[bl], s = arr[Math.abs(j) % arr.length];
       add(d, s, lane + (f - .37) * .16, 0, small ? .26 : .36, (small ? .4 : .56) * (.7 + f), Math.sin(time * 1.5 + j) * .05, clamp((d - 1.4), 0, 1) * clamp((24 - d) / 8, 0, 1), s.lit || null);
     }
+    // the next world's plants spring up along the border as the runner comes near
+    land.lands.forEach((L, i) => {
+      const next = land.lands[i + 1], d0 = L.z1 - camZ; if (!next || d0 < 1.4 || d0 > 40) return;
+      const N = LANDS[next.name];
+      for (let j = 0; j < 30; j++) {
+        const f = hash(j * 5.1 + i), h = hash(j * 2.3 + i * 7), x = (j % 2 ? 1 : -1) * (1.95 + (j >> 1) * .5 + f * .3), z = L.z1 - .5 + (h - .35) * 2.6, d = z - camZ;
+        if (d < 1.5 || onWater(game, z) || brooks.some(it => z > it.z - .2 && z < it.z + it.len + .2)) continue;
+        const up = clamp((36 - d - Math.abs(x) * .9) / 9, 0, 1), k = up * (1 + .5 * Math.sin(up * Math.PI)); if (k <= .02) continue;
+        const arr = sp[j % 3 ? N.verge[j % 4] : N.grass], s = arr[j % arr.length];
+        add(d, s, x, 0, (.8 + f * .5) * (j & 2 ? 1 : -1), (.9 + f * .55) * k, Math.sin(time * 1.6 + j) * .05, clamp((d - 1.4) / 1.2, 0, 1), s.lit || null);
+      }
+    });
     // reeds and lilies in the lochs
     for (const w of game.waters) if (LANDS[land.nameAt(w.z + 2)].lilies) for (let j = Math.ceil(w.z / 1.3) + 1; j * 1.3 < w.z + w.len - .8; j++) {
       const d = j * 1.3 - camZ; if (d < 1.5 || d > 40) continue;
@@ -931,7 +967,8 @@ export function makeScene(cv, skyCv, seed = 1) {
     // an arch where one land ends and the next begins
     land.lands.forEach((L, i) => {
       const d = L.z1 - camZ, next = land.lands[i + 1]; if (!next || d < 1.4 || d > 52 || game.fly > 0 && d < D + 3) return;
-      const al = clamp((52 - d) / 14, 0, 1), arc = sp.arches[next.name] || sp.bunting;
+      // it fades as it goes over the runner, so that nothing hung in it hides them
+      const al = clamp((52 - d) / 14, 0, 1) * clamp((d - 2.9) / 2, 0, 1), arc = sp.arches[next.name] || sp.bunting;
       add(d, arc, 0, 0, arc === sp.bunting ? 1.16 : 1, arc === sp.bunting ? 1.16 : 1, 0, al, arc.lit || null, 'arch');
     });
     if (game.gate) {
@@ -955,7 +992,7 @@ export function makeScene(cv, skyCv, seed = 1) {
       if (it.gone || it.type === 'brook' || it.type === 'hole' || d > 56 || d + it.len < 1.2) continue;
       const x = it.lane * LW, skin = sp.skins[it.world ?? (it.world = land.nameAt(it.z))];
       if (it.type === 'barrow') {
-        // Back to front quads interleave with the runner, other paths and bells.
+        // Back to front quads interleave with the runner, other paths and stars.
         for(let j=0;j<it.len;j++){
           const dj=d+j;
           if(dj+1<1.6||dj>48)continue;
@@ -971,7 +1008,7 @@ export function makeScene(cv, skyCv, seed = 1) {
     for (const c of game.coins) {
       const d = c.z - camZ;
       if (c.got || d < D - 1.2) continue; if (d > 48) break;
-      add(d - 0.02, sp.bell[0], c.x, c.y - 0.34 + Math.sin(time * 3 + c.z) * 0.04, 1, 1, Math.sin(time * 4.2 + c.z * 1.7) * 0.22, passed(d), null, 'bell');
+      add(d - 0.02, sp.star[0], c.x, c.y - 0.34 + Math.sin(time * 3 + c.z) * 0.05, starTurn(time, c.z), 1, Math.sin(time * 2.4 + c.z * 1.7) * 0.12, passed(d), null, 'star');
     }
     for (const gf of game.gifts) {
       const d = gf.z - camZ;
@@ -991,7 +1028,7 @@ export function makeScene(cv, skyCv, seed = 1) {
     }
     // what floats takes its place among them, so it passes behind things too
     for (let q = 0; q < motes.length; q++) {
-      const m = motes[q], L = LANDS[land.nameAt(camZ + m.d)], fall = L.air === 'snow' ? -.7 : L.air === 'bubble' ? .8 : L.air === 'maple' ? -.35 : 0;
+      const m = motes[q], L = LANDS[land.nameAt(camZ + m.d)], fall = L.air === 'snow' ? -.7 : L.air === 'bubble' ? .8 : L.air === 'maple' || L.air === 'sakura' ? -.35 : L.air === 'spark' ? .7 : L.air === 'feather' ? -.2 : 0;
       m.d -= game.speed * dt * 0.85 + 0.6 * dt; m.y += fall * dt * (.6 + m.r * .5);
       if (fall && m.y < 0) m.y += 3.8; else if (fall && m.y > 4) m.y -= 3.9;
       if (m.d < 1.6) { m.d = 36 + Math.random() * 14; m.x = (Math.random() - 0.5) * 16; m.y = 0.2 + Math.random() * 3.4; }
@@ -1006,8 +1043,8 @@ export function makeScene(cv, skyCv, seed = 1) {
     lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.globalCompositeOperation = 'source-over'; lctx.globalAlpha = 1;
     lctx.clearRect(0, 0, lightCv.width, lightCv.height);
     lit = false;
-    // by night the shore of the spreading drop shines
-    if (w.B && night > .2) { toLights(false); bloom.rim(lctx, w.x, w.y, w.r, w.turn, Math.min(1, w.u * 5) * (1 - smooth((w.u - .72) / .26)) * .6 * night, time * .6); toPicture(); }
+    // by night the wreath shines
+    if (w.B && night > .2) { toLights(false); wreath.rim(lctx, w.x, w.y, w.r, w.turn, rimOf(w) * .62 * night, time, w.B); toPicture(); }
     let i = 0;
     const drawOne = (o) => {
       if (o.extra === 'fisher') {
@@ -1048,7 +1085,7 @@ export function makeScene(cv, skyCv, seed = 1) {
       if (o.extra && o.extra.key) { base(); smoke(o.x + o.kx * o.s.meta.sx, o.s.meta.sy * o.ky, o.d, time, o.extra.ph); }
       // it hides the lights behind it, then shines itself
       if (lit) { toLights(true); put(o.s, o.x, o.y, o.d, o.kx, o.ky, o.sh, o.al); toPicture(); }
-      if (o.extra === 'bell') { toLights(false); glow(sp.glow, o.x, o.y + 0.3, o.d, 0.5 + 0.35 * night, (0.3 + 0.55 * night) * o.al); toPicture(); }
+      if (o.extra === 'star') { toLights(false); glow(sp.glow, o.x, o.y + 0.3, o.d, 0.5 + 0.35 * night, (0.3 + 0.55 * night) * o.al); toPicture(); }
       else if (o.extra === 'gift') { toLights(false); glow(sp.glow, o.x, o.y + 0.45, o.d, 1.1, 0.5 + 0.4 * night); toPicture(); }
       else if (o.extra === 'bluebell' && night > .2) { if (o.d < 20) { toLights(false); glow(sp.glowCool, o.x, .3 * o.ky, o.d, .62 * o.ky, .42 * night * o.al * (.75 + .25 * Math.sin(time * 1.6 + o.ph))); toPicture(); } }
       else if (o.extra === 'gate') { toLights(false); put(o.lit, o.x, o.y, o.d, o.kx, o.ky, o.sh, Math.max(night, .85) * o.al); toPicture(); }
@@ -1092,7 +1129,7 @@ export function makeScene(cv, skyCv, seed = 1) {
       ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over';
     }
 
-    // then the sheet of lights: windows, lanterns and carvings by night, fireflies, the bells always a little
+    // then the sheet of lights: windows, lanterns and carvings by night, fireflies, the stars always a little
     if (lit) ctx.drawImage(lightCv, 0, 0, W, H);
     // the runner keeps some of its own colour in the dark, as if the moon were on it
     if (night > 0.05) { ctx.globalAlpha = 0.66 * night * hareAt.a; ctx.drawImage(hareCv, hareAt.x, hareAt.y, hareAt.w, hareAt.w); for (const y of young) drawYoung({ young: { ...y, al: .5 * night, bare: true } }, time); base(); }
@@ -1249,7 +1286,7 @@ export function makeScene(cv, skyCv, seed = 1) {
     count = 0; list.length = 0;
     for (const c of game.coins) {
       const d = c.z - camZ; if (c.got || d < D - 1.2) continue; if (d > 48) break;
-      add(d - 0.02, sp.bell[0], c.x, c.y - 0.34 + Math.sin(time * 3 + c.z) * 0.05, 1.08, 1.08, Math.sin(time * 4.2 + c.z * 1.7) * 0.22, passed(d) * clamp((48 - d) / 10, 0, 1), null, 'bell');
+      add(d - 0.02, sp.star[0], c.x, c.y - 0.34 + Math.sin(time * 3 + c.z) * 0.05, 1.08 * starTurn(time, c.z), 1.08, Math.sin(time * 2.4 + c.z * 1.7) * 0.12, passed(d) * clamp((48 - d) / 10, 0, 1), null, 'star');
     }
     addYoung(); runAway(dt);
     add(D + 0.05, null, game.x, game.y, 1, 1, 0, 1, null, 'hare');
@@ -1333,15 +1370,18 @@ export function makeScene(cv, skyCv, seed = 1) {
     const m = o.m, dx = o.x - v.camX + bend(o.d), sc = v.f / o.d, sx = v.cx + sc * dx, sy = gy(dx, o.d, o.y);
     if (sx < -20 || sx > v.W + 20 || sy > v.H + 20) return;
     const fade = clamp((o.d - 1.6) / 3, 0, 1) * clamp((50 - o.d) / 10, 0, 1);
-    if (m.air === 'spore') {
+    if (m.air === 'spark') {
+      const tw = .5 + .5 * Math.sin(time * 6 + m.ph * 3), r = Math.max(4, (.2 + .16 * m.r) * sc);
+      toLights(false); lctx.globalAlpha = fade * (.5 + .5 * tw); lctx.drawImage(sp.glow, sx - r, sy - r, r * 2, r * 2); lctx.fillStyle = m.ph > 4 ? '#ffe7a6' : '#ff9c52'; lctx.beginPath(); lctx.arc(sx, sy, Math.max(.9, .028 * m.r * sc), 0, TAU); lctx.fill(); toPicture();
+    } else if (m.air === 'spore') {
       const tw = .45 + .55 * Math.sin(time * 1.8 + m.ph * 3) ** 2, r = Math.max(5, (.34 + .2 * m.r) * sc);
       toLights(false); lctx.globalAlpha = fade * tw; lctx.drawImage(m.ph < 4 ? sp.glowCool : sp.glow, sx - r, sy - r, r * 2, r * 2); toPicture();
-    } else if (night > 0.3 && m.air !== 'snow' && m.air !== 'bubble') {
+    } else if (night > 0.3 && !STILL.has(m.air)) {
       const tw = 0.5 + 0.5 * Math.sin(time * 2.4 + m.ph * 3), r = Math.max(5, 0.5 * sc);
       toLights(false); lctx.globalAlpha = fade * night * tw; lctx.drawImage(sp.glow, sx - r, sy - r, r * 2, r * 2); toPicture();
     } else {
       // each land has something of its own in the air
-      const calm = m.air === 'snow' || m.air === 'bubble'; base(); ctx.globalAlpha = fade * .85 * (calm ? 1 : 1 - night * 2);
+      const calm = STILL.has(m.air); base(); ctx.globalAlpha = fade * .85 * (calm ? 1 : 1 - night * 2);
       bit(m.air === 'seed' || m.air === 'petal' ? (m.ph > 4 ? 'petal' : 'seed') : m.air, sx, sy, Math.max(1.1, .055 * m.r * sc), m.ph + time * 1.4, m.ph, time);
       ctx.globalAlpha = 1;
     }
@@ -1358,6 +1398,19 @@ export function makeScene(cv, skyCv, seed = 1) {
     } else if (air === 'maple') {
       ctx.fillStyle = ['#d2583c', '#e88a3e', '#f0b85a', '#b4433f'][Math.floor(ph * 7) % 4]; const q = r * 1.5, f = .3 + .7 * Math.abs(Math.sin(time * 2.1 + ph));
       for (const k of [-.85, 0, .85]) { ctx.beginPath(); ctx.ellipse(x + Math.sin(rot + k) * q * .7, y - Math.cos(rot + k) * q * .7 * f, q * .36, q * .9, rot + k, 0, TAU); ctx.fill(); }
+    } else if (air === 'sakura') {
+      const q = r * 1.7, f = .3 + .7 * Math.abs(Math.sin(time * 1.9 + ph)); ctx.fillStyle = ['#ffd6dc', '#f9afc0', '#fff1ee'][Math.floor(ph * 5) % 3];
+      ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(q, q * f); ctx.beginPath(); ctx.moveTo(0, 1); ctx.bezierCurveTo(.95, .5, .8, -.9, .22, -1); ctx.lineTo(0, -.68); ctx.lineTo(-.22, -1); ctx.bezierCurveTo(-.8, -.9, -.95, .5, 0, 1); ctx.fill(); ctx.restore();
+    } else if (air === 'sand') {
+      ctx.fillStyle = ph < 3 ? '#fff0c8' : '#ffd08a'; ctx.beginPath(); ctx.ellipse(x, y, r * 2.4, r * .34, -.12 + .1 * Math.sin(time + ph), 0, TAU); ctx.fill();
+    } else if (air === 'spark') {
+      const q = r * 3.2; ctx.drawImage(sp.glow, x - q, y - q, q * 2, q * 2); ctx.fillStyle = ph < 3 ? '#ffe7a6' : '#ff9c52'; ctx.beginPath(); ctx.arc(x, y, r * .6, 0, TAU); ctx.fill();
+    } else if (air === 'feather') {
+      const q = r * 2.1; ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(time * 1.4 + ph) * .9 + ph); ctx.fillStyle = '#fffdf8'; ctx.beginPath(); ctx.moveTo(0, q); ctx.quadraticCurveTo(q * .62, 0, 0, -q); ctx.quadraticCurveTo(-q * .42, 0, 0, q); ctx.fill(); ctx.strokeStyle = 'rgba(178,150,210,.8)'; ctx.lineWidth = Math.max(.6, q * .08); ctx.beginPath(); ctx.moveTo(0, q * 1.4); ctx.lineTo(0, -q * .7); ctx.stroke(); ctx.restore();
+    } else if (air === 'gild') {
+      // flakes of gold leaf, and now and then a drop of red lead
+      const q = r * 1.2; if (ph > 5) { ctx.fillStyle = '#d04636'; ctx.beginPath(); ctx.arc(x, y, q * .6, 0, TAU); ctx.fill(); return; }
+      const f = Math.sin(time * 3 + ph); ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(q, q * (.25 + .75 * Math.abs(f))); ctx.fillStyle = f > .6 ? '#fff6cf' : f > 0 ? '#f4c65c' : '#d99a35'; ctx.beginPath(); ctx.moveTo(-1, -.6); ctx.lineTo(.7, -1); ctx.lineTo(1, .5); ctx.lineTo(-.4, 1); ctx.fill(); ctx.restore();
     } else if (air === 'spray') {
       ctx.fillStyle = ph < 2 ? '#fff' : '#eaf8f4'; ctx.beginPath(); ctx.arc(x, y, r * .8, 0, TAU); ctx.fill();
     } else if (air === 'spore') {
@@ -1371,9 +1424,15 @@ export function makeScene(cv, skyCv, seed = 1) {
       ctx.beginPath(); ctx.ellipse(x, y, r * 1.7, r * (.35 + .6 * Math.abs(Math.sin(time * 2.6 + ph))), rot, 0, TAU); ctx.fill();
     }
   }
-  // Through an arch: a gust of the new world's air, out of the distance and past the runner.
+  // Through an arch: the wreath bursts and flies past the runner, with a gust of
+  // the new world's air behind it. It goes up and to the sides, never over the paths.
   function rush(name) {
-    const air = LANDS[name].air, S = Math.min(v.W, v.H), y0 = v.crestY + v.H * .06;
+    const air = LANDS[name].air, S = Math.min(v.W, v.H), y0 = v.crestY + v.H * .06, orn = wreath.ornaments(name);
+    parts.push({ kind: 'wave', col: wreath.glow(name), x: v.cx, y: y0, vx: 0, vy: 0, g: 0, drag: 0, life: .85, max: .85, r: Math.hypot(v.W, v.H) * .62, a: 1, rot: 0, spin: 0 });
+    for (let i = 0; i < 26; i++) {
+      const a = Math.PI * (.93 + 1.14 * i / 25), out = S * (.34 + .12 * Math.random()), k = .7 + Math.random() * .7, life = .8 + Math.random() * .6;
+      parts.push({ kind: 'orn', s: orn[i % orn.length], x: v.cx + Math.cos(a) * out, y: y0 + Math.sin(a) * out * .8, vx: Math.cos(a) * out * k, vy: Math.sin(a) * out * k, g: 0, drag: -1.7, life, max: life, r: S * (.07 + .05 * Math.random()), a: 1, rot: a, spin: (Math.random() - .5) * 4 });
+    }
     for (let i = 0; i < 54; i++) {
       const a = i * 2.399, d = S * (.03 + .13 * Math.sqrt(i / 54)), k = 1.5 + Math.random() * 1.1, life = .9 + Math.random() * .9;
       parts.push({ kind: 'air', air: air === 'petal' && i % 2 ? 'seed' : air, x: v.cx + Math.cos(a) * d, y: y0 + Math.sin(a) * d * .8, vx: Math.cos(a) * d * k, vy: Math.sin(a) * d * k, g: 0, drag: -1.9, life, max: life, r: S * (.004 + .004 * Math.random()), a: 1, rot: a, spin: 2 + Math.random() * 3, ph: Math.random() * TAU });
@@ -1383,7 +1442,7 @@ export function makeScene(cv, skyCv, seed = 1) {
   // the wisp's lights and the sparks of the moment
   function drawAir(game, P, time, dt) {
     const night = P.night, sc0 = v.f / D;
-    // the wisp: lights circle the hare while it draws the bells in
+    // the wisp: lights circle the hare while it draws the stars in
     if (game.wisp > 0 && game.state === 'run') {
       const dx = game.x - v.camX, sx = v.cx + sc0 * dx, sy = gy(dx, D, game.y + 0.5), fade = Math.min(1, game.wisp / 1.5);
       for (let k = 0; k < 5; k++) {
@@ -1394,12 +1453,21 @@ export function makeScene(cv, skyCv, seed = 1) {
     for (let i = parts.length - 1; i >= 0; i--) {
       const p = parts[i];
       p.life -= dt;
-      if (p.life <= 0) { parts.splice(i, 1); continue; }
+      if (p.life <= 0 || p.s && !p.s.cv.width) { parts.splice(i, 1); continue; }
       p.vy += p.g * dt; p.vx *= Math.exp(-p.drag * dt); p.vy *= Math.exp(-p.drag * dt);
       p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.spin * dt;
       const u = p.life / p.max;
+      if (p.kind === 'home') {
+        const t = 1 - u, e = t * t * (3 - 2 * t), x = p.x0 + (p.tx - p.x0) * e + Math.sin(t * Math.PI) * p.bow, y = p.y0 + (p.ty - p.y0) * e, q = p.r * (1 - e) + 9 * e;
+        ctx.globalAlpha = .9; ctx.drawImage(sp.glow, x - q * 1.5, y - q * 1.5, q * 3, q * 3);
+        ctx.save(); ctx.translate(x, y); ctx.rotate(p.rot); ctx.drawImage(sp.star[0].cv, -q, -q * .93, q * 2, q * 2); ctx.restore();
+        if (p.life - dt <= 0) api.counted();
+        continue;
+      }
       ctx.globalAlpha = Math.min(1, u * 2) * p.a;
       if (p.kind === 'air') { ctx.globalAlpha = Math.min(1, u * 2.5, (1 - u) * 6) * .95; bit(p.air, p.x, p.y, p.r * (1 + (1 - u) * 2.6), p.rot, p.ph, time); }
+      else if (p.kind === 'orn') { ctx.globalAlpha = Math.min(1, u * 2.6, (1 - u) * 9); wreath.stamp(ctx, p.s, p.x, p.y, p.r * (1 + (1 - u) * 1.7), p.rot); }
+      else if (p.kind === 'wave') { const q = p.r * (1 - u) ** .8; for (const [w, a] of [[.2, .2], [.08, .4], [.02, .8]]) { ctx.globalAlpha = a * u; ctx.strokeStyle = rgb(p.col); ctx.lineWidth = p.r * w; ctx.beginPath(); ctx.arc(p.x, p.y, q, 0, TAU); ctx.stroke(); } }
       else if (p.kind === 'glow') { const r = p.r * (0.6 + u); ctx.drawImage(sp.glow, p.x - r, p.y - r, r * 2, r * 2); }
       else if (p.kind === 'leaf') { ctx.fillStyle = p.col; ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r, p.r * 0.45, p.rot, 0, TAU); ctx.fill(); }
       else if (p.kind === 'text') { ctx.font = 'italic 700 ' + Math.round(p.r) + 'px "Cormorant Garamond", Georgia, serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(22,62,73,.8)'; ctx.strokeText(p.text, p.x, p.y); ctx.fillStyle = p.col; ctx.fillText(p.text, p.x, p.y); }
@@ -1409,7 +1477,7 @@ export function makeScene(cv, skyCv, seed = 1) {
     ctx.globalAlpha = 1;
   }
 
-  // sparks at a place in the world. kind: bell, dust, burst, leaves, splash, gift
+  // sparks at a place in the world. kind: star, dust, burst, leaves, splash, gift
   function spark(kind, x, y, dz = 0, text = '') {
     const d = D + dz, dx = x - v.camX + bend(d), sc = v.f / d, sx = v.cx + sc * dx, sy = gy(dx, d, y), u = sc / 60;
     const one = (o) => { if (parts.length > 240) return; const p = Object.assign({ x: sx, y: sy, vx: 0, vy: 0, g: 0, drag: 1.5, life: 0.6, r: 3 * u, a: 1, rot: 0, spin: 0, kind: 'dot', col: '#fff6dc' }, o); p.max = p.life; parts.push(p); };
@@ -1421,7 +1489,7 @@ export function makeScene(cv, skyCv, seed = 1) {
       one({ kind: 'ring', col: 'rgba(255,226,196,.95)', r: 40 * u, life: .5 });
       if (text) one({ kind: 'text', text, y: sy - 70 * u, vy: -46 * u, drag: 1, r: Math.max(24, 34 * u), col: '#ffe39a', life: 1.15 });
       for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; one({ kind: 'leaf', vx: Math.cos(a) * 150 * u, vy: Math.sin(a) * 150 * u - 60 * u, g: 260 * u, drag: 2, r: rnd(3, 5) * u, spin: rnd(-6, 6), col: ['#ffd3c6', '#fff3d2', '#f2b16d'][i % 3], life: rnd(.6, 1) }); }
-    } else if (kind === 'bell') {
+    } else if (kind === 'star') {
       one({ kind: 'ring', col: 'rgba(255,238,180,.9)', r: 14 * u, life: 0.35 });
       one({ kind: 'glow', r: 26 * u, life: 0.3, a: 0.8 });
       for (let i = 0; i < 5; i++) { const a = rnd(0, TAU), s = rnd(40, 130) * u; one({ vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40 * u, g: 160 * u, r: rnd(1.5, 3) * u, col: '#ffe9a6', life: rnd(0.3, 0.6) }); }
@@ -1441,9 +1509,17 @@ export function makeScene(cv, skyCv, seed = 1) {
     }
   }
 
+  // A caught star goes up to the counter in a curve.
+  function toTally(x, y, dz) {
+    const d = D + dz, sc = v.f / d, sx = v.cx + sc * (x - v.camX + bend(d)), sy = gy(x - v.camX, d, y);
+    if (parts.filter((p) => p.kind === 'home').length > 14) return;
+    const [tx, ty] = api.tally(); if (!tx) return;
+    parts.push({ kind: 'home', x: sx, y: sy, x0: sx, y0: sy, tx, ty, bow: (Math.random() - .2) * v.W * .16, vx: 0, vy: 0, g: 0, drag: 0, life: .62, max: .62, r: sc * .3, a: 1, rot: 0, spin: 9 });
+  }
+
   // Keep canvas identities across resizes so detached surfaces stay watched.
   function surfaces() {
-    const sheets = [dome, ...Object.values(bands).flat().map((b) => b.cv), ...bloom.sheets, skyB, farB, past, wet, hareCv, youngCv, lightCv, flock.bank, flockB.bank, dream.sheet, auroraCv, ...drawClearing.surfaces, ...Object.values(tex)];
+    const sheets = [dome, ...Object.values(bands).flat().map((b) => b.cv), ...wreath.sheets, skyB, farB, past, wet, hareCv, youngCv, lightCv, flock.bank, flockB.bank, dream.sheet, auroraCv, ...drawClearing.surfaces, ...Object.values(tex)];
     for (const s of [...Object.values(sp).flat(), ...Object.values(sp.arches), ...Object.values(sp.skins).flatMap((k) => Object.values(k).flat())]) {
       if (!s.cv && !s.getContext) continue;
       sheets.push(s.cv || s);
@@ -1459,13 +1535,13 @@ export function makeScene(cv, skyCv, seed = 1) {
     T = ctx; lit = false;
     Object.assign(tex, makeTextures(11));
     Object.defineProperties(sp, Object.getOwnPropertyDescriptors(makeSprites(tex, 3)));
-    bloom.paint(); dropBands(); wipeAt = WIPE;
+    wreath.repaint(); used.clear(); dropBands(); wipeAt = WIPE;
     flock = migration(ctx, tex, { brushes, paperOver, TAU, FLY_T }); flockB = migration(farBg, tex, { brushes, paperOver, TAU, FLY_T });
     paintAurora(); dream.prepare(v);
     drawClearing.rebuild(v, time, api.runner === 'girl');
   }
 
   const contextLost = () => ctx.isContextLost?.() || sky.isContextLost?.();
-  const api = { v, resize, rebuild, surfaces, contextLost, draw, spark, flee, wipe, farthest: 0, index: -1, here: 'meadow', soon: [], dark: 0, crossed() {}, hop: drawClearing.hop, reset(s, order) { land.reset(s, order); api.index = -1; dreaming = false; v.camX = 0; v.lift = 0; v.turn=0; parts.length=0; hist.length=0; fled.length=0; coats.length=0; Object.assign(pose,{lean:0,duck:0,wasAir:false,squash:1,sqV:0}); }, land, sprites: sp, tex, runner: 'hare' };
+  const api = { toTally, tally: () => [40, 40], counted() {}, v, resize, rebuild, surfaces, contextLost, draw, spark, flee, wipe, farthest: 0, index: -1, here: 'meadow', soon: [], dark: 0, crossed() {}, hop: drawClearing.hop, reset(s, order) { land.reset(s, order); api.index = -1; dreaming = false; v.camX = 0; v.lift = 0; v.turn=0; parts.length=0; hist.length=0; fled.length=0; coats.length=0; Object.assign(pose,{lean:0,duck:0,wasAir:false,squash:1,sqV:0}); }, land, sprites: sp, tex, runner: 'hare' };
   return api;
 }

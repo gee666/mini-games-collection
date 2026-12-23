@@ -1,15 +1,15 @@
 // A quiet clearing before the run. Cache the painted hill, but keep
 // the grasses, butterfly and runner independent of the paper.
-import { Painter, TAU, paperOver, rgb, spiral } from './paint.js?v=85b4c404';
-import { makeRng } from './rules.js?v=85b4c404';
-import { portrait, butterfly, brushes } from './characters.js?v=85b4c404';
+import { Painter, TAU, paperOver, rgb, spiral } from './paint.js?v=51980154';
+import { makeRng } from './rules.js?v=51980154';
+import { portrait, butterfly, brushes } from './characters.js?v=51980154';
 
 export function clearing(tex, sp) {
   const field=document.createElement('canvas'), hero=document.createElement('canvas');
   const g=field.getContext('2d'), h=hero.getContext('2d');
   let w, height, scale, base, unit, plants, chimes;
   let hopAt = -10;
-  // Two bowed rowans and their wind bells frame the clearing. Work in
+  // Two bowed rowans and the stars hung in them frame the clearing. Work in
   // local coordinates so the branches leave the lettering clear on phones.
   function grove(rnd) {
     const {path, oval, curl} = brushes(g);
@@ -39,7 +39,7 @@ export function clearing(tex, sp) {
       for (let j = 0; j < 3; j++) {
         const x = 45 + 42*j;
         chimes.push({x:(side < 0 ? 0 : w) - side*x*k,y:y-(28+j*19)*k,k,
-          length: [126,78,106][j], ph:rnd()*TAU, bell:j!==1});
+          length: [126,78,106][j], ph:rnd()*TAU, big:j!==1});
       }
       g.restore();
     }
@@ -48,16 +48,17 @@ export function clearing(tex, sp) {
 
   function ring(ctx,time,hop) {
     const {path,oval} = brushes(ctx);
-    for (const {x,y,k,length,ph,bell} of chimes) {
+    for (const {x,y,k,length,ph,big} of chimes) {
       ctx.save(); ctx.translate(x,y); ctx.scale(k,k);
       ctx.rotate(Math.sin(time*1.9+ph)*.06+hop*.15*Math.cos(time*11+ph));
       path(null,[[0,0],[0,length]],'#ffebb0',1.6);
       ctx.translate(0,length);
       oval(0,-13,3,4,'#ffedb3');
       ctx.drawImage(sp.glow,-58,-48,116,116);
-      if (bell) {
-        const s=sp.bell[0];
-        ctx.drawImage(s.cv,-27,-13,54,63);
+      if (big) {
+        const s=sp.star[0];
+        ctx.scale(Math.cos(time*1.1+ph)*.35+.65,1);
+        ctx.drawImage(s.cv,-31,-22,62,62);
       } else path('#fff8ce',[[0,-9],[3,4,13,8],[3,10,0,25],[-3,10,-13,8],[-3,4,0,-9]]);
       ctx.restore();
     }
