@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Hare Runner · Mini Games Collection</title>
-<meta name="description" content="A hare runs three paths over painted hills, round stones, under dolmens and along the backs of barrows, picking up golden bells and lost leverets, and through a gate of moons over the sky.">
+<meta name="description" content="A hare runs three paths over painted hills, along the shore, through snow, under the sea and through a glowing hollow, picking up golden bells and lost leverets.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%279%27 fill=%27%239cc4c8%27/%3E%3Ccircle cx=%2716%27 cy=%2713%27 r=%276%27 fill=%27%23fbe9b0%27/%3E%3Ccircle cx=%2716%27 cy=%2744%27 r=%2726%27 fill=%27%2396b274%27/%3E%3Cpath d=%27M13 19c-2-6 0-9 1-9s2 4 1 9zm6 0c2-6 0-9-1-9s-2 4-1 9z%27 fill=%27%23b39880%27/%3E%3Cellipse cx=%2716%27 cy=%2723%27 rx=%275%27 ry=%275.5%27 fill=%27%23b39880%27/%3E%3Ccircle cx=%2716%27 cy=%2726%27 r=%272%27 fill=%27%23f6ecd4%27/%3E%3C/svg%3E">
 <link rel="manifest" href="../../manifest.webmanifest">
 <meta name="theme-color" content="#0d0e14">
@@ -22,11 +22,10 @@
   body { font-family: var(--serif); color: var(--text); user-select: none; -webkit-user-select: none; transition: color 2s; }
   canvas { position: fixed; left: 0; top: 0; display: block; }
   #sky { width: 100%; height: 100%; background: linear-gradient(#8cb8c6, #c4dcd0 30%, #f6eece 54%, #96b274 54%); }
-  #grain, #vig, #veil { position: fixed; inset: 0; pointer-events: none; }
+  #grain, #vig { position: fixed; inset: 0; pointer-events: none; }
   #grain { opacity: .1; mix-blend-mode: multiply;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .38 0 0 0 0 .4 0 0 0 1.1 -.42'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
   #vig { background: radial-gradient(ellipse at 50% 46%, rgba(40,34,70,0) 60%, rgba(40,34,70,.3) 100%); }
-  #veil { background: #f6eeda; opacity: 0; }
 
   #hud { position: fixed; left: 0; right: 0; top: 0; z-index: 3; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none;
     padding: calc(8px + var(--sat)) calc(12px + var(--sar)) 0 calc(14px + var(--sal)); text-shadow: 0 0 10px var(--halo), 0 0 3px var(--halo); }
@@ -164,7 +163,6 @@
 <canvas id="fx"></canvas>
 <div id="grain"></div>
 <div id="vig"></div>
-<div id="veil"></div>
 
 <div id="hud">
   <div class="fade" id="tally">
@@ -198,7 +196,7 @@
 
 <div id="upd">A newer version is out. Tap to load it.</div>
 
-<script type="module" src="src/main.js?v=29c6ad41"></script>
+<script type="module" src="src/main.js?v=85b4c404"></script>
 <script>
 // Loads the new game after a deployment. tools/stamp.mjs writes the same hash
 // into the module URL above and into version.json. The page asks for

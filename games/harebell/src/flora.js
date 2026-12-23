@@ -3,13 +3,13 @@
 // moons, and the small things that lie or roll on the paths. Painted once,
 // like everything in paint.js, in paces, with the foot at the origin.
 
-import { TAU, rgb, mix, tone, INK, CREAM, GOLD, circ, ell, poly, blob, arch, spiral, triskele } from './paint.js?v=29c6ad41';
+import { TAU, rgb, mix, tone, INK, CREAM, GOLD, circ, ell, poly, blob, arch, spiral, triskele } from './paint.js?v=85b4c404';
 
 const TRUNK = [94, 72, 66];
 const pick = (r, list) => list[(r() * list.length) | 0];
 
 // a bough: thick at the root, thin at the tip, along a bent line
-function bough(P, x0, y0, x1, y1, x2, y2, w0, w1, col = TRUNK, o = {}) {
+export function bough(P, x0, y0, x1, y1, x2, y2, w0, w1, col = TRUNK, o = {}) {
   const L = [], R = [];
   for (let i = 0; i <= 14; i++) {
     const t = i / 14, a = (1 - t) ** 2, b = 2 * t * (1 - t), c = t * t;
@@ -21,7 +21,7 @@ function bough(P, x0, y0, x1, y1, x2, y2, w0, w1, col = TRUNK, o = {}) {
 }
 
 // one almond leaf
-function leaf(g, x, y, l, a, col) {
+export function leaf(g, x, y, l, a, col) {
   g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = col;
   g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(l * 0.32, -l * 0.5, 0, -l); g.quadraticCurveTo(-l * 0.32, -l * 0.5, 0, 0); g.fill();
   g.restore();
@@ -29,7 +29,7 @@ function leaf(g, x, y, l, a, col) {
 
 // a crown of leaves: a ball washed in, leaves laid round it in turning rows,
 // lighter towards the upper left where the light comes from
-function crown(P, r, x, y, R, col, { fleck = null, n = 1 } = {}) {
+export function crown(P, r, x, y, R, col, { fleck = null, n = 1 } = {}) {
   const g = P.g;
   P.wash(circ(x, y, R), col, { alpha: 0.97, box: [y - R, y + R], ew: R * 0.1, light: 0.2 });
   P.wash(circ(x - R * 0.24, y - R * 0.27, R * 0.6), tone(col, 0.36), { alpha: 0.3, line: 0, edge: 0.3, grain: 0 });
@@ -189,8 +189,8 @@ export function sails(P) {
   P.dot(0, o, 0.13, [120, 84, 66]); P.dot(0, o, 0.06, GOLD);
 }
 
-export function stag(P, r) {
-  const col = [170, 112, 78], dir = r() < 0.5 ? -1 : 1, X = (x) => x * dir;
+export function stag(P, r, col = [170, 112, 78]) {
+  const dir = r() < 0.5 ? -1 : 1, X = (x) => x * dir;
   for (const [x, k] of [[-0.42, 0.1], [-0.28, -0.12], [0.3, -0.08], [0.44, 0.12]]) P.wash(poly([[X(x - 0.055), -0.75], [X(x - 0.03), 0.02], [X(x + 0.035), 0.02], [X(x + 0.07), -0.75]]), tone(col, k - 0.1), { ew: 0.02, lw: 0.014 });
   P.wash(blob([[X(-0.62), -1.08], [X(-0.55), -0.68], [X(0), -0.62], [X(0.44), -0.66], [X(0.62), -1.05], [X(0.72), -1.66], [X(0.5), -1.72], [X(0.3), -1.2], [X(-0.3), -1.2]]), col, { box: [-1.7, -0.6], ew: 0.07, light: 0.2 });
   P.wash(ell(X(-0.62), -0.98, 0.08, 0.14, dir * 0.4), CREAM, { ew: 0.02, lw: 0.012 });
@@ -203,8 +203,7 @@ export function stag(P, r) {
 
 // ---------------------------------------------------------------- the arches
 // They stand over all three paths where one land ends and the next begins.
-export function archWood(P, r) {
-  const cols = [[96, 148, 92], [70, 130, 104], [152, 164, 84]];
+export function archWood(P, r, cols = [[96, 148, 92], [70, 130, 104], [152, 164, 84]], vine = [[96, 136, 86], [128, 164, 98]]) {
   for (const s of [-1, 1]) {
     bough(P, s * 2.75, 0.05, s * 3.0, -2.9, s * 0.1, -4.35, 0.26, 0.08);
     bough(P, s * 2.62, 0.04, s * 2.35, -2.6, s * 0.6, -4.05, 0.13, 0.04, tone(TRUNK, 0.16));
@@ -213,7 +212,7 @@ export function archWood(P, r) {
   }
   const spots = [[-2.9, -3.2, 0.62], [2.95, -3.3, 0.6], [-2.2, -4.0, 0.74], [2.25, -4.05, 0.74], [-1.2, -4.55, 0.72], [1.2, -4.55, 0.7], [0, -4.72, 0.74]];
   spots.forEach(([x, y, R], i) => crown(P, r, x, y, R, cols[i % 3], { n: 1.1, fleck: i % 3 === 2 ? [246, 214, 190] : null }));
-  for (let i = 0; i < 9; i++) { const x = -1.9 + i * 0.475, y = -4.05 + (x / 2.3) ** 2 * 0.6, l = 0.3 + r() * 0.45; P.stroke(poly([[x, y], [x + 0.03, y + l]], false), [96, 136, 86], 0.9, 0.022); for (let k = 0; k < 4; k++) leaf(P.g, x, y + l * (k / 4), 0.13, 2 + (k % 2) * 2.2, rgb([128, 164, 98], 0.95)); }
+  for (let i = 0; i < 9; i++) { const x = -1.9 + i * 0.475, y = -4.05 + (x / 2.3) ** 2 * 0.6, l = 0.3 + r() * 0.45; P.stroke(poly([[x, y], [x + 0.03, y + l]], false), vine[0], 0.9, 0.022); for (let k = 0; k < 4; k++) leaf(P.g, x, y + l * (k / 4), 0.13, 2 + (k % 2) * 2.2, rgb(vine[1], 0.95)); }
 }
 
 export function archMoor(P, r, glow) {

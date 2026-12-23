@@ -29,21 +29,34 @@
 // Each glow goes onto it when its turn comes, far to near, and every thing
 // painted after that is also cut out of the sheet. So a stone in front of a
 // lit window hides it, and a firefly passes behind a tree.
+//
+// Two worlds can be in sight at once. The next one starts behind an arch, and
+// its ground lies ahead with its own colour, its paths and its plants. As the
+// arch comes nearer the next world's sky and far hills open out of it like a
+// drop of paint, over the old ones, and have taken the whole sky by the time
+// the runner is through. See worlds.js, vistas.js and bloom.js.
 
-import { butterfly, brushes } from './characters.js?v=29c6ad41';
-import { migration } from './migration.js?v=29c6ad41';
-import { clearing } from './meadow.js?v=29c6ad41';
-import { LW, BH, RAMP, FLY_T, makeRng } from './rules.js?v=29c6ad41';
-import { makeTextures, makeSprites, makeHills, paperOver, rgb, mix, tone, vivid, TAU, CREAM } from './paint.js?v=29c6ad41';
-import { drawGirl, step } from './girl.js?v=29c6ad41';
-import { drawHare, drawLeveret, stride } from './hare.js?v=29c6ad41';
-import { dreamland } from './dream.js?v=29c6ad41';
-import { COATS } from './flora.js?v=29c6ad41';
+import { butterfly, brushes } from './characters.js?v=85b4c404';
+import { migration } from './migration.js?v=85b4c404';
+import { clearing } from './meadow.js?v=85b4c404';
+import { LW, BH, RAMP, FLY_T, makeRng } from './rules.js?v=85b4c404';
+import { Lands } from './lands.js?v=85b4c404';
+import { LANDS, SMALL, SHADE, lightIn, between } from './worlds.js?v=85b4c404';
+import { makeFar, skylife } from './vistas.js?v=85b4c404';
+import { makeBloom } from './bloom.js?v=85b4c404';
+import { makeTextures, makeSprites, paperOver, rgb, mix, tone, vivid, TAU, CREAM } from './paint.js?v=85b4c404';
+import { drawGirl, step } from './girl.js?v=85b4c404';
+import { drawHare, drawLeveret, stride } from './hare.js?v=85b4c404';
+import { dreamland } from './dream.js?v=85b4c404';
+import { COATS } from './flora.js?v=85b4c404';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const D = 5;            // the eye is this far behind the hare
 const FAR = 54;         // the crest is this far ahead of the eye
 const CHUNK = 16;
+const OPEN = 46;        // so far before an arch the world behind it begins to spread
+const WIPE = 1.25;      // seconds for a whole new picture to spread over the last one
+const smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 
 // ------------------------------------------------------------- hours of the day
 // t runs 0..1 round the clock. tint is washed over the land, a = how strongly.
@@ -72,22 +85,12 @@ export function hourAt(tod) {
 }
 
 // ----------------------------------------------------------------- the country
-// [sprite, how often, nearest to the paths, farthest, how much it sways]
-const LANDS = {
-  meadow: { ground: [116, 168, 100], path: [236, 206, 150], bloom: [[255, 246, 214], [246, 204, 110], [232, 132, 100]], n: 7, things: [['treeRound', 1.4, 3.9, 15, 1], ['treeCloud', 1.6, 4.2, 15, 1], ['hawthorn', 1.1, 4, 14, 1], ['willow', 0.6, 4.2, 13, 1.4], ['bush', 2, 3.2, 14, 0.6], ['sheep', 1.2, 3, 11, 0], ['haystack', 0.5, 3.8, 12, 0], ['fence', 0.7, 3, 8, 0], ['poppy', 3, 2, 8, 3], ['daisy', 2, 2, 8, 3], ['gold', 1.6, 2, 8, 3], ['harebell', 2.6, 2, 8, 3], ['tuft', 2, 2, 9, 3]] },
-  wood: { ground: [74, 140, 106], path: [214, 182, 138], bloom: [[206, 226, 150], [248, 238, 212], [150, 146, 226]], n: 13, things: [['treeCloud', 4, 3.9, 15, 1], ['treeTall', 1.6, 3.4, 15, 0.7], ['pine', 4, 3.4, 15, 0.6], ['birch', 3, 3.2, 14, 1], ['stag', 0.3, 3.6, 8, 0], ['fern', 3, 2, 9, 2.4], ['foxglove', 2.4, 2.1, 7, 2], ['mushroom', 2, 2, 7, 0], ['bush', 2, 3.1, 12, 0.6], ['harebell', 1.8, 2, 7, 3]] },
-  moor: { ground: [138, 152, 112], path: [220, 204, 184], bloom: [[196, 146, 200], [222, 176, 214], [250, 232, 190]], n: 8, things: [['menhir', 2.6, 3.1, 13, 0], ['cross', 0.8, 3, 7, 0], ['stag', 0.5, 3.6, 10, 0], ['boulder', 2.4, 2.8, 13, 0], ['heather', 6, 2, 10, 2.4], ['tuft', 2, 2, 9, 3], ['hawthorn', 0.5, 5, 14, 1], ['harebell', 2, 2, 8, 3], ['tower', 0.16, 7, 13, 0], ['bush', 1, 3.2, 12, 0.6]] },
-  village: { ground: [140, 174, 92], path: [240, 210, 166], bloom: [[250, 206, 122], [240, 150, 130], [255, 246, 220]], n: 8, things: [['cottage', 2.2, 5.2, 13, 0], ['windmill', 0.5, 6, 13, 0], ['lantern', 2, 2.5, 3.4, 0], ['sheep', 1.4, 3, 10, 0], ['haystack', 0.9, 4, 12, 0], ['fence', 2, 2.9, 8, 0], ['hawthorn', 1, 4, 15, 1], ['treeCloud', 1, 4.2, 15, 1], ['bush', 2, 3.2, 13, 0.6], ['foxglove', 2, 2.1, 7, 2], ['poppy', 2, 2, 8, 3], ['gold', 2, 2, 8, 3]] },
-};
-const SMALL = new Set(['tuft', 'daisy', 'gold', 'harebell', 'heather', 'fern', 'mushroom', 'poppy', 'foxglove', 'reeds']);
-const NAMES = Object.keys(LANDS);
-
 class Country {
   constructor(seed) { this.reset(seed); }
-  reset(seed) {
+  // `order` is the list of worlds the course was made with
+  reset(seed, order) {
     this.seed = seed; this.rnd = makeRng(seed * 31 + 5);
-    // any of the four lands may be the first
-    this.lands = [{ z0: -100, z1: 200 + this.rnd() * 160, name: NAMES[(this.rnd() * NAMES.length) | 0] }];
+    this.order = order || new Lands(this.rnd); this.lands = this.order.list;
     this.things = []; this.patches = []; this.next = -1;
     this.ph = [0, 1, 2, 3].map(() => this.rnd() * TAU);
   }
@@ -98,20 +101,12 @@ class Country {
   }
   // how the ground swells at z, -1 a long flat .. 1 a steep brow
   swellAt(z) { return Math.sin(z * 0.013 + this.ph[2]) * 0.6 + Math.sin(z * 0.031 + this.ph[3]) * 0.4; }
-  landAt(z) {
-    let last = this.lands[this.lands.length - 1];
-    while (last.z1 < z + 200) {
-      let name; do name = NAMES[(this.rnd() * NAMES.length) | 0]; while (name === last.name);
-      last = { z0: last.z1, z1: last.z1 + 240 + this.rnd() * 220, name };
-      this.lands.push(last);
-    }
-    for (let i = this.lands.length - 1; i >= 0; i--) if (z >= this.lands[i].z0) return i;
-    return 0;
-  }
-  // the colour of the grass at z, running from one land into the next
+  landAt(z) { return this.order.at(z); }
+  nameAt(z) { return this.lands[this.landAt(z)].name; }
+  // the colour of the ground at z, running from one land into the next
   groundAt(z, what = 'ground') {
     const i = this.landAt(z), L = this.lands[i], g = LANDS[L.name][what], nx = this.lands[i + 1];
-    if (nx && L.z1 - z < 70) return mix(LANDS[nx.name][what], g, (L.z1 - z) / 70);
+    if (nx && L.z1 - z < 5) return mix(LANDS[nx.name][what], g, (L.z1 - z) / 5);
     return g;
   }
   ensure(z) {
@@ -122,29 +117,29 @@ class Country {
     if (k > 20) this.patches.splice(0, k);
   }
   chunk(k) {
-    const r = makeRng(this.seed * 7919 + k * 104729 + 11), z0 = k * CHUNK, land = LANDS[this.lands[this.landAt(z0 + CHUNK / 2)].name];
+    const r = makeRng(this.seed * 7919 + k * 104729 + 11), z0 = k * CHUNK, name = this.nameAt(z0 + CHUNK / 2), land = LANDS[name];
     const total = land.things.reduce((s, t) => s + t[1], 0), out = [];
     const n = Math.round(land.n * 2 * (0.7 + r() * 0.6));
     for (let i = 0; i < n; i++) {
       let p = r() * total, th = land.things[0];
       for (const t of land.things) { if ((p -= t[1]) < 0) { th = t; break; } }
-      const [key, , min, max, sway] = th, small = SMALL.has(key), side = r() < 0.5 ? -1 : 1;
+      const [key, , min, max, sway, lo = 0, hi = 0] = th, small = SMALL.has(key), side = r() < 0.5 ? -1 : 1;
       // small things also grow in the grass between the paths
       const mid = small && r() < 0.08, x = mid ? side * (0.6 + (r() - 0.5) * 0.16) : side * (min + (max - min) * r() ** 1.7);
-      out.push({ key, v: (r() * 8) | 0, x, z: z0 + r() * CHUNK, k: (0.85 + r() * 0.3) * (mid ? 0.34 : 1), flip: r() < 0.5 ? -1 : 1, sway, ph: r() * TAU });
+      out.push({ key, v: (r() * 8) | 0, x, z: z0 + r() * CHUNK, k: (0.85 + r() * 0.3) * (mid ? 0.34 : 1), flip: r() < 0.5 ? -1 : 1, sway, y: hi ? lo + (hi - lo) * r() : 0, ph: r() * TAU });
     }
     // Clumps grow beyond the outside paths. Keep the middle open.
     for(const side of [-1,1])for(let i=0;i<8;i++){
       const z=z0+2*i+r()*1.5, x=side*(2.06+r()**2*1.8);
       const plant=(key,k,dx=0)=>out.push({key,v:i,x:x+side*dx,z,k,flip:side,sway:2,ph:r()*TAU});
-      plant('grass',.5+r()*.63,.28);
-      if(r()<.69)plant(['harebell','daisy','gold','heather'][i%4],.47+r()*.58);
+      plant(land.grass,.5+r()*.63,.28);
+      if(r()<.69)plant(land.verge[i%4],.47+r()*.58);
     }
     out.sort((a, b) => a.z - b.z);
     for (const o of out) this.things.push(o);
     // patches of other grass, some with a carpet of small flowers
     for (let i = 0; i < 6; i++) {
-      const side = r() < .5 ? -1 : 1, p = { x: side * (2.6 + r() * 9), z: z0 + r() * CHUNK, rx: 0.9 + r() * 2.2, rz: 0.8 + r() * 1.5, lt: r() < 0.5, dots: [] };
+      const side = r() < .5 ? -1 : 1, p = { x: side * (2.6 + r() * 9), z: z0 + r() * CHUNK, rx: 0.9 + r() * 2.2, rz: 0.8 + r() * 1.5, col: '', fill: (land.patch || ['rgba(252,246,176,.17)', 'rgba(30,92,88,.13)'])[r() < .5 ? 0 : 1], dots: [] };
       const col = land.bloom[(r() * 3) | 0];
       if (r() < .75) for (let k = 0; k < 22; k++) { const a = r() * TAU, q = Math.sqrt(r()); p.dots.push([Math.cos(a) * q * p.rx, Math.sin(a) * q * p.rz, .022 + r() * .03]); }
       p.dots.sort((a, b) => b[1] - a[1]); p.col = rgb(tone(col, r() * .3), .95);
@@ -170,16 +165,19 @@ export function makeScene(cv, skyCv, seed = 1) {
   }
   paintAurora();
   const v = { dTurn: 0, W: 0, H: 0, dpr: 1, cx: 0, cyv: 0, f: 1, camH: 1, c: 0, e: 0, crestY: 0, hareY: 0, camX: 0, xMax: 10, drop: 0, camH0: 1, c0: 0, lift: 0, B: 0, tilt: 0, far: FAR, turn: 0 };
-  const dome = document.createElement('canvas'), strips = [0, 1, 2].map(() => document.createElement('canvas'));
+  const dome = document.createElement('canvas'), bands = {};    // bands: the far country, three painted strips for each kind
+  const bloom = makeBloom(), life = skylife(sp, dream.whale);
+  const [skyB, farB, past, wet] = [0, 1, 2, 3].map(() => document.createElement('canvas'));   // the next world's sky and hills, the last picture, and a sheet to cut holes in
+  const skyBg = skyB.getContext('2d'), farBg = farB.getContext('2d'), wetg = wet.getContext('2d');
   const hareCv = document.createElement('canvas'), hg = hareCv.getContext('2d');
   const youngCv = document.createElement('canvas'), yg = youngCv.getContext('2d');   // a cell for each leveret
   let stripW = 0, stripH = 0, hs = 1;
   const stars = [], clouds = [], motes = [], parts = [];
-  let flock = migration(ctx, tex, { brushes, paperOver, TAU, FLY_T });
+  let flock = migration(ctx, tex, { brushes, paperOver, TAU, FLY_T }), flockB = migration(farBg, tex, { brushes, paperOver, TAU, FLY_T });
   const R = makeRng(seed + 99);
   for (let i = 0; i < 90; i++) stars.push({ x: R(), y: R() ** 1.4, r: 0.5 + R() * 1.1, ph: R() * TAU, big: R() < 0.12 });
   for (let i = 0; i < 7; i++) clouds.push({ x: R() * 1.5, y: 0.04 + R() * 0.22, k: 0.6 + R() * 0.7, sp: 0.004 + R() * 0.006, v: i % 4 });
-  for (let i = 0; i < 30; i++) motes.push({ x: (R() - 0.5) * 16, y: 0.2 + R() * 3.4, d: 2 + R() * 46, ph: R() * TAU, r: 0.5 + R() * 0.9 });
+  for (let i = 0; i < 64; i++) motes.push({ x: (R() - 0.5) * 16, y: 0.2 + R() * 3.4, d: 2 + R() * 46, ph: R() * TAU, r: 0.5 + R() * 0.9 });
   const hareAt = { x: 0, y: 0, w: 0, a: 1 };
   const pose = { hx: 0, hxV: 0, dustIn: 0, head: null, u: 0, lastU: 0, hop: 0, duck: 0, lean: 0, squash: 1, sqV: 0, ears: 0.3, wasAir: false, ear: 0, earV: 0, tail: 0, tailV: 0 };
 
@@ -203,7 +201,10 @@ export function makeScene(cv, skyCv, seed = 1) {
     lightCv.width = cv.width; lightCv.height = cv.height;
     const q = Math.min(1.5, 1200 / Math.max(W, H));
     skyCv.width = Math.round(W * q); skyCv.height = Math.round(H * q);
-    paintDome(); paintStrips(); dream.prepare(v);
+    skyB.width = skyCv.width; skyB.height = Math.round(Math.min(H, v.crestY + v.drop + 70) * q);
+    farB.width = Math.round(W * Math.min(dpr, 1.5)); farB.height = Math.round(Math.min(H, v.crestY + v.drop + 90) * Math.min(dpr, 1.5));
+    wipeAt = WIPE;
+    paintDome(); dropBands(); dream.prepare(v);
     hs = Math.min(300, (v.f / D) * dpr);
     hareCv.width = hareCv.height = Math.ceil(hs * 3.6);
     youngCv.height = Math.ceil(hs * 1.5); youngCv.width = youngCv.height * 6;
@@ -245,9 +246,34 @@ export function makeScene(cv, skyCv, seed = 1) {
     g.restore();
   }
 
-  function paintStrips() {
+  function dropBands() {
     stripW = Math.round(clamp(v.W * 1.5, 900, 2048)); stripH = Math.round(clamp(v.H * 0.27, 130, 330));
-    strips.forEach((strip, i) => makeHills(tex, seed * 17 + i * 5 + 1, stripW, stripH, i, strip));
+    for (const set of Object.values(bands)) for (const b of set) b.stale = true;
+  }
+  // one strip of the far country, painted when it is first asked for at this size
+  function band3(name, i) {
+    const far = LANDS[name].far, set = bands[far] || (bands[far] = [0, 1, 2].map(() => ({ cv: document.createElement('canvas'), stale: true }))), b = set[i];
+    if (b.stale) { makeFar(tex, far, seed * 17 + i * 5 + 1, stripW, stripH, i, b.cv); b.stale = false; }
+    return b.cv;
+  }
+
+  // Paints one thing that a world will need and that is not painted yet, so
+  // that its border can be reached without a stumble. False when all is ready.
+  const waits = (o, k) => !!Object.getOwnPropertyDescriptor(o, k)?.get;
+  function ready(name) {
+    const L = LANDS[name], set = bands[L.far];
+    for (let i = 0; i < 3; i++) if (!set || set[i].stale) { band3(name, i); return true; }
+    for (const [o, keys] of [[sp.arches, [name]], [sp, [L.grass, ...L.verge, ...L.things.map((t) => t[0])]], [sp.skins[name] || {}, Object.keys(sp.skins[name] ? { stone: 1, wall: 1, dolmen: 1, roller: 1, face: 1 } : {})]])
+      for (const k of keys) if (waits(o, k)) { void o[k]; return true; }
+    return false;
+  }
+  let turnNo = 0;
+  function getReady(game) {
+    if (game.calm) { if (++turnNo % 3 === 0) [...api.soon, ...Object.keys(LANDS)].some(ready); return; }
+    if (++turnNo % 6) return;
+    if (game.state === 'over') { api.soon.some(ready); return; }
+    const i = land.landAt(game.z);
+    for (const L of land.lands.slice(i, i + 2)) if (ready(L.name)) return;
   }
 
   // ------------------------------------------------------------- drawing things
@@ -343,12 +369,13 @@ export function makeScene(cv, skyCv, seed = 1) {
   }
 
   // ------------------------------------------------------------------- the sky
-  function drawSky(P, time) {
-    const W = v.W, H = v.H, q = skyCv.width / W;
+  function drawSky(sky, P, name, time) {
+    const W = v.W, H = v.H, q = skyCv.width / W, open = LANDS[name].open;
     sky.setTransform(q, 0, 0, q, 0, 0);
     const horizon = v.crestY + v.drop, gr = sky.createLinearGradient(0, 0, 0, horizon);
     gr.addColorStop(0, rgb(P.top)); gr.addColorStop(0.55, rgb(P.mid)); gr.addColorStop(1, rgb(P.low));
     sky.fillStyle = gr; sky.fillRect(0, 0, W, H);
+    if (!open) { life(name, sky, v, P, time); damp(sky, time); return; }
     // A rainbow stands over the hills for part of the morning.
     const bow = clamp((P.t - .1) / .05, 0, 1) * clamp((.31 - P.t) / .06, 0, 1);
     if (bow > 0) {
@@ -419,7 +446,11 @@ export function makeScene(cv, skyCv, seed = 1) {
     };
     if (P.sun) disc(P.sun, true);
     if (P.moon) disc(P.moon, false);
-    // the wash drifts, slowly
+    life(name, sky, v, P, time);
+    damp(sky, time);
+  }
+  // the wash drifts, slowly
+  function damp(sky, time) {
     sky.setTransform(1, 0, 0, 1, 0, 0);
     const p = sky.createPattern(tex.bloom, 'repeat');
     if (p.setTransform) p.setTransform(new DOMMatrix().translate(time * 2.2, time * 0.4).scale(1.5));
@@ -427,29 +458,61 @@ export function makeScene(cv, skyCv, seed = 1) {
     sky.globalAlpha = 1;
   }
 
-  function drawFar(P, time, dt, game) {
-    const W = v.W, H = v.H;
-    for (const c of clouds) {
-      c.x += c.sp * dt - v.dTurn * 0.35; if (c.x > 1.45) c.x -= 1.9; else if (c.x < -0.45) c.x += 1.9;
+  // clouds and the three strips of one world, onto the picture or onto the sheet for the next world
+  function drawFar(g, k, birds, P, name, time, game) {
+    const W = v.W, H = v.H, L = LANDS[name];
+    g.setTransform(k, 0, 0, k, 0, 0);
+    if (L.open) for (const c of clouds) {
       const s = sp.cloud[c.v], w = Math.min(Math.max(W, 450) * 0.53,H*.7) * c.k, h = (w * s.h) / s.w;
-      ctx.globalAlpha = 0.87 - 0.66 * P.night;
-      ctx.drawImage(s.cv, c.x * W - w / 2, c.y * H, w, h);
+      g.globalAlpha = 0.87 - 0.66 * P.night;
+      g.drawImage(s.cv, c.x * W - w / 2, c.y * H, w, h);
     }
-    ctx.globalAlpha = 1;
-    flock.crossing(v, game, time, P.night, land.seed);
+    g.globalAlpha = 1;
+    if (L.birds) birds.crossing(v, game, time, P.night, land.seed);
     // three bands of hills, each paler than the one in front of it
     const foot = v.crestY + v.drop + 10;
     for (let i = 0; i < 3; i++) {
-      const y = foot - stripH + (i - 2) * stripH * 0.2, off = (((time * (2.5 + i * 3.5) + v.camX * (5 + i * 9) + v.turn * W * (0.75 + i * 0.12)) % stripW) + stripW) % stripW;
-      if (i === 2) flock.mist(v, time, P.night, false);
+      const strip = band3(name, i), swell = L.far === 'shore' ? Math.sin(time * .8 + i * 1.7) * stripH * .016 * i : 0;
+      const y = foot - stripH + (i - 2) * stripH * 0.2 + swell, off = (((time * (2.5 + i * 3.5) * (L.far === 'shore' ? 2.4 : 1) + v.camX * (5 + i * 9) + v.turn * W * (0.75 + i * 0.12)) % stripW) + stripW) % stripW;
+      if (i === 2) birds.mist(v, time, P.night, false);
       // the horizon tips with the turn
-      ctx.setTransform(v.dpr, v.tilt * v.dpr, 0, v.dpr, 0, -v.cx * v.tilt * v.dpr);
-      for (let x = -off; x < W; x += stripW) ctx.drawImage(strips[i], x, y, stripW, stripH + 40);
-      base();
-      ctx.globalCompositeOperation = 'source-atop';
-      ctx.fillStyle = rgb(mix(P.low, P.mid, 0.3), 0.13 - i * 0.05); ctx.fillRect(0, y - 60, W, stripH + 160);
-      ctx.globalCompositeOperation = 'source-over';
+      g.setTransform(k, v.tilt * k, 0, k, 0, -v.cx * v.tilt * k);
+      for (let x = -off; x < W; x += stripW) g.drawImage(strip, x, y, stripW, stripH + 40);
+      g.setTransform(k, 0, 0, k, 0, 0); g.globalAlpha = 1;
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = rgb(mix(P.low, P.mid, 0.3), 0.13 - i * 0.05); g.fillRect(0, y - 60, W, stripH + 160);
+      g.globalCompositeOperation = 'source-over';
     }
+  }
+
+  // Where the way leads on, and how far the world behind it has spread. x and y
+  // are the middle of the arch on the screen, r how far the drop reaches.
+  function ahead(game, camZ) {
+    const z = game.z - 1.5, i = land.landAt(z), A = land.lands[i], B = land.lands[i + 1], u = game.calm ? 0 : clamp((z + OPEN - A.z1 + 1.5) / OPEN, 0, 1);
+    if (!u) return { A: game.calm ? 'meadow' : A.name, B: null, u: 0 };
+    const d = Math.max(3.4, A.z1 - camZ), x = gx(bend(d) - v.camX, d), y = Math.min(gy(bend(d) - v.camX, d, 2.5), v.crestY + v.drop * .2);
+    const all = Math.hypot(v.W / 2 + Math.abs(x - v.cx), Math.max(y, v.crestY + v.drop + 90 - y));
+    const r = Math.max(2.5 * v.f / d * (.5 + 3.4 * u ** 1.7), all * smooth((u - .55) / .4));
+    return { A: A.name, B: B.name, u, x, y, r, turn: A.z1 + u * .7 };
+  }
+
+  // The sky and the far country, of one world or of two.
+  function drawBeyond(w, PA, PB, time, dt, game) {
+    for (const c of clouds) { c.x += c.sp * dt - v.dTurn * 0.35; if (c.x > 1.45) c.x -= 1.9; else if (c.x < -0.45) c.x += 1.9; }
+    drawSky(sky, PA, w.A, time);
+    drawFar(ctx, v.dpr, flock, PA, w.A, time, game);
+    if (!w.B) { base(); return; }
+    const q = skyCv.width / v.W, k = farB.width / v.W;
+    drawSky(skyBg, PB, w.B, time);
+    skyBg.setTransform(1, 0, 0, 1, 0, 0); bloom.cut(skyBg, w.x * q, w.y * q, w.r * q, w.turn);
+    sky.setTransform(1, 0, 0, 1, 0, 0); sky.globalAlpha = 1; sky.drawImage(skyB, 0, 0);
+    farBg.setTransform(1, 0, 0, 1, 0, 0); farBg.globalCompositeOperation = 'source-over'; farBg.clearRect(0, 0, farB.width, farB.height);
+    drawFar(farBg, k, flockB, PB, w.B, time, game);
+    farBg.setTransform(1, 0, 0, 1, 0, 0); bloom.cut(farBg, w.x * k, w.y * k, w.r * k, w.turn);
+    base(); bloom.hole(ctx, w.x, w.y, w.r, w.turn);
+    ctx.drawImage(farB, 0, 0, v.W, farB.height / k);
+    bloom.rim(ctx, w.x, w.y, w.r, w.turn, Math.min(1, w.u * 5) * (1 - smooth((w.u - .72) / .26)) * .85, time * .6);
+    base();
   }
 
   // --------------------------------------------------------------- the paths
@@ -470,19 +533,39 @@ export function makeScene(cv, skyCv, seed = 1) {
     ctx.closePath();
   }
   const onWater = (game, z) => game.waters.some((w) => z > w.z - .7 && z < w.z + w.len + .7);
-  function drawPaths(game, P, time, camZ) {
-    const earth = land.groundAt(game.z + 12, 'path'), dk = tone(earth, -.32);
-    cuts.length = 0;
+  function layPaths(name, wet = (c) => c) {
+    const earth = LANDS[name].path;
     for (let l = -1; l <= 1; l++) {
       const dx = l * LW - v.camX, ph = l * 5.1;
-      ribbon(dx - .53, dx + .53, .07, ph); ctx.fillStyle = 'rgba(26,74,62,.3)'; ctx.fill();
-      ribbon(dx - .475, dx + .475, .06, ph); ctx.fillStyle = rgb(tone(earth, -.17)); ctx.fill();
-      ribbon(dx - .41, dx + .41, .045, ph + 1); ctx.fillStyle = rgb(earth); ctx.fill();
-      ribbon(dx - .23, dx + .23, .07, ph + 2); ctx.fillStyle = rgb(tone(earth, .5), .4); ctx.fill();
+      ribbon(dx - .53, dx + .53, .07, ph); ctx.fillStyle = wet(LANDS[name].ink.rim); ctx.fill();
+      ribbon(dx - .475, dx + .475, .06, ph); ctx.fillStyle = wet(rgb(tone(earth, -.17))); ctx.fill();
+      ribbon(dx - .41, dx + .41, .045, ph + 1); ctx.fillStyle = wet(rgb(earth)); ctx.fill();
+      ribbon(dx - .23, dx + .23, .07, ph + 2); ctx.fillStyle = wet(rgb(tone(earth, .5), .4)); ctx.fill();
+    }
+  }
+  function drawPaths(game, P, time, camZ, near, next, db) {
+    layPaths(near);
+    if (next) {
+      // the colours of the next world's paths soak into these from the border on
+      const at = (d) => gy(bend(d), d), d1 = Math.min(db + 2, v.far), d0 = Math.min(Math.max(db - 6, 1.25), d1 - .2), y0 = at(d0), y1 = Math.min(at(d1), y0 - 1);
+      layPaths(next, (c) => {
+        const [r, g, b, a] = c.match(/[\d.]+/g), gr = ctx.createLinearGradient(0, y0, 0, y1);
+        for (let k = 0; k <= 6; k++) { const d = d0 + (d1 - d0) * k / 6; gr.addColorStop(clamp((at(d) - y0) / (y1 - y0), 0, 1), `rgba(${r},${g},${b},${a * smooth((d - db + 6) / 7.5)})`); }
+        return gr;
+      });
+      for (let i = 0; i < 26; i++) {
+        const f = hash(i * 7.7 + db + camZ), h = hash(i * 2.9 + db + camZ), out = i % 3, d = db + (out ? -1 - f * 7 : 1 + f * 4), dx = (i % 3 - 1) * LW + (h - .5) * .6 - v.camX, k = .07 + .16 * hash(i * 4.3);
+        if (d < 1.6 || !seen(dx, d)) continue;
+        flat(dx, d, k * 1.2, k * 1.3); ctx.fillStyle = rgb(LANDS[out ? next : near].path, .55); ctx.fill();
+      }
+    }
+    cuts.length = 0;
+    for (let l = -1; l <= 1; l++) {
+      const dx = l * LW - v.camX;
       for (let j = Math.ceil((camZ + 1.5) / .62); ; j++) {
         const d = j * .62 - camZ;
         if (d > 27 || !seen(dx, d + 1)) break;
-        const n = j * 3 + l, f = hash(n), h = hash(n + .37);
+        const n = j * 3 + l, f = hash(n), h = hash(n + .37), earth = LANDS[next && d > db ? next : near].path, dk = tone(earth, -.32);
         if (onWater(game, j * .62)) continue;
         const al = clamp((27 - d) / 12, 0, 1);
         if ((j + l * 7 + 70) % 19 === 0) {
@@ -509,10 +592,10 @@ export function makeScene(cv, skyCv, seed = 1) {
   function drawLoch(w, game, P, time, camZ) {
     const d1 = w.z - camZ, d2 = d1 + w.len;
     if (d2 < 1.4 || d1 > v.far) return;
-    const top = gy(0, Math.min(d2, v.far)), low = Math.min(v.H, gy(0, Math.max(d1, 1.3)) + 20), deep = mix([44, 126, 152], P.top, .3);
+    const top = gy(0, Math.min(d2, v.far)), low = Math.min(v.H, gy(0, Math.max(d1, 1.3)) + 20), name = land.nameAt(w.z + 2), L = LANDS[name], deep = mix(L.water, P.top, name === 'deep' ? .06 : .3), bank = tone(L.path, .3);
     const gr = ctx.createLinearGradient(0, top, 0, Math.max(top + 1, low));
     gr.addColorStop(0, rgb(mix(P.low, deep, .5))); gr.addColorStop(.35, rgb(mix(P.mid, deep, .72))); gr.addColorStop(1, rgb(deep));
-    band(d1 - .22, d2 + .22); ctx.fillStyle = 'rgba(238,222,170,.85)'; ctx.fill();
+    band(d1 - .22, d2 + .22); ctx.fillStyle = rgb(bank, .85); ctx.fill();
     band(d1, d2); ctx.fillStyle = gr; ctx.fill();
     ctx.save(); ctx.clip();
     // the light lies on it in strokes
@@ -524,14 +607,14 @@ export function makeScene(cv, skyCv, seed = 1) {
       ctx.beginPath(); ctx.moveTo(x - l, y); ctx.quadraticCurveTo(x, y - .05 * sc, x + l, y); ctx.stroke();
       if (i === 4 && j % 3 === 0) { const r = ((time * .4 + f) % 1); ctx.globalAlpha = 1 - r; flat(lx - bend(d), d, .15 + r * .6, .1 + r * .4); ctx.stroke(); ctx.globalAlpha = 1; }
     }
-    // lily pads
-    for (let j = Math.ceil((Math.max(d1 + .8, 1.6) + camZ) / 1.1); j * 1.1 < Math.min(d2 - .6, 34) + camZ; j++) {
+    // lily pads, or in the snow floes of ice
+    if (L.lilies || name === 'snow') for (let j = Math.ceil((Math.max(d1 + .8, 1.6) + camZ) / 1.1); j * 1.1 < Math.min(d2 - .6, 34) + camZ; j++) {
       const sgn = j % 2 ? 1 : -1, d = j * 1.1 - camZ, x0 = sgn * (2.05 + hash(j) * 1.1);
       for (let k = 0; k < 3; k++) {
         const x = x0 + sgn * (k * .75 + hash(j + k * 3) * .4), r = .24 + .16 * hash(j * 3 + k), dd = d + Math.sin(k * 2 + j) * .3;
         flat(x - v.camX, dd, r * 1.08, r * .8); ctx.fillStyle = 'rgba(12,66,82,.35)'; ctx.fill();
-        flat(x - v.camX, dd + .05, r, r * .74); ctx.fillStyle = ['#5f9d6c', '#7cb176', '#4b8a70'][k]; ctx.fill();
-        if (d < 18) { flatSpiral(ctx, x - v.camX, dd + .05, r * .6, 1.6, j); ctx.strokeStyle = 'rgba(240,248,206,.5)'; ctx.lineWidth = Math.max(.7, .02 * v.f / d); ctx.stroke(); }
+        flat(x - v.camX, dd + .05, r, r * .74); ctx.fillStyle = (L.lilies ? ['#5f9d6c', '#7cb176', '#4b8a70'] : ['#eef6fc', '#dcebf6', '#fbfdff'])[k]; ctx.fill();
+        if (d < 18) { flatSpiral(ctx, x - v.camX, dd + .05, r * .6, 1.6, j); ctx.strokeStyle = L.lilies ? 'rgba(240,248,206,.5)' : 'rgba(96,146,196,.6)'; ctx.lineWidth = Math.max(.7, .02 * v.f / d); ctx.stroke(); }
       }
     }
     ctx.restore();
@@ -558,18 +641,41 @@ export function makeScene(cv, skyCv, seed = 1) {
   }
 
   // --------------------------------------------------------------- the hill
+  const turf = (c) => vivid(c, 1.4).map((x) => x * 0.93);
+  // Where one ground gives way to the next: eight washes, each a little nearer
+  // the new colour, blots of either that ran into the other, and a tide line
+  // that curls.
+  function drawBorder(A, B, db, zb) {
+    const a = turf(LANDS[A].ground), b = turf(LANDS[B].ground);
+    for (let k = 0; k < 8; k++) { const d = db - 5 + k * 1.2; if (d > v.far) break; band(Math.max(d, 1.2), v.far + 9); ctx.fillStyle = rgb(mix(a, b, (k + 1) / 8)); ctx.fill(); }
+    for (let i = 0; i < 44; i++) {
+      const f = hash(i * 3.7 + zb), h = hash(i * 9.1 + zb), out = i % 3, d = db + (out ? -1.5 - f * 7 : 1.5 + f * 5), x = (hash(i * 5.3 + zb) - .5) * 22, k = .25 + h * (out ? 1.1 * (1 - f * .6) : .9);
+      if (d < 1.6 || !seen(x - v.camX, d)) continue;
+      flat(x - v.camX, d, k * 1.25, k * .7); ctx.fillStyle = rgb(out ? b : a, .5); ctx.fill();
+      flat(x - v.camX, d, k * .85, k * .45); ctx.fillStyle = rgb(out ? b : a, .62); ctx.fill();
+    }
+    if (db < 1.8) return;
+    const shore = (x) => db - 1.6 + Math.sin(x * 1.3 + zb) * .5 + Math.sin(x * .47 + zb * 2) * .7;
+    ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,250,228,.62)'; ctx.lineWidth = Math.max(1, .06 * v.f / Math.max(db, 4));
+    ctx.beginPath(); let pen = false;
+    for (let x = -12; x <= 12; x += .5) { const d = shore(x), lx = x - v.camX + bend(d); if (d < 1.4 || !seenL(lx, d)) { pen = false; continue; } if (pen) ctx.lineTo(gx(lx, d), gy(lx, d)); else ctx.moveTo(gx(lx, d), gy(lx, d)); pen = true; }
+    ctx.stroke();
+    for (let i = -5; i <= 5; i++) { const x = i * 2.05 + (i < 0 ? -.6 : .6), d = shore(x) - .5; if (Math.abs(x) < 1.9 || d < 1.8 || !seen(x - v.camX, d)) continue; flatSpiral(ctx, x - v.camX, d, .55, 2.1, i); ctx.stroke(); }
+  }
+
   function drawGround(game, P, time) {
-    const camZ = game.z - D, H = v.H;
-    ctx.fillStyle = rgb(vivid(land.groundAt(game.z + 12), 1.4).map((x) => x * 0.93));
+    const camZ = game.z - D, H = v.H, i0 = land.landAt(camZ + 1.2), near = land.lands[i0].name, zb = land.lands[i0].z1, db = zb - camZ, next = db < v.far + 6 && land.lands[i0 + 1] ? land.lands[i0 + 1].name : null;
+    ctx.fillStyle = rgb(turf(LANDS[near].ground));
     domePath(ctx); ctx.fill();
     ctx.save(); ctx.clip();
+    if (next) drawBorder(near, next, db, zb);
     // Cool pools of shade give way to a warm wash at the crest.
     const sunlit=ctx.createLinearGradient(0,v.crestY,0,H);
-    sunlit.addColorStop(0,'#fff3b75c');sunlit.addColorStop(.5,'#2a716113');sunlit.addColorStop(1,'#104c5c8a');
+    P.pool.forEach((c, i) => sunlit.addColorStop(i / 2, rgb(c, c[3])));
     ctx.fillStyle=sunlit;ctx.fillRect(0,0,v.W,H);
     // the shadows of clouds slide over the hill
-    ctx.fillStyle = 'rgba(24,66,84,.09)';
-    for (let j = Math.floor(camZ / 38); j < camZ / 38 + 2; j++) {
+    ctx.fillStyle = `rgba(24,66,84,${.09 * P.open})`;
+    if (P.open > .1) for (let j = Math.floor(camZ / 38); j < camZ / 38 + 2; j++) {
       const d = j * 38 + 20 + Math.sin(j * 9.1) * 9 - camZ - (time * .5) % 38 * .2;
       if (d < 3 || d > 46) continue;
       for (const [ox, od, k] of [[0, 0, 1], [3.4, 1.4, .7], [-3.2, -.8, .62]]) { flat(Math.sin(j * 5.3) * 7 + ox - v.camX, Math.max(2, d + od), 4.4 * k, 3.2 * k); ctx.fill(); }
@@ -578,7 +684,7 @@ export function makeScene(cv, skyCv, seed = 1) {
       const d = p.z - camZ, dx = p.x - v.camX;
       if (d < 1.5) continue; if (d > v.far) break;
       if (!seen(dx, d + p.rz)) continue;
-      flat(dx, d, p.rx, p.rz); ctx.fillStyle = p.lt ? 'rgba(252,246,176,.17)' : 'rgba(30,92,88,.13)'; ctx.fill();
+      flat(dx, d, p.rx, p.rz); ctx.fillStyle = p.fill; ctx.fill();
       if (d < 30 && p.dots.length) {
         ctx.fillStyle = p.col; ctx.beginPath();
         for (const [ox, oz, r] of p.dots) {
@@ -590,26 +696,29 @@ export function makeScene(cv, skyCv, seed = 1) {
         ctx.fill();
       }
     }
-    // Blades of grass, set in the country, so the ground itself runs past.
-    for (const [k, col, w] of [[0, 'rgba(255,250,180,.32)', .022], [1, 'rgba(12,72,70,.3)', .026]]) {
-      ctx.strokeStyle = col; ctx.beginPath(); ctx.lineCap = 'round';
-      for (let j = Math.ceil((camZ + 1.7) / .42); j * .42 - camZ < 15; j++) for (let i = 0; i < 5; i++) {
+    // Blades of grass, set in the country, so the ground itself runs past. On
+    // sand and snow they are ripples that the wind has left.
+    for (const name of next ? [near, next] : [near]) for (const [k, w] of [[0, .022], [1, .026]]) {
+      const [col, col2, kind] = LANDS[name].blades, ripple = kind === 'ripple';
+      ctx.strokeStyle = k ? col2 : col; ctx.beginPath(); ctx.lineCap = 'round';
+      for (let j = Math.ceil((camZ + 1.7) / .42); j * .42 - camZ < 15; j++) { if (next && (name === next) !== (j * .42 > zb)) continue; for (let i = 0; i < 5; i++) {
         const h = Math.sin(j * 12.9898 + i * 78.233 + k * 37.7) * 43758.5453, f = h - Math.floor(h), sgn = i % 2 ? 1 : -1;
         const d = j * .42 - camZ, lx = sgn * (1.9 + f * f * (3 + d * .55)) - v.camX + bend(d), x = gx(lx, d); if (x < -9 || x > v.W + 9) continue;
         const y = gy(lx, d), sc = v.f / d, sway = Math.sin(time * 1.7 + j + i) * .02;
+        if (ripple) { if (i > 2) continue; const l = (.14 + .2 * f) * sc, up = .035 * sc * (k ? -1 : 1); ctx.moveTo(x - l, y); ctx.quadraticCurveTo(x - l * .4, y - up, x, y); ctx.quadraticCurveTo(x + l * .4, y + up, x + l, y - up * .4); continue; }
         ctx.moveTo(x, y); ctx.lineTo(x + (f - .5 + sway) * .09 * sc, y - (.07 + f * .09) * sc);
         ctx.moveTo(x + .05 * sc, y); ctx.lineTo(x + (.05 + (f - .3) * .1 + sway) * sc, y - (.05 + f * .06) * sc);
-      }
+      } }
       ctx.lineWidth = Math.max(1, w * v.f / 6); ctx.stroke();
     }
-    drawPaths(game, P, time, camZ);
+    drawPaths(game, P, time, camZ, near, next, db);
     for (const w of game.waters) drawLoch(w, game, P, time, camZ);
     // brooks
     for (const it of game.items) {
       if (it.type !== 'brook') continue;
       const d1 = it.z - camZ, d2 = d1 + it.len;
       if (d2 < 1.3 || d1 > v.far) continue;
-      band(d1, d2); ctx.fillStyle = 'rgba(66,151,174,.98)'; ctx.fill();
+      band(d1, d2); ctx.fillStyle = rgb(tone(LANDS[land.nameAt(it.z)].water, .12), .98); ctx.fill();
       ctx.strokeStyle = 'rgba(64,92,120,.45)'; ctx.lineWidth = clamp(30 / d1, 0.8, 2.5);
       edge(Math.max(d1, 1.3)); ctx.stroke(); edge(d2); ctx.stroke();
       // ripples curl along it
@@ -631,7 +740,7 @@ export function makeScene(cv, skyCv, seed = 1) {
       const d=t.z-camZ;
       if(d>26)break;
       if(d<2||!seen(t.x-v.camX,d)||onWater(game,t.z))continue;
-      const size=(SMALL.has(t.key)||t.key==='grass' ? .32 : t.key==='cottage' ? 2 : t.key==='windmill' ? 1.3 : t.key==='lantern' ? .3 : .82)*t.k;
+      const size=(SMALL.has(t.key) ? .32 : SHADE[t.key] || .82)*t.k;
       flat(t.x-v.camX+.22*size,d,size,.38*size);
       ctx.fillStyle='#0f3a4a40';ctx.fill();
     }
@@ -721,8 +830,34 @@ export function makeScene(cv, skyCv, seed = 1) {
   }
 
   // ------------------------------------------------------------------ frame
+  // Spreads the picture that is about to be drawn over the one now on the screen.
+  let wipeAt = WIPE, dreaming = false;
+  function wipe() {
+    const q = Math.min(1, 1300 / Math.max(cv.width, cv.height));
+    past.width = wet.width = Math.round(cv.width * q); past.height = wet.height = Math.round(cv.height * q);
+    const g = past.getContext('2d'); g.drawImage(skyCv, 0, 0, past.width, past.height); g.drawImage(cv, 0, 0, past.width, past.height);
+    wipeAt = 0;
+  }
+  function drawWipe(dt, time) {
+    if (wipeAt >= WIPE) return;
+    const u = wipeAt / WIPE, k = past.width / v.W, x = v.cx, y = v.hareY - v.H * .14, r = Math.hypot(v.W / 2, Math.max(y, v.H - y)) * (.03 + 1.02 * u ** 1.9), turn = 1 + u * .8;
+    wetg.setTransform(1, 0, 0, 1, 0, 0); wetg.globalCompositeOperation = 'copy'; wetg.globalAlpha = 1; wetg.drawImage(past, 0, 0); wetg.globalCompositeOperation = 'source-over';
+    bloom.hole(wetg, x * k, y * k, r * k, turn);
+    base(); ctx.drawImage(wet, 0, 0, v.W, v.H);
+    bloom.rim(ctx, x, y, r, turn, Math.min(1, u * 8) * (1 - smooth((u - .7) / .3)) * .8, time);
+    base(); wipeAt += dt;
+  }
+
   function draw(game, tod, time, dt) {
-    const W = v.W, H = v.H, P = hourAt(tod), camZ = game.z - D, night = P.night;
+    const over = !!game.dream && game.state === 'run';
+    if (over !== dreaming) { dreaming = over; if (wipeAt >= WIPE) wipe(); }
+    getReady(game);
+    paint(game, tod, time, dt);
+    drawWipe(dt, time);
+  }
+
+  function paint(game, tod, time, dt) {
+    const W = v.W, H = v.H, camZ = game.z - D;
     v.camX += (game.x * 0.6 - v.camX) * (1 - Math.exp(-dt * 9));
     // the eye climbs with the hare: all the way onto a barrow, a third of the way into a jump
     const floor = game.state === 'over' ? 0 : game.floorAt(game.colLane, game.z);
@@ -739,14 +874,17 @@ export function makeScene(cv, skyCv, seed = 1) {
     if(!game.calm)land.ensure(game.z);
     layDepths(camZ);
     follow(game, dt); paintYoung(time);
-    if (game.dream && game.state === 'run') { drawDream(game, time, dt); return; }
-    drawSky(P, time);
+    const w = ahead(game, camZ), hour = hourAt(tod), PA = lightIn(hour, w.A), PB = w.B ? lightIn(hour, w.B) : PA, P = w.B ? between(PA, PB, smooth(w.u)) : PA, night = P.night;
+    // through an arch: what is in the air there comes out to meet the runner
+    if (!game.calm) { const i = land.landAt(game.z); if (api.index >= 0 && i === api.index + 1 && !game.dream) { rush(land.lands[i].name); api.crossed(land.lands[i].name); } api.index = i; api.here = land.lands[i].name; }
+    if (game.dream && game.state === 'run') { api.dark = 1; drawDream(game, time, dt); return; }
+    api.dark = P.dark;
     if (!game.calm) paintHare(game, time, dt);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, cv.width, cv.height);
     base();
-    drawFar(P, time, dt, game);
+    drawBeyond(w, PA, PB, time, dt, game);
 
     if(game.calm) {
       drawClearing(ctx,v,time,P,api.runner==='girl');
@@ -759,7 +897,7 @@ export function makeScene(cv, skyCv, seed = 1) {
     for (const t of land.things) {
       const d = t.z - camZ;
       if (d < 1.1) continue; if (d > 175) break;
-      const small=SMALL.has(t.key)||t.key==='grass';
+      const small=SMALL.has(t.key);
       if(brooks.some(it=>t.z>it.z-.1 && t.z<it.z+it.len+.1)||onWater(game,t.z))continue;
       if(Math.abs(t.x)<4.4&&land.lands.some(L=>Math.abs(L.z1-t.z)<1.6))continue;
       if(d>(small?28:72)||Math.abs(t.x-v.camX+bend(d))>W*d/(2*v.f)+3)continue;
@@ -771,19 +909,20 @@ export function makeScene(cv, skyCv, seed = 1) {
       }
       const arr = sp[t.key], s = arr[t.v % arr.length];
       const sh = t.sway ? Math.sin(time * 1.2 + t.ph) * 0.016 * t.sway : 0;
-      const ky = t.key === 'sheep' ? t.k * (1 + 0.025 * Math.sin(time * 2.6 + t.ph)) : t.k;
-      add(d, s, t.x, 0, t.k * t.flip, ky, sh, clamp((d-1.1)/1.3,0,1)*clamp(((small?28:72)-d)/(small?10:34),0,1), s.lit || null, s.smoke ? t : t.key === 'harebell' ? 'bluebell' : t.key === 'windmill' ? 'mill' : null).ph = t.ph;
+      const y = t.y ? t.y + Math.sin(time * .9 + t.ph) * .22 : 0;
+      const ky = t.key === 'jelly' ? t.k * (1 + .08 * Math.sin(time * 2.2 + t.ph)) : t.key === 'sheep' ? t.k * (1 + 0.025 * Math.sin(time * 2.6 + t.ph)) : t.k;
+      add(d, s, t.key === 'shoal' ? t.x + Math.sin(time * .5 + t.ph) * .8 : t.x, y, t.k * (t.key === 'shoal' ? (Math.cos(time * .5 + t.ph) < 0 ? -1 : 1) : t.flip), ky, sh, clamp((d-1.1)/1.3,0,1)*clamp(((small?28:72)-d)/(small?10:34),0,1), s.lit || null, s.smoke ? t : t.key === 'harebell' ? 'bluebell' : t.key === 'windmill' ? 'mill' : null).ph = t.ph;
     }
     // tufts stand along the edges of the paths and in the strips between them
     for (let j = Math.ceil((camZ + 1.5) / .8); j * .8 - camZ < 24; j++) for (let e = 0; e < 4; e++) {
       const z = j * .8 + hash(j * 4 + e) * .6, f = hash(j * 9 + e * 5); if (f > .74 || onWater(game, z) || brooks.some(it => z > it.z - .2 && z < it.z + it.len + .2)) continue;
       const lane = [-1.75, -.6, .6, 1.75][e], d = z - camZ; if (d < 1.4) continue;
       if (game.items.some(it => it.type === 'barrow' && Math.abs(it.lane * LW - lane) < .7 && z > it.z - .3 && z < it.z + it.len + .3)) continue;
-      const small = e === 1 || e === 2, bl = f < .09 ? ['daisy', 'harebell', 'gold'][Math.abs(j) % 3] : 'grass', arr = sp[bl];
-      add(d, arr[Math.abs(j) % arr.length], lane + (f - .37) * .16, 0, small ? .26 : .36, (small ? .4 : .56) * (.7 + f), Math.sin(time * 1.5 + j) * .05, clamp((d - 1.4), 0, 1) * clamp((24 - d) / 8, 0, 1));
+      const L = LANDS[land.nameAt(z)], small = e === 1 || e === 2, bl = f < .09 ? L.verge[Math.abs(j) % 4] : L.grass, arr = sp[bl], s = arr[Math.abs(j) % arr.length];
+      add(d, s, lane + (f - .37) * .16, 0, small ? .26 : .36, (small ? .4 : .56) * (.7 + f), Math.sin(time * 1.5 + j) * .05, clamp((d - 1.4), 0, 1) * clamp((24 - d) / 8, 0, 1), s.lit || null);
     }
     // reeds and lilies in the lochs
-    for (const w of game.waters) for (let j = Math.ceil(w.z / 1.3) + 1; j * 1.3 < w.z + w.len - .8; j++) {
+    for (const w of game.waters) if (LANDS[land.nameAt(w.z + 2)].lilies) for (let j = Math.ceil(w.z / 1.3) + 1; j * 1.3 < w.z + w.len - .8; j++) {
       const d = j * 1.3 - camZ; if (d < 1.5 || d > 40) continue;
       const sgn = j % 2 ? 1 : -1, f = hash(j * 2.3), al = clamp((40 - d) / 12, 0, 1);
       if (f < .45) add(d, sp.reeds[j & 1], sgn * (2.9 + f * 5), 0, 1, 1, Math.sin(time * 1.1 + j) * .04, al);
@@ -793,7 +932,7 @@ export function makeScene(cv, skyCv, seed = 1) {
     land.lands.forEach((L, i) => {
       const d = L.z1 - camZ, next = land.lands[i + 1]; if (!next || d < 1.4 || d > 52 || game.fly > 0 && d < D + 3) return;
       const al = clamp((52 - d) / 14, 0, 1), arc = sp.arches[next.name] || sp.bunting;
-      add(d, arc, 0, 0, arc === sp.bunting ? 1.16 : 1, arc === sp.bunting ? 1.16 : 1, 0, al, arc.lit || null);
+      add(d, arc, 0, 0, arc === sp.bunting ? 1.16 : 1, arc === sp.bunting ? 1.16 : 1, 0, al, arc.lit || null, 'arch');
     });
     if (game.gate) {
       const d = game.gate.z - camZ;
@@ -801,20 +940,20 @@ export function makeScene(cv, skyCv, seed = 1) {
     }
     if (api.farthest > 60) { const d = api.farthest - camZ; if (d > 1.4 && d < 52) add(d, sp.cairn, 2.5, 0, 1, 1, 0, clamp((52 - d) / 12, 0, 1)); }
     // A fisher stands in the shallows. Sort her with the reeds and trees.
-    for (const w of game.waters) for (const [u, sd] of [[.3, 1], [.72, -1]]) {
+    for (const w of game.waters) if (LANDS[land.nameAt(w.z + 2)].birds) for (const [u, sd] of [[.3, 1], [.72, -1]]) {
       const d = w.z + w.len * u - camZ;
       if (d > 3 && d < 34) add(d, null, sd * 3.3, 0, sd, 1, 0, clamp((34 - d) / 8, 0, 1), null, 'fisher');
     }
     for (const brook of brooks) {
       const d = brook.z + brook.len*.5 - camZ;
-      if (d < 3 || d > 30) continue;
+      if (d < 3 || d > 30 || !LANDS[land.nameAt(brook.z)].birds) continue;
       const side = Math.sin(brook.z*25 + land.seed) > 0 ? 1 : -1;
       add(d, null, side*2.72, 0, side, 1, 0, clamp((30-d)/8,0,1), null, 'fisher');
     }
     for (const it of game.items) {
       const d = it.z - camZ;
       if (it.gone || it.type === 'brook' || it.type === 'hole' || d > 56 || d + it.len < 1.2) continue;
-      const x = it.lane * LW;
+      const x = it.lane * LW, skin = sp.skins[it.world ?? (it.world = land.nameAt(it.z))];
       if (it.type === 'barrow') {
         // Back to front quads interleave with the runner, other paths and bells.
         for(let j=0;j<it.len;j++){
@@ -823,10 +962,10 @@ export function makeScene(cv, skyCv, seed = 1) {
           const tile=add(dj+.5,null,x,0,1,1,0,1,null,'turf');
           tile.ramp=it.ramp;tile.index=j;tile.seed=Math.round(it.z);
         }
-        if(!it.ramp && d>1.6)add(d,sp.face[0],x,0,1,1,0,clamp(d-1.6,0,1));
+        if(!it.ramp && d>1.6)add(d,(skin?.face||sp.face)[0],x,0,1,1,0,clamp(d-1.6,0,1));
       } else {
-        const arr = sp[it.type], s = arr[(it.v || 0) % arr.length];
-        if (d > D - 1.2) { const o = add(d, s, x, 0, 1, 1, 0, passed(d), s.lit || null, it.type === 'roller' ? 'roller' : null); if (it.type === 'roller') o.ph = it.z / .42 + it.spin; }
+        const arr = skin?.[it.type] || sp[it.type], s = arr[(it.v || 0) % arr.length];
+        if (d > D - 1.2) { const o = add(d, s, x, 0, 1, 1, 0, passed(d), s.lit || null, it.type === 'roller' ? 'roller' : null); if (it.type === 'roller') { o.ph = it.z / .42 + it.spin; o.chaff = rgb(LANDS[it.world].bloom[0], .85); } }
       }
     }
     for (const c of game.coins) {
@@ -851,10 +990,13 @@ export function makeScene(cv, skyCv, seed = 1) {
       else add(d - 0.02, s, gf.lane * LW, gf.y - 0.4 + Math.sin(time * 2.2) * 0.08, 1.25, 1.25, 0, 1, null, 'gift');
     }
     // what floats takes its place among them, so it passes behind things too
-    for (const m of motes) {
-      m.d -= game.speed * dt * 0.85 + 0.6 * dt;
+    for (let q = 0; q < motes.length; q++) {
+      const m = motes[q], L = LANDS[land.nameAt(camZ + m.d)], fall = L.air === 'snow' ? -.7 : L.air === 'bubble' ? .8 : L.air === 'maple' ? -.35 : 0;
+      m.d -= game.speed * dt * 0.85 + 0.6 * dt; m.y += fall * dt * (.6 + m.r * .5);
+      if (fall && m.y < 0) m.y += 3.8; else if (fall && m.y > 4) m.y -= 3.9;
       if (m.d < 1.6) { m.d = 36 + Math.random() * 14; m.x = (Math.random() - 0.5) * 16; m.y = 0.2 + Math.random() * 3.4; }
-      add(m.d, null, m.x + Math.sin(time * 0.9 + m.ph) * 0.5, m.y + Math.sin(time * 1.3 + m.ph * 2) * 0.3, 1, 1, 0, 1, null, 'mote').m = m;
+      if (q > 29 && !L.thick) continue;
+      add(m.d, null, m.x + Math.sin(time * 0.9 + m.ph) * 0.5, m.y + Math.sin(time * 1.3 + m.ph * 2) * 0.3, 1, 1, 0, 1, null, 'mote').m = Object.assign(m, { air: L.air });
     }
     addYoung();
     if (game.fly) add(D + 1.3, null, 0, 0, 1, 1, 0, 1, null, 'escort');
@@ -864,6 +1006,8 @@ export function makeScene(cv, skyCv, seed = 1) {
     lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.globalCompositeOperation = 'source-over'; lctx.globalAlpha = 1;
     lctx.clearRect(0, 0, lightCv.width, lightCv.height);
     lit = false;
+    // by night the shore of the spreading drop shines
+    if (w.B && night > .2) { toLights(false); bloom.rim(lctx, w.x, w.y, w.r, w.turn, Math.min(1, w.u * 5) * (1 - smooth((w.u - .72) / .26)) * .6 * night, time * .6); toPicture(); }
     let i = 0;
     const drawOne = (o) => {
       if (o.extra === 'fisher') {
@@ -888,7 +1032,7 @@ export function makeScene(cv, skyCv, seed = 1) {
       }
       if (o.extra === 'young') { drawYoung(o, time); return; }
       if (o.extra === 'gate') drawPortal(o, time);
-      if (o.extra === 'roller') { drawRoller(o); return; }
+      if (o.extra === 'roller') { drawRoller(o, night); return; }
       if (o.extra === 'hare') {
         drawHareAt(game, time);
         if (lit) { toLights(true); lctx.globalAlpha = hareAt.a; lctx.drawImage(hareCv, hareAt.x, hareAt.y, hareAt.w, hareAt.w); toPicture(); }
@@ -908,6 +1052,7 @@ export function makeScene(cv, skyCv, seed = 1) {
       else if (o.extra === 'gift') { toLights(false); glow(sp.glow, o.x, o.y + 0.45, o.d, 1.1, 0.5 + 0.4 * night); toPicture(); }
       else if (o.extra === 'bluebell' && night > .2) { if (o.d < 20) { toLights(false); glow(sp.glowCool, o.x, .3 * o.ky, o.d, .62 * o.ky, .42 * night * o.al * (.75 + .25 * Math.sin(time * 1.6 + o.ph))); toPicture(); } }
       else if (o.extra === 'gate') { toLights(false); put(o.lit, o.x, o.y, o.d, o.kx, o.ky, o.sh, Math.max(night, .85) * o.al); toPicture(); }
+      else if (o.extra === 'arch' && o.lit) { toLights(false); put(o.lit, o.x, o.y, o.d, o.kx, o.ky, o.sh, Math.max(night, .6) * o.al); toPicture(); }
       else if (o.lit && night > 0.03) { toLights(false); put(o.lit, o.x, o.y, o.d, o.kx, o.ky, o.sh, night * o.al); toPicture(); }
     };
     // behind the crest
@@ -942,7 +1087,7 @@ export function makeScene(cv, skyCv, seed = 1) {
 
     // the sun lies across the land from wherever it stands
     if (P.sun) {
-      const sx = W * (.09 + .82 * P.sun.u), k = (.13 + .2 * (1 - P.sun.up)) * (1 - night), gr = ctx.createRadialGradient(sx, v.crestY, 0, sx, v.crestY, Math.max(W, H) * .62);
+      const sx = W * (.09 + .82 * P.sun.u), k = (.13 + .2 * (1 - P.sun.up)) * (1 - night) * P.open, gr = ctx.createRadialGradient(sx, v.crestY, 0, sx, v.crestY, Math.max(W, H) * .62);
       gr.addColorStop(0, 'rgba(255,226,150,' + k + ')'); gr.addColorStop(1, 'rgba(255,214,150,0)');
       ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over';
     }
@@ -955,8 +1100,6 @@ export function makeScene(cv, skyCv, seed = 1) {
 
     drawAir(game, P, time, dt);
     runAway(dt);
-    const woke = game.time - api.wokeAt;
-    if (woke >= 0 && woke < .8) { ctx.globalAlpha = (1 - woke / .8) ** 2; ctx.fillStyle = '#fff6dc'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
     if (game.safe > 0 && game.rescuedAt != null) {
       const age = game.time - game.rescuedAt;
       if (age < 1.45) {
@@ -1021,13 +1164,14 @@ export function makeScene(cv, skyCv, seed = 1) {
     ctx.globalAlpha=1;
   }
 
-  function drawRoller(o) {
-    const dx = o.x - v.camX + bend(o.d), sc = v.f / o.d, x = gx(dx, o.d), y = gy(dx, o.d, .43 + .05 * Math.abs(Math.sin(o.ph))), k = sc / o.s.ppu * 1.08;
-    const stamp = (g) => { g.save(); g.setTransform(v.dpr, 0, 0, v.dpr, 0, 0); g.globalAlpha = o.al; g.translate(x, y); g.rotate(o.ph); g.scale(k, k); g.drawImage(o.s.cv, -o.s.ax * o.s.ppu, -(o.s.ay - .42) * o.s.ppu); g.restore(); };
+  function drawRoller(o, night) {
+    const dx = o.x - v.camX + bend(o.d), sc = v.f / o.d, x = gx(dx, o.d), y = gy(dx, o.d, .43 + .05 * Math.abs(Math.sin(o.ph))), q = sc * 1.08;
+    const stamp = (g, s = o.s) => { const k = q / s.ppu; g.save(); g.setTransform(v.dpr, 0, 0, v.dpr, 0, 0); g.globalAlpha = o.al; g.translate(x, y); g.rotate(o.ph); g.scale(k, k); g.drawImage(s.cv, -s.ax * s.ppu, -(s.ay - .42) * s.ppu); g.restore(); };
     if (lit) { toLights(true); stamp(lctx); toPicture(); }
     stamp(ctx); base();
-    // chaff flies off behind it
-    ctx.fillStyle = 'rgba(246,216,140,.8)';
+    if (o.s.lit && night > .03) { toLights(false); stamp(lctx, o.s.lit); toPicture(); base(); }
+    // chaff flies off behind it, or spray, or snow
+    ctx.fillStyle = o.chaff || 'rgba(246,216,140,.8)';
     for (let i = 0; i < 6; i++) { const u = (o.ph * .3 + i / 6) % 1; ctx.beginPath(); ctx.ellipse(x + Math.sin(i * 9 + o.ph * .1) * .5 * sc, y - (.35 + u * .5) * sc, .05 * sc, .015 * sc, i + o.ph, 0, TAU); ctx.fill(); }
   }
 
@@ -1117,10 +1261,6 @@ export function makeScene(cv, skyCv, seed = 1) {
     }
     base();
     drawAir(game, NIGHT, time, dt);
-    // the light of the gate on the way in, and of morning on the way out
-    const flash = Math.max(clamp(1 - age * 1.5, 0, 1), clamp(1 - left * 2.2, 0, 1));
-    if (flash > 0) { ctx.globalAlpha = flash * flash * (3 - 2 * flash); ctx.fillStyle = '#fff6dc'; ctx.fillRect(0, 0, v.W, v.H); ctx.globalAlpha = 1; }
-    api.wokeAt = game.time;
   }
 
   function ringsAt(o, time) {
@@ -1193,22 +1333,50 @@ export function makeScene(cv, skyCv, seed = 1) {
     const m = o.m, dx = o.x - v.camX + bend(o.d), sc = v.f / o.d, sx = v.cx + sc * dx, sy = gy(dx, o.d, o.y);
     if (sx < -20 || sx > v.W + 20 || sy > v.H + 20) return;
     const fade = clamp((o.d - 1.6) / 3, 0, 1) * clamp((50 - o.d) / 10, 0, 1);
-    if (night > 0.3) {
+    if (m.air === 'spore') {
+      const tw = .45 + .55 * Math.sin(time * 1.8 + m.ph * 3) ** 2, r = Math.max(5, (.34 + .2 * m.r) * sc);
+      toLights(false); lctx.globalAlpha = fade * tw; lctx.drawImage(m.ph < 4 ? sp.glowCool : sp.glow, sx - r, sy - r, r * 2, r * 2); toPicture();
+    } else if (night > 0.3 && m.air !== 'snow' && m.air !== 'bubble') {
       const tw = 0.5 + 0.5 * Math.sin(time * 2.4 + m.ph * 3), r = Math.max(5, 0.5 * sc);
       toLights(false); lctx.globalAlpha = fade * night * tw; lctx.drawImage(sp.glow, sx - r, sy - r, r * 2, r * 2); toPicture();
     } else {
       // each land has something of its own in the air
-      base(); ctx.globalAlpha = fade * .85 * (1 - night * 2);
-      const name = land.lands[land.landAt(eyeZ + o.d)].name, r = Math.max(1.1, .055 * m.r * sc);
-      if (name === 'wood' || name === 'moor' || m.ph > 4) {
-        ctx.fillStyle = name === 'wood' ? (m.ph < 3 ? '#e8b45e' : '#b9cf7c') : name === 'moor' ? '#dcaedd' : name === 'village' ? '#ffd9a0' : '#ffd3c6';
-        ctx.beginPath(); ctx.ellipse(sx, sy, r * 1.7, r * (.35 + .6 * Math.abs(Math.sin(time * 2.6 + m.ph))), m.ph + time * 1.4, 0, TAU); ctx.fill();
-      } else {
-        // a seed on its parachute
-        ctx.strokeStyle = '#fffbe8'; ctx.lineWidth = Math.max(.6, r * .22); ctx.beginPath();
-        for (let k = -2; k <= 2; k++) { ctx.moveTo(sx, sy + r * 1.6); ctx.lineTo(sx + k * r * .75, sy - r * (1 - k * k * .13)); } ctx.stroke();
-      }
+      const calm = m.air === 'snow' || m.air === 'bubble'; base(); ctx.globalAlpha = fade * .85 * (calm ? 1 : 1 - night * 2);
+      bit(m.air === 'seed' || m.air === 'petal' ? (m.ph > 4 ? 'petal' : 'seed') : m.air, sx, sy, Math.max(1.1, .055 * m.r * sc), m.ph + time * 1.4, m.ph, time);
       ctx.globalAlpha = 1;
+    }
+  }
+
+  // One small thing in the air: a petal, a leaf, a flake, a bubble, a seed.
+  function bit(air, x, y, r, rot, ph, time) {
+    if (air === 'snow') {
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, r * (ph > 5 ? .5 : .9), 0, TAU); ctx.fill();
+      if (ph > 5 && r > 2.2) { ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(.7, r * .2); ctx.beginPath(); for (let k = 0; k < 6; k++) { const a = rot * .5 + k * TAU / 6; ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r * 1.9, y + Math.sin(a) * r * 1.9); } ctx.stroke(); }
+    } else if (air === 'bubble') {
+      const q = r * (.8 + ph * .16); ctx.strokeStyle = 'rgba(240,255,246,.9)'; ctx.lineWidth = Math.max(.8, q * .16); ctx.beginPath(); ctx.arc(x, y, q, 0, TAU); ctx.stroke();
+      ctx.fillStyle = 'rgba(220,255,244,.2)'; ctx.fill(); ctx.beginPath(); ctx.arc(x, y, q * .62, Math.PI * 1.05, Math.PI * 1.55); ctx.stroke();
+    } else if (air === 'maple') {
+      ctx.fillStyle = ['#d2583c', '#e88a3e', '#f0b85a', '#b4433f'][Math.floor(ph * 7) % 4]; const q = r * 1.5, f = .3 + .7 * Math.abs(Math.sin(time * 2.1 + ph));
+      for (const k of [-.85, 0, .85]) { ctx.beginPath(); ctx.ellipse(x + Math.sin(rot + k) * q * .7, y - Math.cos(rot + k) * q * .7 * f, q * .36, q * .9, rot + k, 0, TAU); ctx.fill(); }
+    } else if (air === 'spray') {
+      ctx.fillStyle = ph < 2 ? '#fff' : '#eaf8f4'; ctx.beginPath(); ctx.arc(x, y, r * .8, 0, TAU); ctx.fill();
+    } else if (air === 'spore') {
+      ctx.globalAlpha *= .9; const q = r * 4.4; ctx.drawImage(ph < 4 ? sp.glowCool : sp.glow, x - q, y - q, q * 2, q * 2);
+    } else if (air === 'seed') {
+      // a seed on its parachute
+      ctx.strokeStyle = '#fffbe8'; ctx.lineWidth = Math.max(.6, r * .22); ctx.beginPath();
+      for (let k = -2; k <= 2; k++) { ctx.moveTo(x, y + r * 1.6); ctx.lineTo(x + k * r * .75, y - r * (1 - k * k * .13)); } ctx.stroke();
+    } else {
+      ctx.fillStyle = air === 'leaf' ? (ph < 3 ? '#e8b45e' : '#b9cf7c') : air === 'heath' ? '#dcaedd' : '#ffd3c6';
+      ctx.beginPath(); ctx.ellipse(x, y, r * 1.7, r * (.35 + .6 * Math.abs(Math.sin(time * 2.6 + ph))), rot, 0, TAU); ctx.fill();
+    }
+  }
+  // Through an arch: a gust of the new world's air, out of the distance and past the runner.
+  function rush(name) {
+    const air = LANDS[name].air, S = Math.min(v.W, v.H), y0 = v.crestY + v.H * .06;
+    for (let i = 0; i < 54; i++) {
+      const a = i * 2.399, d = S * (.03 + .13 * Math.sqrt(i / 54)), k = 1.5 + Math.random() * 1.1, life = .9 + Math.random() * .9;
+      parts.push({ kind: 'air', air: air === 'petal' && i % 2 ? 'seed' : air, x: v.cx + Math.cos(a) * d, y: y0 + Math.sin(a) * d * .8, vx: Math.cos(a) * d * k, vy: Math.sin(a) * d * k, g: 0, drag: -1.9, life, max: life, r: S * (.004 + .004 * Math.random()), a: 1, rot: a, spin: 2 + Math.random() * 3, ph: Math.random() * TAU });
     }
   }
 
@@ -1231,7 +1399,8 @@ export function makeScene(cv, skyCv, seed = 1) {
       p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.spin * dt;
       const u = p.life / p.max;
       ctx.globalAlpha = Math.min(1, u * 2) * p.a;
-      if (p.kind === 'glow') { const r = p.r * (0.6 + u); ctx.drawImage(sp.glow, p.x - r, p.y - r, r * 2, r * 2); }
+      if (p.kind === 'air') { ctx.globalAlpha = Math.min(1, u * 2.5, (1 - u) * 6) * .95; bit(p.air, p.x, p.y, p.r * (1 + (1 - u) * 2.6), p.rot, p.ph, time); }
+      else if (p.kind === 'glow') { const r = p.r * (0.6 + u); ctx.drawImage(sp.glow, p.x - r, p.y - r, r * 2, r * 2); }
       else if (p.kind === 'leaf') { ctx.fillStyle = p.col; ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r, p.r * 0.45, p.rot, 0, TAU); ctx.fill(); }
       else if (p.kind === 'text') { ctx.font = 'italic 700 ' + Math.round(p.r) + 'px "Cormorant Garamond", Georgia, serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(22,62,73,.8)'; ctx.strokeText(p.text, p.x, p.y); ctx.fillStyle = p.col; ctx.fillText(p.text, p.x, p.y); }
       else if (p.kind === 'ring') { ctx.strokeStyle = p.col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1.6 - u), 0, TAU); ctx.stroke(); }
@@ -1274,8 +1443,8 @@ export function makeScene(cv, skyCv, seed = 1) {
 
   // Keep canvas identities across resizes so detached surfaces stay watched.
   function surfaces() {
-    const sheets = [dome, ...strips, hareCv, youngCv, lightCv, flock.bank, dream.sheet, auroraCv, ...drawClearing.surfaces, ...Object.values(tex)];
-    for (const s of [...Object.values(sp).flat(), ...Object.values(sp.arches)]) {
+    const sheets = [dome, ...Object.values(bands).flat().map((b) => b.cv), ...bloom.sheets, skyB, farB, past, wet, hareCv, youngCv, lightCv, flock.bank, flockB.bank, dream.sheet, auroraCv, ...drawClearing.surfaces, ...Object.values(tex)];
+    for (const s of [...Object.values(sp).flat(), ...Object.values(sp.arches), ...Object.values(sp.skins).flatMap((k) => Object.values(k).flat())]) {
       if (!s.cv && !s.getContext) continue;
       sheets.push(s.cv || s);
       if (s.lit) sheets.push(s.lit.cv);
@@ -1289,13 +1458,14 @@ export function makeScene(cv, skyCv, seed = 1) {
     pool.length = list.length = count = 0;
     T = ctx; lit = false;
     Object.assign(tex, makeTextures(11));
-    Object.assign(sp, makeSprites(tex, 3));
-    flock = migration(ctx, tex, { brushes, paperOver, TAU, FLY_T });
+    Object.defineProperties(sp, Object.getOwnPropertyDescriptors(makeSprites(tex, 3)));
+    bloom.paint(); dropBands(); wipeAt = WIPE;
+    flock = migration(ctx, tex, { brushes, paperOver, TAU, FLY_T }); flockB = migration(farBg, tex, { brushes, paperOver, TAU, FLY_T });
     paintAurora(); dream.prepare(v);
     drawClearing.rebuild(v, time, api.runner === 'girl');
   }
 
   const contextLost = () => ctx.isContextLost?.() || sky.isContextLost?.();
-  const api = { v, resize, rebuild, surfaces, contextLost, draw, spark, flee, farthest: 0, wokeAt: -9, hop: drawClearing.hop, reset(s) { land.reset(s); v.camX = 0; v.lift = 0; v.turn=0; parts.length=0; hist.length=0; fled.length=0; coats.length=0; api.wokeAt=-9; Object.assign(pose,{lean:0,duck:0,wasAir:false,squash:1,sqV:0}); }, land, sprites: sp, tex, runner: 'hare' };
+  const api = { v, resize, rebuild, surfaces, contextLost, draw, spark, flee, wipe, farthest: 0, index: -1, here: 'meadow', soon: [], dark: 0, crossed() {}, hop: drawClearing.hop, reset(s, order) { land.reset(s, order); api.index = -1; dreaming = false; v.camX = 0; v.lift = 0; v.turn=0; parts.length=0; hist.length=0; fled.length=0; coats.length=0; Object.assign(pose,{lean:0,duck:0,wasAir:false,squash:1,sqV:0}); }, land, sprites: sp, tex, runner: 'hare' };
   return api;
 }

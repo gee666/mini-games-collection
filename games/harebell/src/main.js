@@ -13,10 +13,11 @@
 // worth. The third moon opens a gate, and behind it the way goes over the sky.
 // All bells ever caught add up, and earn new colours for the scarf.
 //
-// The country is made up as you go: meadow, wood, moor and village follow one
-// another in no fixed order, and the day goes round from morning to night and
-// back while you run. The hour is kept, so the next run starts where the last
-// one ended.
+// The country is made up as you go. Meadow, wood, moor and village take turns
+// with five stranger worlds: a shore, the snow, an amber wood, the bottom of the
+// sea and a hollow under the hill. Each opens out of an arch over the last one.
+// The day goes round from morning to night and back while you run. The hour is
+// kept, so the next run starts where the last one ended.
 //
 //   rules.js   the paths, what stands on them, the hare; no drawing
 //   paint.js   watercolour: washes, paper, and every sprite, painted once
@@ -25,17 +26,22 @@
 //   hare.js    the hare, who can run in her place
 //   scene.js   the hill, the country on it, the sky, the hours
 //   dream.js   the road over the sky, behind the gate
+//   lands.js   the order of the worlds
+//   worlds.js  what each world is: its ground, its light, what grows there
+//   kin.js     what stands in the five worlds beyond the green country
+//   vistas.js  their far hills and what lives in their skies
+//   bloom.js   the drop of paint that turns one picture into the next
 //   audio.js   the harp, the wind and the game sounds
 //
 // Add ?debug to the URL for helpers on window.__dbg.
 
-import { onGraphicsRestore } from '../../../shared/recovery.js?v=29c6ad41';
-import { gameStorage } from '../../../shared/storage.js?v=29c6ad41';
-import { soundPanel } from '../../../shared/sound-panel.js?v=29c6ad41';
-import { Game, autopilot, LW } from './rules.js?v=29c6ad41';
-import { makeScene, hourAt } from './scene.js?v=29c6ad41';
-import { Sound } from './audio.js?v=29c6ad41';
-import { paintLocket, setDye, DYES } from './characters.js?v=29c6ad41';
+import { onGraphicsRestore } from '../../../shared/recovery.js?v=85b4c404';
+import { gameStorage } from '../../../shared/storage.js?v=85b4c404';
+import { soundPanel } from '../../../shared/sound-panel.js?v=85b4c404';
+import { Game, autopilot, worldsOf, LW } from './rules.js?v=85b4c404';
+import { makeScene, hourAt } from './scene.js?v=85b4c404';
+import { Sound } from './audio.js?v=85b4c404';
+import { paintLocket, setDye, DYES } from './characters.js?v=85b4c404';
 
 const $ = (id) => document.getElementById(id);
 const DAY = 140;    // seconds of running from one morning to the next
@@ -46,6 +52,7 @@ game.best = store.get('best', 0);
 const sound = new Sound();
 const cv = $('fx');
 const scene = makeScene(cv, $('sky'), 1 + ((Math.random() * 9999) | 0));
+scene.crossed = () => sound.cross();
 const touch = matchMedia('(any-pointer: coarse)').matches;
 
 const panel = soundPanel({
@@ -59,7 +66,7 @@ const panel = soundPanel({
 
 let mode = 'title', paused = false, starting = false, auto = false;
 let tod = store.get('tod', 0.03), time = 0, last = 0;
-let shownScore = -1, shownBest = -1, dark = null, nightIn = 0;
+let shownScore = -1, shownBest = -1, dark = false, nightIn = 0;
 let quality = Math.min(devicePixelRatio || 1, 2), slow = 0;
 let pace = 1, lastLuck = -1, lastMult = 0, lastMoons = -1;
 let far = store.get('far', 0), passedFar = false;
@@ -240,11 +247,11 @@ function frame(now) {
     tod += mode === 'play' ? step / DAY : mode === 'title' ? step / 900 : 0;
   }
 
-  const hour = hourAt(tod), isDark = hour.night > 0.35;
-  if (isDark !== dark) { dark = isDark; document.body.classList.toggle('dark', dark); }
-  if ((nightIn -= dt) <= 0) { nightIn = 0.5; sound.setNight(hour.night); }
+  const hour = hourAt(tod);
+  if ((nightIn -= dt) <= 0) { nightIn = 0.5; sound.setNight(hour.night); sound.setLand(mode === 'title' ? 'meadow' : scene.here); }
 
   scene.draw(game, tod, time, step);
+  if (scene.dark > .35 !== dark) { dark = !dark; document.body.classList.toggle('dark', dark); }
   redraw = false; // A paused frame still needs repainting if draw threw.
   if (mode === 'play') {
     showLuck(); showFinds();
@@ -265,26 +272,35 @@ function frame(now) {
   if (slow > 1.6 && quality > 1) { quality = Math.max(1, quality - 0.5); slow = 0; resize(); }
 }
 
+// The next run is settled early, so that its first worlds can be painted while
+// the title or the score is still on the screen.
+let nextSeed = 0;
+function plan() {
+  nextSeed = (Math.random() * 2 ** 31) | 0;
+  const L = worldsOf(nextSeed); L.at(0);
+  scene.soon = L.list.slice(0, 2).map((w) => w.name);
+}
+plan();
+
 // -------------------------------------------------------------------- input
 function begin() {
   if (starting || mode==='play') return;
   document.activeElement?.blur();
   starting = true; panel.close();
   sound.start(); sound.begin();
-  // A short wash of light while the new country is laid out.
-  $('veil').animate([{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }], { duration: 480, easing: 'ease-in-out' });
   $('title').classList.remove('on'); $('over').classList.remove('on');
   setTimeout(() => {
-    const seed = (Math.random() * 2 ** 31) | 0;
+    scene.wipe();      // the new country spreads over the picture as it is now
+    const seed = nextSeed; plan();
     game.reset(seed, { teach: !store.get('taught', false) });
-    scene.reset(seed);
+    scene.reset(seed, game.lands);
     scene.farthest = far; passedFar = false; lastMult = 0; lastMoons = -1; sound.dreaming = false;
     $('count').textContent = '0';
     strokes.clear(); pace=1;
     mode = 'play'; paused = false; starting = false; sound.running = true;
     note('');
     document.body.classList.add('on', 'busy');
-  }, 165);
+  }, 60);
 }
 
 function setPaused(on) {
@@ -431,5 +447,7 @@ if (new URLSearchParams(location.search).has('debug')) {
     pause(on = true) { paused = on; redraw=true; },
     hour(x) { tod = x; redraw=true; },                    // 0 morning, .47 dusk, .7 night, .95 dawn
     skip(z) { game.z += z; game.fill(); },
+    // the world we are in, and the one after `near` paces
+    world(a, b, near = 60) { const L = game.lands.list, i = game.lands.at(game.z); L.length = i + 1; Object.assign(L[i], { name: a, z1: game.z + near }); game.lands.at(game.z + near); L[i + 1].name = b || L[i + 1].name; const l = scene.land; l.things = []; l.patches = []; l.next = Math.floor(game.z / 16) - 1; scene.index = i; for (const o of game.items) delete o.world; },
   };
 }

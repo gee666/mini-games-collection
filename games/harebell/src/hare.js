@@ -1,5 +1,5 @@
-import { TAU } from './paint.js?v=29c6ad41';
-import { brushes, ear, scarf, fur, shade, honey, ink } from './characters.js?v=29c6ad41';
+import { TAU } from './paint.js?v=85b4c404';
+import { brushes, ear, scarf, fur, shade, honey, ink } from './characters.js?v=85b4c404';
 
 const mix = (a,b,t) => a+(b-a)*t;
 const smooth = (a,b,x) => {

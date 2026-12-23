@@ -2,9 +2,9 @@
 // a sea of cloud. A whale swims beside them, salmon of light leap the road, and
 // the hare in the moon runs too. Uses the same view of the hill as the scene.
 
-import { TAU, rgb } from './paint.js?v=29c6ad41';
-import { brushes } from './characters.js?v=29c6ad41';
-import { LW, makeRng } from './rules.js?v=29c6ad41';
+import { TAU, rgb } from './paint.js?v=85b4c404';
+import { brushes } from './characters.js?v=85b4c404';
+import { LW, makeRng } from './rules.js?v=85b4c404';
 
 const { sin, cos, PI, max, min } = Math;
 
@@ -156,5 +156,5 @@ export function dreamland(tex, sp) {
     salmon(g, x, y, s, side > 0 ? Math.atan2(vy, vx) : Math.atan2(vy, vx), time);
   }
 
-  return { back, clouds, road, leap, sheet, prepare(v) { key = ''; prepare(v); } };
+  return { whale, back, clouds, road, leap, sheet, prepare(v) { key = ''; prepare(v); } };
 }

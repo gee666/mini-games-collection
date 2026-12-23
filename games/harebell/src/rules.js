@@ -26,6 +26,8 @@
 // The game fills `events` as things happen; main.js turns them into sound and
 // sparks and then empties the list.
 
+import { Lands, LIKES } from './lands.js?v=85b4c404';
+
 export const LW = 1.2;      // from one path to the next
 export const BH = 1.8;      // height of a barrow
 export const RAMP = 3.2;    // length of a barrow's ramp
@@ -53,6 +55,10 @@ export function makeRng(seed) {
   };
 }
 
+// Which world lies where in the run with this seed. It has a chance of its own,
+// so that the course does not depend on it.
+export const worldsOf = (seed) => new Lands(makeRng(seed * 31 + 5));
+
 // Fisher-Yates keeps mirrored routes equally likely on every engine.
 function shuffled(values, rnd) {
   const a = values.slice();
@@ -74,6 +80,7 @@ export class Game {
   reset(seed = (Math.random() * 2 ** 31) | 0, { calm = false, teach = false } = {}) {
     this.rnd = makeRng(seed);
     this.calm = calm; this.teach = teach;
+    this.lands = worldsOf(seed);
     this.state = 'run';
     this.z = 0; this.speed = SPEED0;
     this.lane = 0; this.x = 0; this.y = 0; this.vy = 0;
@@ -164,7 +171,8 @@ export class Game {
     if (z0 > 320 * this.early) pool.push(['brook', 1]);
     if (z0 > 260 * this.early) pool.push(['rollers', 1.1]);
     if (z0 > 420 * this.early) pool.push(['loch', 1.5]);
-    pool = pool.filter(([k]) => k !== this.lastKind || k === 'rows');
+    const like = LIKES[this.lands.name(z0)] || {};
+    pool = pool.filter(([k]) => k !== this.lastKind || k === 'rows').map(([k, w]) => [k, w * (like[k] ?? 1)]);
     let pick = r() * pool.reduce((s, p) => s + p[1], 0), kind = pool[0][0];
     for (const [k, w] of pool) { if ((pick -= w) < 0) { kind = k; break; } }
     this.lastKind = kind;

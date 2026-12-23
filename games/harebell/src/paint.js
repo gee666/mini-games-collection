@@ -6,8 +6,9 @@
 // Shapes are given as functions that trace a path. Sprites are painted once
 // into small canvases, in paces, with the origin at the foot of the thing.
 
-import { makeRng } from './rules.js?v=29c6ad41';
-import * as F from './flora.js?v=29c6ad41';
+import { makeRng } from './rules.js?v=85b4c404';
+import * as F from './flora.js?v=85b4c404';
+import * as K from './kin.js?v=85b4c404';
 
 export const TAU = Math.PI * 2;
 export const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
@@ -216,8 +217,8 @@ function treeRound(P, r, blossom) {
   P.stroke(spiral(-R*.44,cy-R*.43,R*.24,1.4,-1),CREAM,.46,.022);
 }
 
-function birch(P, r) {
-  const h = 3.4 + r() * 1.2, col = mix([170, 180, 104], [214, 186, 104], r());
+function birch(P, r, col = mix([170, 180, 104], [214, 186, 104], r())) {
+  const h = 3.4 + r() * 1.2;
   trunk(P, h, 0.09, [232, 226, 212]);
   P.stroke((g) => { g.beginPath(); for (let i = 0; i < 7; i++) { const y = -0.3 - (h - 1.3) * (i / 7) - r() * 0.2, s = r() < 0.5 ? -1 : 1; g.moveTo(s * 0.07, y); g.lineTo(s * 0.01, y - 0.02); } }, INK, 0.6, 0.04);
   for (let i = 0; i < 5; i++) {
@@ -264,8 +265,8 @@ function boulder(P, r) {
   if (r() < 0.5) P.wash(arch(w * 0.42, w * 0.5, h * 0.55, 0.6), tone(col, 0.1), { box: [-h * 0.55, 0], ew: 0.06 });
 }
 
-function cottage(P, r, lit) {
-  const w = 1.5 + r() * 0.5, wall = [240, 230, 206], roof = r() < 0.5 ? [112, 116, 140] : [196, 164, 104], hw = 1.45, hr = 1.25 + r() * 0.25;
+function cottage(P, r, lit, white = false) {
+  const w = 1.5 + r() * 0.5, wall = white ? [226, 198, 176] : [240, 230, 206], roof = r() < 0.5 && !white ? [112, 116, 140] : white ? [240, 246, 252] : [196, 164, 104], hw = 1.45, hr = 1.25 + r() * 0.25;
   const wins = [[-w * 0.52, -0.82], [w * 0.52, -0.82]];
   P.meta = { sx: w * 0.5 + 0.17, sy: hw + hr + 0.32 };   // the top of the chimney
   if (lit) {
@@ -561,7 +562,7 @@ export function makeSprites(tex, seed = 1) {
     willow: many(2, () => S(3.8, 4.8, 72, F.willow)),
     treeTall: many(3, (i) => S(2.2, 6.9, 72, (P, r) => F.cypress(P, r, GREENS[[1, 4, 2][i]]))),
     pine: many(3, (i) => S(2.8, 6.8, 72, (P, r) => F.fir(P, r, [[70, 124, 112], [92, 138, 104], [58, 106, 112]][i]))),
-    birch: many(3, () => S(2.6, 5.8, 64, birch)),
+    birch: many(3, () => S(2.6, 5.8, 64, (P, r) => birch(P, r))),
     bush: many(5, (i) => S(2.6, 1.5, 90, (P, r) => F.shrub(P, r, GREENS[i], [null, [224, 92, 78], [250, 226, 214], null, [238, 160, 176]][i]))),
     reeds: many(2, () => S(1.6, 1.7, 100, F.reeds)),
     foxglove: many(3, () => S(1.2, 1.6, 110, F.foxglove)),
@@ -570,10 +571,10 @@ export function makeSprites(tex, seed = 1) {
     cross: [Object.assign(S(2, 3.3, 90, (P, r) => F.highCross(P, r, false)), { lit: S(2, 3.3, 72, (P, r) => F.highCross(P, r, true)) })],
     windmill: [S(2.4, 5.5, 72, F.windmill)],
     sails: S(5, 5, 72, F.sails),
-    stag: many(2, () => S(2.8, 3, 96, F.stag)),
+    stag: many(2, () => S(2.8, 3, 96, (P, r) => F.stag(P, r))),
     lily: S(0.7, 0.5, 130, F.lily),
     arches: {
-      wood: S(7.6, 5.8, 84, F.archWood),
+      wood: S(7.6, 5.8, 84, (P, r) => F.archWood(P, r)),
       moor: Object.assign(S(7.2, 5.3, 84, (P, r) => F.archMoor(P, r, false)), { lit: S(7.2, 5.3, 60, (P, r) => F.archMoor(P, r, true)) }),
       meadow: S(6.6, 5.1, 84, F.archMeadow),
     },
@@ -612,7 +613,55 @@ export function makeSprites(tex, seed = 1) {
     glow: glowSprite([255, 224, 150]),
     glowCool: glowSprite([210, 236, 255]),
   };
+  beyond(tex, sp);
   return sp;
+}
+
+// Gives `obj` a member that is painted when somebody first looks at it. Until
+// then it is not enumerable, so a walk over the sprites does not paint it.
+function later(obj, key, make) {
+  Object.defineProperty(obj, key, { configurable: true, enumerable: false, get() { const value = make(); Object.defineProperty(this, key, { value, configurable: true, enumerable: true, writable: true }); return value; } });
+}
+
+// The worlds beyond. They are many, so each thing waits until its world is near.
+function beyond(tex, sp) {
+  let n = 0;
+  const one = (w, h, ppu, fn) => makeSprite(tex, ++n, w, h, ppu, fn);
+  // a thing that shines in the dark, and its lights on a sheet of their own
+  const lamp = (w, h, ppu, fn, more) => { const s = ++n; return Object.assign(makeSprite(tex, s, w, h, ppu, (P, r) => fn(P, r, false)), { lit: makeSprite(tex, s, w, h, ppu * .6, (P, r) => fn(P, r, true)) }, more); };
+  const many = (k, fn) => Array.from({ length: k }, (_, i) => fn(i));
+  let seed = 7000;
+  const add = (o, table) => { for (const [key, make] of Object.entries(table)) { const from = (seed += 100); later(o, key, () => { n = from; return make(); }); } };
+  add(sp, {
+    seastack: () => many(3, () => one(3.4, 6, 64, K.seastack)), currach: () => many(3, () => one(4, 1.9, 84, K.currach)), lighthouse: () => [lamp(6.8, 7, 60, K.lighthouse)],
+    marram: () => many(3, () => one(1.6, 1.3, 110, K.marram)), thrift: () => many(3, () => one(1, .8, 130, K.thrift)), shells: () => many(3, (i) => one(.9, .7, 140, (P, r) => K.shells(P, r, i))),
+    seal: () => many(2, () => one(2.7, 1.5, 100, K.seal)), gull: () => many(2, () => one(1.3, 1, 130, K.gull)), driftwood: () => many(2, () => one(2.6, 1.3, 90, K.driftwood)), nets: () => [lamp(3.2, 2.2, 90, K.nets)],
+    snowfir: () => many(4, () => one(2.8, 6.3, 66, K.snowfir)), curltree: () => many(3, () => one(4.8, 5.6, 64, K.curltree)), snowcot: () => many(2, () => lamp(5, 4, 72, (P, r, lit) => cottage(P, r, lit, true), { smoke: true })),
+    drift: () => many(3, () => one(3.2, 1.1, 80, K.drift)), snowman: () => many(2, () => one(1.9, 2.1, 110, K.snowman)), icelantern: () => [lamp(2.6, 1.9, 90, K.icelantern)], reindeer: () => many(2, () => one(2.8, 3, 96, (P, r) => F.stag(P, r, [214, 212, 224]))),
+    snowdrop: () => many(3, () => one(1, .9, 130, K.snowdrop)), frostgrass: () => many(4, () => one(1.7, .7, 110, K.frostgrass)),
+    maple: () => many(4, (i) => one(4.8, 5.6, 72, (P, r) => F.oak(P, r, K.REDS[i]))), goldbirch: () => many(3, (i) => one(2.6, 5.8, 64, (P, r) => birch(P, r, [[240, 190, 84], [232, 156, 72], [246, 214, 124]][i]))),
+    rowan: () => many(2, () => one(2.6, 1.5, 90, (P, r) => F.shrub(P, r, [196, 124, 62], [208, 56, 48]))), pumpkin: () => many(2, (i) => one(2, 1.3, 100, (P, r) => i ? K.pumpkins(P, r) : K.pumpkin(P, 0, .56))),
+    leafpile: () => many(2, () => one(2, .9, 100, K.leafpile)), fallen: () => many(4, () => one(1.4, .6, 110, K.fallen)), drygrass: () => many(4, () => one(2.1, .9, 105, K.drygrass)), fox: () => many(2, () => one(1.9, 1, 120, K.fox)),
+    hedgehog: () => many(2, () => one(1.2, .7, 130, K.hedgehog)), sheaf: () => many(2, () => one(1.8, 1.8, 90, K.sheaf)), scarecrow: () => [one(2.4, 2.7, 96, K.scarecrow)],
+    kelp: () => many(4, () => one(3.6, 6, 62, K.kelp)), coral: () => many(4, () => one(4, 2.9, 78, K.coral)), seafan: () => many(3, () => one(3.2, 2.5, 78, K.seafan)), vases: () => many(3, () => one(2.6, 2.2, 84, K.vases)),
+    anemone: () => many(4, () => one(1.2, .8, 130, K.anemone)), eelgrass: () => many(4, () => one(1.5, 1.1, 110, K.eelgrass)), wreck: () => [one(5, 4.2, 66, K.wreck)], ruin: () => many(2, () => one(3, 4.6, 68, K.ruin)),
+    jelly: () => many(3, () => lamp(2, 2.2, 90, K.jelly)), shoal: () => many(3, () => one(2.2, 1.5, 110, K.shoal)),
+    bigcaps: () => many(4, (i) => lamp(5.2, 5.6, 60, (P, r, lit) => K.bigcaps(P, r, i, lit))), littlecaps: () => many(4, (i) => lamp(1.1, .8, 130, (P, r, lit) => K.littlecaps(P, r, i, lit))), crystals: () => many(3, (i) => lamp(2.6, 2.4, 84, (P, r, lit) => K.crystals(P, r, i, lit))),
+    root: () => many(3, () => one(3, 7.2, 60, K.root)), dripstone: () => many(3, () => one(1.8, 2.8, 80, K.dripstone)), glowfern: () => many(3, () => lamp(1.2, 1.3, 100, K.glowfern)), fairydoor: () => [lamp(3.6, 2.2, 90, K.fairydoor)],
+  });
+  add(sp.arches, {
+    shore: () => lamp(8.2, 5.6, 84, K.archShore), snow: () => lamp(9, 6.4, 80, K.archSnow), deep: () => one(8.4, 5.6, 84, K.archDeep), hollow: () => lamp(8.6, 6, 84, K.archHollow),
+    amber: () => one(7.6, 5.8, 84, (P, r) => { F.archWood(P, r, K.REDS, [[150, 82, 58], [232, 150, 72]]); for (const s of [-1, 1]) { K.pumpkin(P, s * 3.1, .42); K.pumpkin(P, s * 2.5, .28, [240, 164, 80]); } }),
+  });
+  // what stands on the paths, dressed for each world
+  sp.skins = {};
+  const dress = (name, table) => { sp.skins[name] = {}; add(sp.skins[name], table); };
+  const face = (skin, stone) => () => [one(1.4, 2.1, 120, (P) => K.face(P, 1.8, skin, stone))];
+  dress('shore', { stone: () => many(2, () => one(1.7, 2.9, 110, K.shoreStone)), wall: () => many(3, (i) => one(1.5, 1.2, 130, (P, r) => K.beachWall(P, r, i))), dolmen: () => many(2, () => one(1.8, 2.1, 120, K.upturned)), roller: () => [one(1.1, 1.1, 130, K.barrel)], face: face([206, 176, 118], [116, 112, 136]) });
+  dress('snow', { stone: () => [lamp(1.6, 3, 110, K.snowStone)], wall: () => many(2, (i) => one(1.5, 1.2, 130, (P, r) => K.snowWall(P, r, i))), dolmen: () => [one(1.9, 2.1, 120, (P, r) => K.table(P, r, [78, 104, 142], K.snowTop))], roller: () => [one(1.1, 1.1, 130, K.snowball)], face: face([220, 232, 244], [96, 132, 176]) });
+  dress('amber', { stone: () => many(2, () => one(1.7, 2.9, 110, K.amberStone)), wall: () => [one(1.6, 1.2, 130, K.pumpkinRow), sp.wall[1]], dolmen: () => many(2, () => one(2, 2.1, 120, (P, r) => K.table(P, r, [104, 86, 104], K.ivyTop))), roller: () => sp.roller, face: face([196, 138, 72], [112, 88, 108]) });
+  dress('deep', { stone: () => [lamp(1.7, 3, 110, K.deepStone)], wall: () => many(3, (i) => one(1.5, 1.2, 130, (P, r) => K.clam(P, r, i))), dolmen: () => [one(1.9, 2.1, 120, K.tableCoral)], roller: () => [one(1.1, 1.1, 130, K.nautilus)], face: face([86, 146, 138], [58, 96, 128]) });
+  dress('hollow', { stone: () => [lamp(2.2, 2.9, 110, K.hollowStone)], wall: () => many(3, (i) => lamp(1.6, 1.2, 130, (P, r, lit) => K.hollowWall(P, r, i, lit))), dolmen: () => [lamp(1.8, 2.1, 120, (P, r, lit) => K.table(P, r, [134, 114, 186], () => {}, [226, 206, 250], lit))], roller: () => [lamp(1.1, 1.1, 130, (P, r, lit) => K.geode(P, lit))], face: face([128, 114, 184], [84, 72, 132]) });
 }
 
 // --------------------------------------------------------------- far country
@@ -620,11 +669,11 @@ export function makeSprites(tex, seed = 1) {
 // are arcs of big circles, quilted with fields on the near bands. A hare is cut
 // into the chalk of one far hill, and castles, mills and rings of stones stand
 // along the ridges.
-export function makeHills(tex, seed, W, H, layer, cv = document.createElement('canvas')) {
+export function makeHills(tex, seed, W, H, layer, cv = document.createElement('canvas'), pal = {}) {
   cv.width = W; cv.height = H;
   const g = cv.getContext('2d'), rnd = makeRng(seed), P = new Painter(g, tex, rnd, W, H);
-  const base = [[112, 150, 218], [70, 158, 178], [94, 172, 122]][layer];
-  const FIELD = [[214, 200, 122], [150, 190, 116], [92, 158, 118], [226, 178, 128], [122, 176, 142]];
+  const base = (pal.base || [[112, 150, 218], [70, 158, 178], [94, 172, 122]])[layer];
+  const FIELD = pal.field || [[214, 200, 122], [150, 190, 116], [92, 158, 118], [226, 178, 128], [122, 176, 142]];
   const hills = [], n = 5 + layer * 2;
   for (let i = 0; i < n; i++) {
     const R = H * (0.95 + rnd() * 1.5) * (1 - layer * 0.12), x = ((i + rnd() * 0.7) / n) * W, top = H * (0.2 + rnd() * 0.36);
@@ -672,7 +721,7 @@ export function makeHills(tex, seed, W, H, layer, cv = document.createElement('c
         for (let j = 0; j < 1 + ((r2() * 2.4) | 0); j++) {
           const tx = px + (j - 1) * s * 1.7, k2 = s * (0.8 + r2() * 0.5), tall = r2() < 0.35;
           g.strokeStyle = rgb(tone(h.col, -0.5), 0.75); g.lineWidth = Math.max(1, s * 0.14); g.beginPath(); g.moveTo(tx, py + 4); g.lineTo(tx, py - k2 * 1.5); g.stroke();
-          P.wash(tall ? ell(tx, py - k2 * 2.1, k2 * 0.55, k2 * 1.7) : circ(tx, py - k2 * 1.9, k2), mix(dk, FIELD[(r2() * 5) | 0], r2() * 0.35), { ew: 2, lw: 0.8, line: 0.35, bloom: 0.6, box: [py - k2 * 3, py] });
+          P.wash(tall ? ell(tx, py - k2 * 2.1, k2 * 0.55, k2 * 1.7) : circ(tx, py - k2 * 1.9, k2), pal.tree ? pal.tree[(r2() * 4) | 0] : mix(dk, FIELD[(r2() * 5) | 0], r2() * 0.35), { ew: 2, lw: 0.8, line: 0.35, bloom: 0.6, box: [py - k2 * 3, py] });
           if (!tall && s > 4) P.stroke(spiral(tx, py - k2 * 1.9, k2 * 0.6, 1.6, 1, r2() * TAU), CREAM, 0.4, 0.9);
         }
       } else if (what < 0.84) {

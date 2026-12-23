@@ -1,8 +1,8 @@
 // A quiet clearing before the run. Cache the painted hill, but keep
 // the grasses, butterfly and runner independent of the paper.
-import { Painter, TAU, paperOver, rgb, spiral } from './paint.js?v=29c6ad41';
-import { makeRng } from './rules.js?v=29c6ad41';
-import { portrait, butterfly, brushes } from './characters.js?v=29c6ad41';
+import { Painter, TAU, paperOver, rgb, spiral } from './paint.js?v=85b4c404';
+import { makeRng } from './rules.js?v=85b4c404';
+import { portrait, butterfly, brushes } from './characters.js?v=85b4c404';
 
 export function clearing(tex, sp) {
   const field=document.createElement('canvas'), hero=document.createElement('canvas');

@@ -1,5 +1,15 @@
 // node games/harebell/test/course.mjs
-import { Game, LW, speedAt, autopilot } from '../src/rules.js';
+import { Game, LW, speedAt, autopilot, worldsOf } from '../src/rules.js';
+import { HOME, BEYOND } from '../src/lands.js';
+
+// The green country and the worlds beyond it take turns, and all nine have been
+// seen before the tenth border.
+for (let seed = 1; seed <= 200; seed++) {
+  const L = worldsOf(seed); L.at(12000);
+  const names = L.list.map((w) => w.name);
+  for (let i = 1; i < names.length; i++) if (BEYOND.includes(names[i]) === BEYOND.includes(names[i - 1])) throw Error(`Two of a kind in a row: seed ${seed}`);
+  if (new Set(names.slice(0, 10)).size !== HOME.length + BEYOND.length) throw Error(`A world is missing: seed ${seed}`);
+}
 
 // Approach each non-fair gift in its own lane, without a clover or boosts.
 // Use real collision and pickup rules, including the other half of a fork.

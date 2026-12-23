@@ -4,7 +4,10 @@
 // under it, a whistle that has a tune of its own, and a frame drum that comes in
 // with the run and quickens with it. Over the sky the drum and the drone stop
 // and the harp goes up among glass. Wind all day, a bird or two, crickets
-// at night, when the harp also plays less. Game sounds: the bells, which climb
+// at night, when the harp also plays less. Each world beyond the green country
+// adds a voice of its own and changes the air: waves and gulls at the shore,
+// glass in the snow, everything muffled under the sea, drips and echoes in the
+// hollow. Game sounds: the bells, which climb
 // a scale while they are picked up in a row, and the hare's jumps and landings.
 //
 // The two go through separate gains, `bg` and `fx`; see shared/sound-panel.js.
@@ -18,12 +21,22 @@ const TUNE = [
   [[5, 2], [4, 1], [3, 2], [2, 1]], [[4, 3], [2, 2], [4, 1]], [[4, 2], [5, 1], [4, 2], [3, 1]], [[1, 3], [3, 3]],
   [[2, 1], [3, 1], [5, 1], [7, 2], [6, 1]], [[5, 2], [4, 1], [2, 3]], [[4, 1], [5, 1], [6, 1], [5, 2], [4, 1]], [[3, 2], [1, 1], [3, 3]],
 ];
+// air: how much of the high end comes through. wind, surf: how loud. birds and
+// crickets: whether there are any
+const HOME = { air: 18000, wind: .03, pitch: 520, surf: 0, wild: true };
+const AIRS = {
+  shore: { ...HOME, wind: .024, surf: .075, wild: false },
+  snow: { ...HOME, wind: .05, pitch: 900, wild: false },
+  amber: { ...HOME, wind: .036, pitch: 700 },
+  deep: { air: 1500, wind: .034, pitch: 190, surf: 0, wild: false },
+  hollow: { air: 7000, wind: .012, pitch: 260, surf: 0, wild: false },
+};
 const D2 = 73.42;
 const hz = (semi) => D2 * 2 ** (semi / 12);
 
 export class Sound {
   constructor() {
-    this.ctx = null; this.music = 0; this.level = 0; this.night = 0; this.running = false; this.dreaming = false; this.drive = 0;
+    this.ctx = null; this.music = 0; this.level = 0; this.night = 0; this.running = false; this.dreaming = false; this.drive = 0; this.world = '';
   }
 
   start() {
@@ -38,7 +51,8 @@ export class Sound {
     this.master = c.createDynamicsCompressor(); this.master.threshold.value = -14; this.master.ratio.value = 4;
     const out = c.createGain(); out.gain.value = 0.9; this.master.connect(out); out.connect(c.destination);
     this.fx = c.createGain(); this.fx.gain.value = this.level; this.fx.connect(this.master);
-    this.bg = c.createGain(); this.bg.gain.value = this.music; this.bg.connect(this.master);
+    this.bg = c.createGain(); this.bg.gain.value = this.music;
+    this.air = c.createBiquadFilter(); this.air.type = 'lowpass'; this.air.frequency.value = 18000; this.air.Q.value = .3; this.bg.connect(this.air); this.air.connect(this.master);
     // a wide room for the bells and the harp
     this.wet = c.createGain(); this.wet.gain.value = 0.32;
     this.wetBg = c.createGain(); this.wetBg.gain.value = 0.4;
@@ -70,7 +84,17 @@ export class Sound {
   setNight(n) {
     this.night = n;
     if (!this.ctx || !this.crickets) return;
-    this.crickets.gain.setTargetAtTime(0.035 * Math.max(0, n - 0.4) / 0.6, this.ctx.currentTime, 0.6);
+    this.crickets.gain.setTargetAtTime((AIRS[this.world] || HOME).wild ? 0.035 * Math.max(0, n - 0.4) / 0.6 : 0, this.ctx.currentTime, 0.6);
+  }
+
+  // the world the runner is in; its air drifts in over a second or two
+  setLand(name) {
+    if (name === this.world && this.settled) return;
+    this.world = name; this.settled = !!this.ctx;
+    if (!this.ctx) return;
+    const a = AIRS[name] || HOME, t = this.ctx.currentTime;
+    this.air.frequency.setTargetAtTime(a.air, t, .7); this.wind.gain.setTargetAtTime(a.wind, t, 1); this.windTone.frequency.setTargetAtTime(a.pitch, t, 1); this.surf.gain.setTargetAtTime(a.surf, t, 1);
+    this.setNight(this.night);
   }
 
   noiseBuffer() {
@@ -89,7 +113,11 @@ export class Sound {
     const l = c.createOscillator(), lg = c.createGain(), lf = c.createGain(); l.frequency.value = 0.11; lg.gain.value = 0.014; lf.gain.value = 180;
     l.connect(lg); lg.connect(g.gain); l.connect(lf); lf.connect(bp.frequency);
     n.connect(bp); bp.connect(g); g.connect(this.bg); n.start(); l.start();
-    this.wind = g;
+    this.wind = g; this.windTone = bp;
+    // surf: the same noise, lower, in long slow breaths
+    const sf = c.createBiquadFilter(), breath = c.createGain(), sl = c.createOscillator(), sd = c.createGain(); this.surf = c.createGain(); this.surf.gain.value = 0;
+    sf.type = 'lowpass'; sf.frequency.value = 760; breath.gain.value = .5; sl.frequency.value = .13; sd.gain.value = .45;
+    n.connect(sf); sf.connect(breath); sl.connect(sd); sd.connect(breath.gain); breath.connect(this.surf); this.surf.connect(this.bg); sl.start();
     // crickets: a high tone chopped twice
     this.crickets = c.createGain(); this.crickets.gain.value = 0; this.crickets.connect(this.bg);
     const o = c.createOscillator(); o.frequency.value = 4100;
@@ -99,8 +127,19 @@ export class Sound {
     fast.connect(fg); fg.connect(chop.gain); slow.connect(sg); sg.connect(gate.gain);
     o.connect(chop); chop.connect(gate); gate.connect(this.crickets);
     o.start(); fast.start(); slow.start();
-    this.birdIn = setInterval(() => { if (this.night < 0.4 && this.music && c.state === 'running' && Math.random() < 0.3) this.bird(); }, 1700);
+    this.birdIn = setInterval(() => { if (!this.music || c.state !== 'running' || this.dreaming) return; if (this.world === 'shore') { if (Math.random() < .3) this.gull(); } else if (this.world === 'deep') { if (Math.random() < .55) this.bubbles(); } else if (this.world === 'hollow') { if (Math.random() < .6) this.drip(); } else if (this.night < 0.4 && this.world !== 'snow' && Math.random() < 0.3) this.bird(); }, 1700);
   }
+
+  // a tone that slides, for whatever lives in a world
+  slideTone(t, from, to, len, vol, type = 'sine') {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.type = type;
+    o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + len);
+    g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol, t + len * .2); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+    o.connect(g); g.connect(this.bg); g.connect(this.wetBg); o.start(t); o.stop(t + len + .02);
+  }
+  gull() { const t = this.ctx.currentTime + .05, n = 2 + Math.floor(Math.random() * 3), f = 1150 + Math.random() * 300; for (let i = 0; i < n; i++) this.slideTone(t + i * .27, f * (1.25 - i * .03), f * .82, .22, .009, 'triangle'); }
+  bubbles() { const t = this.ctx.currentTime + .05; for (let i = 0; i < 5; i++) this.slideTone(t + i * .09 + Math.random() * .04, 260 + i * 60, 620 + i * 110, .07, .03); }
+  drip() { const t = this.ctx.currentTime + .05, f = 900 + Math.random() * 900; for (let i = 0; i < 3; i++) this.slideTone(t + i * .31, f * .7, f * 1.5, .06, .022 / (1 + i * 1.6)); }
 
   bird() {
     const c = this.ctx, t0 = c.currentTime + 0.05, f0 = 2300 + Math.random() * 1500, n = 2 + ((Math.random() * 3) | 0);
@@ -137,6 +176,12 @@ export class Sound {
     // the harp rocks up and down the chord; some notes are left out
     const shape = [0, 2, 1, 3, 2, 4][s], lilt = s === 1 || s === 4 ? 0.02 : 0;
     if (s !== 0 && Math.random() < (quiet ? 0.5 : this.running ? 0.92 : 0.75)) this.pluck(hz(notes[shape]), t + lilt, s === 3 ? 0.05 : 0.036, 1.5);
+    // the voice of the world
+    if (this.world === 'snow' && s % 3 === 0) this.glass(hz(notes[(bar + s) % 5] + 24), t, 1.9);
+    else if (this.world === 'deep' && s === 0) { this.glass(hz(notes[bar % 5] + 12), t, 2.6); this.glass(hz(notes[(bar + 2) % 5]), t + BEAT * 3, 2.6); }
+    else if (this.world === 'hollow' && (s === 1 || s === 4)) for (let i = 0; i < 3; i++) this.pluck(hz(notes[(bar + s) % 5] + 24), t + i * BEAT * 1.5, .022 / (1 + i), 1.1);
+    else if (this.world === 'amber' && s === 3) this.pluck(hz(bass + 19), t, .045, 1.8);
+    else if (this.world === 'shore' && s === 5) this.pluck(hz(notes[4 - bar % 2] + 12), t, .026, 1.8);
     // A trail of bells draws a second harp above the running figure.
     if (this.running && this.reply > 0) {
       if (s % 2) this.pluck(hz(notes[4 - shape] + 12), t + lilt, .031, 1.25);
@@ -281,6 +326,8 @@ export class Sound {
   moon(n) { [0, 4, 7].slice(0, n).concat(n > 2 ? [9, 12, 14] : []).forEach((s, i) => this.chime(s + 2, .08, i * .11, 2.2)); }
   close() { if (!this.ok()) return; this.burst(this.ctx.currentTime, 'bandpass', 2600, 1.4, .09, .2).frequency.exponentialRampToValueAtTime(700, this.ctx.currentTime + .18); this.chime(11, .05, .05); }
   gate() { if (!this.ok()) return; const t = this.ctx.currentTime; this.burst(t, 'bandpass', 500, .8, .16, 1.1).frequency.exponentialRampToValueAtTime(5200, t + .9); for (let i = 0; i < 10; i++) this.chime(i + 2, .05, i * .055, 2); }
+  // through an arch into the next world
+  cross() { if (!this.ok()) return; const t = this.ctx.currentTime; this.burst(t, 'bandpass', 700, .7, .07, .9).frequency.exponentialRampToValueAtTime(3600, t + .8); [0, 2, 4, 7, 9, 11, 14].forEach((s, i) => this.chime(s, .042, i * .075, 2)); }
   begin() { this.reply = 0; [0, 2, 4, 7].forEach((s, i) => this.chime(s, 0.07, i * 0.07)); }
 }
 
